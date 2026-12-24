@@ -47,15 +47,26 @@ public enum ListenRefusalReason: String, Codable, Sendable, CaseIterable {
     case audioFailed = "audio_failed"
 }
 
+/// ADR 0083 (v1.20): how the client's microphone hears the Mac's own sound: voice processing on (`cancelled`)
+/// or the raw microphone. Closed; never text.
+public enum ListenEcho: String, Codable, Sendable, CaseIterable {
+    case cancelled, raw
+}
+
 public struct ListenStatusBody: Codable, Sendable, Equatable {
     public var utteranceId: String
     public var state: ListenState
     /// Non-nil iff `state == .refused` (the schema enforces it).
     @Nullable public var reason: ListenRefusalReason?
+    /// ADR 0083: the client sets it on `listening` (again when it changes mid-utterance); null otherwise.
+    @Nullable public var echo: ListenEcho?
 
-    public init(utteranceId: String, state: ListenState, reason: ListenRefusalReason?) {
+    public init(
+        utteranceId: String, state: ListenState, reason: ListenRefusalReason?, echo: ListenEcho? = nil
+    ) {
         self.utteranceId = utteranceId
         self.state = state
         self.reason = reason
+        self.echo = echo
     }
 }

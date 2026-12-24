@@ -20,17 +20,35 @@ extension PTTModel {
         return String(text.prefix(Self.speakMax))
     }
 
-    /// Speech started: drop every transcript until it ends.
-    public func speakingStarted() {
+    /// Speech started. Raw mic: every transcript is dropped until it ends. Echo cancelled (ADR 0083): the open
+    /// utterance is cancelled so a fresh one hears only from here, and what it hears is judged against `text`
+    /// (the user's words cut in; Atlas's own are dropped).
+    @discardableResult
+    public func speakingStarted(_ text: String = "", card: String? = nil) -> [TaskBarModel.Effect] {
         speaking = true
+        echo.question = card  // a card's question (PTTCard): it ends with this speech
+        if let card, asked?.card == card { asked?.endedAt = nil }
         disarmSettle()
         bar.heard = nil
+        echo.reply = ReplyEcho(text)
+        echo.bargedID = nil
+        echo.spanID = nil
+        return echo.cancelled ? cancelActive() : []
     }
 
-    /// Speech ended (or was cut off): the utterance that heard it is cancelled; hands-free starts a fresh one.
+    /// Speech ended on its own (or a press cut it off). Raw mic: the utterance that heard it is cancelled and a
+    /// 1 s grace follows; hands-free starts a fresh one. Echo cancelled: no grace and no cancel; Atlas's words are
+    /// still recognised for `echoTail`.
     public func speakingEnded() -> [TaskBarModel.Effect] {
         guard speaking else { return [] }
         speaking = false
+        let question = echo.question != nil
+        questionEnded()
+        if echo.cancelled {
+            quietUntil = now()
+            echo.tailUntil = now() + Self.echoTail
+            return question ? cancelActive() : []  // B1: only a fresh utterance answers a question
+        }
         quietUntil = now() + Self.echoGrace
         return cancelActive()
     }
@@ -38,11 +56,12 @@ extension PTTModel {
     /// Barge-in, Phase A (ADR 0068 amendment 2026-12-24): a key press while Atlas speaks stops the speech at once
     /// and only that (listening stays on). The user cut it off, so there is no echo grace: what they say next
     /// counts. The open utterance (it heard Atlas's voice) is cancelled; a fresh one follows. Spoken barge-in
-    /// needs the input to tell the user's voice from Atlas's echo (the AEC work); until then speech stays dropped.
+    /// needs the input to tell the user's voice from Atlas's echo: with echo cancellation it is PTTBargeIn's.
     public func bargeIn() -> [TaskBarModel.Effect] {
         guard speaking else { return [] }
         speaking = false
         quietUntil = now()
+        questionEnded()
         hint(AppText.stoppedTalking)  // security pass MEDIUM (e): the first press only stops the speech
         return cancelActive()
     }

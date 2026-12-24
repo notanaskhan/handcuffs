@@ -48,15 +48,24 @@ extension AppChannelCodec {
         case noClientVoice = "no_client_voice"
     }
 
+    /// ADR 0083 (app channel 1.14): the client's microphone echo mode on `listening`: `cancelled` (voice
+    /// processing takes the Mac's own sound out of the input) or `raw`.
+    public enum MicEcho: String, Sendable, Equatable, CaseIterable {
+        case cancelled, raw
+    }
+
     public struct Mic: Sendable, Equatable {
         public let id: String
         public let state: MicState
         public let reason: MicReason?
+        /// Only on `listening` (nil otherwise, or from a brain that doesn't say: the raw mic's rules).
+        public let echo: MicEcho?
 
-        public init(id: String, state: MicState, reason: MicReason?) {
+        public init(id: String, state: MicState, reason: MicReason?, echo: MicEcho? = nil) {
             self.id = id
             self.state = state
             self.reason = reason
+            self.echo = echo
         }
     }
 
@@ -89,7 +98,9 @@ extension AppChannelCodec {
     }
 
     static func mic(_ body: JSONValue) throws(Invalid) -> Mic {
-        let fields = try object(body, keys: ["id", "reason", "state"], "mic")
+        let keys: Set<String> = ["id", "reason", "state"]
+        let withEcho = (try? object(body, keys: keys.union(["echo"]), "mic")) != nil
+        let fields = try object(body, keys: withEcho ? keys.union(["echo"]) : keys, "mic")
         let id = try utteranceID(fields, "mic")
         guard case .string(let rawState) = fields["state"], let state = MicState(rawValue: rawState) else {
             throw Invalid(what: "mic.state")
@@ -103,7 +114,15 @@ extension AppChannelCodec {
         default: throw Invalid(what: "mic.reason")
         }
         guard (state == .refused) == (reason != nil) else { throw Invalid(what: "mic.reason") }
-        return Mic(id: id, state: state, reason: reason)
+        var echo: MicEcho?
+        switch fields["echo"] {
+        case nil, .null?: echo = nil
+        case .string(let raw)? where state == .listening:
+            guard let known = MicEcho(rawValue: raw) else { throw Invalid(what: "mic.echo") }
+            echo = known
+        default: throw Invalid(what: "mic.echo")
+        }
+        return Mic(id: id, state: state, reason: reason, echo: echo)
     }
 
     static func heard(_ body: JSONValue) throws(Invalid) -> Heard {

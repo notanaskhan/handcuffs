@@ -87,4 +87,15 @@ public protocol AudioBackend: Sendable {
     ) throws(AudioBackendError)
     /// Idempotent. The controller also drops any chunk that arrives after it.
     func stop()
+    /// ADR 0083: the running capture's echo mode (voice processing on, or the raw microphone); nil while stopped.
+    var echoMode: EchoMode? { get }
+    /// ADR 0083: told, on any thread, when a running capture's echo mode changes (voice processing gave only
+    /// silence and the raw microphone took over). The latest observer replaces any earlier one.
+    func observeEcho(_ onChange: @escaping @Sendable (EchoMode) -> Void)
+}
+
+extension AudioBackend {
+    /// A backend that knows nothing of echo cancellation is the raw microphone.
+    public var echoMode: EchoMode? { nil }
+    public func observeEcho(_ onChange: @escaping @Sendable (EchoMode) -> Void) {}
 }

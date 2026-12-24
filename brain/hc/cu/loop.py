@@ -26,7 +26,7 @@ from typing import Any
 
 from hc.core.action import Verb
 from hc.core.ids import TurnId
-from hc.cu import ask, calls, finish, labels, yield_wait
+from hc.cu import ask, calls, finish, labels, unchanged, yield_wait
 from hc.cu import settled as batch_kinds
 from hc.cu.actions import TOOLSET
 from hc.cu.calls import HALT, Runner, State, capture, image_of
@@ -115,6 +115,8 @@ class CuTask:
             if self._more(session, settings):  # the user added to the task: it goes on
                 self.pending = (finish.refused(done, finish.MORE),) if done is not None else ()
                 return Again(ran=len(reply.calls))
+            if self.state.unchanged is not None:  # ADR 0082: it ends right after a step that did nothing
+                return self._said(settings, Finish(Verb.FAIL, unchanged.answer(self.state.unchanged)))
             said = finish.summary(done, reply.text) if done else reply.text.strip()
             return self._said(settings, Finish(Verb.DONE, said or None))
         runner = Runner(session, io, client, self.state, TurnId.new(), cap=settings.max_steps,
@@ -125,6 +127,8 @@ class CuTask:
             progress.steps = self.state.steps
         if session.stopped or self.state.stopped:
             return stopped_outcome(session.stop_switch.source)
+        if any(r.text == unchanged.UNSURE for r in results):  # ADR 0082: an unconfirmed send ends the task
+            return self._said(settings, Finish(Verb.FAIL, unchanged.UNSURE))  # (re-check: before a pause too)
         if self.state.paused:
             resumed = await self._yield(client, session, batch, results)
             if resumed is None:
@@ -139,11 +143,12 @@ class CuTask:
             return Capped()
         looping = task_loop.looping(session, settings)
         more = self._more(session, settings)
-        if done is not None and looping and finish.honoured(results) and not more:
+        still = self.state.unchanged is not None  # ADR 0082: the last step changed nothing: never "done" yet
+        if done is not None and looping and finish.honoured(results) and not more and not still:
             self.done_early = 1
             return self._said(settings, Finish(Verb.DONE, finish.summary(done, reply.text)))
         said = reply.text.strip() if isinstance(reply.text, str) else ""
-        if (done is None and looping and not more and said and finish.honoured(results)
+        if (done is None and looping and not more and said and finish.honoured(results) and not still
                 and batch_kinds.ends(runner.kinds) and not session.ctx.asked.needs_look):  # fmt: skip
             self.done_auto = 1  # ADR 0081 item 7: deterministic steps that all ran need no look
             return self._said(settings, Finish(Verb.DONE, finish.summary({}, said)))
@@ -151,7 +156,8 @@ class CuTask:
         settled = list(await self._settle(client, session, batch, results, posted=runner.posted))
         self.settle_ms += int((time.monotonic() - began) * 1000)
         if done is not None:
-            settled.append(finish.refused(done, finish.MORE if more else finish.NOT_DONE))
+            why = finish.MORE if more else unchanged.NOT_ENDED if still else finish.NOT_DONE
+            settled.append(finish.refused(done, why))
         self.pending = tuple(settled)
         if not looping:
             return Outcome(text.EXIT_OK)
@@ -235,8 +241,12 @@ class CuTask:
         if shot is None:
             return tuple(results)
         note = context_block(shot.result.body.context, session.tag)
+        if changed and posted == 1:  # ADR 0082: the one step's effect showed up on screen after all
+            self.state.unchanged = None
         if not changed:
             note = f"{calls.UNCHANGED}\n{note}"
+        if self.state.unchanged is not None:
+            note = f"{unchanged.NOTE}\n{note}"
         if resumed:
             note = f"{RESUMED}\n{note}"
         body = f"{last.text}\n{note}" if last.text else note

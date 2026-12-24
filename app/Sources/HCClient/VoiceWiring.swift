@@ -29,6 +29,8 @@ public final class VoiceWiring<C: Clock>: @unchecked Sendable where C.Duration =
     /// An end or cancel seen for an id whose begin may not have reached the controller yet.
     private var pending: [String: ListenOp] = [:]
     private var closed: [String] = []
+    /// ADR 0083: the id whose latest status is `listening`: a mid-utterance echo fallback is re-reported for it.
+    private var listeningNow: String?
     private var probed = false
     private var tasks: [Task<Void, Never>] = []
     /// One per `listen{start}`, removed when its begin returns: hands-free starts an utterance per command, so
@@ -53,6 +55,7 @@ public final class VoiceWiring<C: Clock>: @unchecked Sendable where C.Duration =
             isStopped: isStopped,
             uptimeNs: uptimeNs, send: send, onStatus: { id, status in sink.deliver(id, status) })
         sink.set { [weak self] id, status in self?.report(id, status) }
+        audio.observeEcho { [weak self] mode in self?.echoChanged(mode) }
     }
 
     // --- from the brain -------------------------------------------------------------------------------------
@@ -145,7 +148,26 @@ public final class VoiceWiring<C: Clock>: @unchecked Sendable where C.Duration =
             return true
         }
         guard allowed else { return }
-        _ = send(.listenStatus(tsNs: uptimeNs(), utteranceId: id, state: state, reason: reason))
+        let echo = state == .listening ? Self.wire(audio.echoMode) : nil
+        lock.withLock { listeningNow = state == .listening ? id : (listeningNow == id ? nil : listeningNow) }
+        _ = send(.listenStatus(tsNs: uptimeNs(), utteranceId: id, state: state, reason: reason, echo: echo))
+    }
+
+    /// ADR 0083: the mic changed its echo mode mid-utterance (voice processing gave only silence): a listening
+    /// utterance is reported `listening` again with the new mode, so the app's speaking guard follows it.
+    func echoChanged(_ mode: EchoMode) {
+        guard let id = lock.withLock({ listeningNow }) else { return }
+        _ = send(
+            .listenStatus(
+                tsNs: uptimeNs(), utteranceId: id, state: .listening, reason: nil, echo: Self.wire(mode)))
+    }
+
+    /// The wire value of the mic's echo mode; a backend that doesn't say is the raw microphone.
+    static func wire(_ mode: EchoMode?) -> ListenEcho {
+        switch mode {
+        case .cancelled?: .cancelled
+        case .raw?, nil: .raw
+        }
     }
 
     static func wire(_ status: ListenStatus) -> (ListenState, ListenRefusalReason?)? {

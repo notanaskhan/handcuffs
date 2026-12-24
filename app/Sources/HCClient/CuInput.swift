@@ -5,10 +5,11 @@ import HCProtocol
 /// vision-core: one checked computer-use `input` as real input, every down through the `HeldLedger` (recorded
 /// and journaled before it posts, so a stop releases it) and every motion through `HeldLedger.motion`.
 ///
-/// Before any effect, the stale-click guard (design note § 2): for a pointer member, the app owning the window
-/// under the point must be the one the gate judged, and the element there must still have the fingerprint the
-/// gate's hit-test saw; for typing and keys, the front app must be that app. Then the latch, Live and the task
-/// fence are re-read before every effect.
+/// Before any effect, the stale-click guard (design note § 2, `CuInput+Guard`): for a pointer member, the app
+/// owning the window under the point must be the one the gate judged, and the element there must still be the
+/// one the gate's hit-test saw (ADR 0082: by identity, `CuIdentity`); for typing and keys, the front app must
+/// be that app and the focus the judged one. Then the latch, Live and the task fence are re-read before every
+/// effect.
 public struct CuInput: Sendable {
     public typealias Outcome = Result<Void, InputReason>
 
@@ -28,22 +29,30 @@ public struct CuInput: Sendable {
         self.ledger = ledger
     }
 
-    public func execute(_ passed: CuChecks.Passed) -> Outcome {
-        let body = passed.body
-        if let refusal = held(passed) { return .failure(refusal) }
+    /// `before`: called once before the target check (ADR 0082's change snapshot, bounded to 150 ms).
+    public func execute(_ passed0: CuChecks.Passed, before: ((Int32) -> Void)? = nil) -> Outcome {
+        let body = passed0.body
+        if let refusal = held(passed0) { return .failure(refusal) }
         switch body.member {  // vision-p2: app-level routes act on the system, not one pid's element
-        case .launch: return launch(passed)
-        case .openURL: return openURL(passed)
-        case .spotlight: return spotlight(passed)
-        case .spaceLeft: return space(.spaceLeft, passed)
-        case .spaceRight: return space(.spaceRight, passed)
-        case .media: return media(passed)  // sys-controls (ADR 0078)
-        case .window: return window(passed)
+        case .launch: return launch(passed0)
+        case .openURL: return openURL(passed0)
+        case .spotlight: return spotlight(passed0)
+        case .spaceLeft: return space(.spaceLeft, passed0)
+        case .spaceRight: return space(.spaceRight, passed0)
+        case .media: return media(passed0)  // sys-controls (ADR 0078)
+        case .window: return window(passed0)
         case .files: return .failure(.unsupported)  // ADR 0079: CuService.runFiles, never here
         default: break
         }
-        guard let pid = passed.pid else { return .failure(.wrongApp) }
-        if let refusal = guardTarget(passed, pid: pid) { return .failure(refusal) }
+        guard let pid = passed0.pid else { return .failure(.wrongApp) }
+        // security pass MEDIUM: the change snapshot first (bounded), so it never widens the check-to-post gap
+        before?(pid)
+        // click-identity (ADR 0082): the judged element found again; a click follows it to where it is now
+        let passed: CuChecks.Passed
+        switch guardTarget(passed0, pid: pid) {
+        case .failure(let refusal): return .failure(refusal)
+        case .success(let moved): passed = moved
+        }
         if movesFocus(passed, pid: pid), let refusal = waitForTypingPause(passed) { return .failure(refusal) }
         let mods = modifiers(body.args.mods)
         switch body.member {
@@ -81,38 +90,6 @@ public struct CuInput: Sendable {
             return world.frontApp()?.pid != pid
         default:
             return false
-        }
-    }
-
-    /// The stale-click guard; vision-p2 (M1): typing and keys also re-read the focused element right before
-    /// posting and must find the one the gate judged.
-    private func guardTarget(_ passed: CuChecks.Passed, pid: Int32) -> InputReason? {
-        switch passed.body.member {
-        case .type, .key, .holdKey, .paste:
-            guard let front = world.frontApp(), front.pid == pid else { return .stale }
-            if world.secureInputOn() { return .secureField }
-            let focus = world.focused(pid)
-            if focus?.secure == true, passed.body.member == .type || passed.body.member == .paste {
-                return .secureField
-            }
-            // security pass MEDIUM: text judged with no focus, but a focus showed up since: never judged
-            guard let want = passed.body.fingerprint else {
-                let text = passed.body.member == .type || passed.body.member == .paste
-                return text && focus != nil ? .stale : nil
-            }
-            return focus?.fingerprint(owner: front.bundleID) == want ? nil : .stale
-        default:
-            guard let point = passed.point else { return .outOfRange }
-            // Phase A: a window of ours that may take the click (a card, the task bar, a settings window) is over
-            // the point: wait for the user (busy pauses the loop), never click into it.
-            if world.ownCover(point) == .blocking { return .busy }
-            if let to = passed.to, world.ownCover(to) == .blocking { return .busy }
-            guard let owner = world.appAt(point), owner.pid == pid else { return .stale }
-            // security pass MEDIUM 4: a drag must also end on the judged app (never the Dock or another app)
-            if let to = passed.to, world.appAt(to)?.pid != pid { return .stale }
-            guard let want = passed.body.fingerprint else { return nil }
-            let now = world.element(pid, point)?.fingerprint(owner: owner.bundleID)
-            return now == want ? nil : .stale
         }
     }
 
@@ -244,7 +221,8 @@ public struct CuInput: Sendable {
     private func type(_ passed: CuChecks.Passed, _ pid: Int32) -> Outcome {
         guard let text = passed.body.args.text, !text.isEmpty else { return .failure(.unsupported) }
         let units = Array(text.utf16)
-        if text.count == 1, units.count <= HeldLedger.maxUnicodeUnits, text != "\n", text != "\r" {
+        // security pass HIGH A1: "\r\n" is one grapheme; any text with a line break is pasted, never stroked
+        if text.count == 1, units.count <= HeldLedger.maxUnicodeUnits, !text.contains(where: \.isNewline) {
             return stroke(.key(0), text: units, passed, pid)
         }
         return pasteText(text, pid: pid, passed)

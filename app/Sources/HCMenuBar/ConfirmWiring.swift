@@ -26,4 +26,20 @@ final class ConfirmWiring {
         host.onConfirm = { event in MainActor.assumeIsolated { driver.handle(event) } }
         bar.cardUp = { MainActor.assumeIsolated { driver.cardUp } }
     }
+
+    /// ADR 0083 voice confirmation: a card voice may answer is told to `ask` (spoken while listening); `gone`
+    /// when the card is answered or closed. Voice answers only through `answerSpoken` (the model decides).
+    func connectVoice(ask: @escaping (VoiceConfirm.Ask) -> Void, gone: @escaping () -> Void) {
+        driver.onVoiceCard = ask
+        driver.onCardGone = gone
+        driver.appName = { id in  // MEDIUM: the bundle's own name, not window text
+            NSWorkspace.shared.urlForApplication(withBundleIdentifier: id).map {
+                FileManager.default.displayName(atPath: $0.path).replacingOccurrences(of: ".app", with: "")
+            }
+        }
+    }
+
+    var voiceAsk: VoiceConfirm.Ask? { driver.voiceAsk }
+
+    func answerSpoken(card: String, _ yes: Bool) -> Bool { driver.spoken(card: card, yes) }
 }

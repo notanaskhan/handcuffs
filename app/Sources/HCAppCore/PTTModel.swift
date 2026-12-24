@@ -50,8 +50,21 @@ public final class PTTModel: @unchecked Sendable {
     /// v0.2 spoken answers (PTTSpeak.swift): Atlas is speaking; every transcript is dropped meanwhile.
     public internal(set) var speaking = false
     /// Security pass MEDIUM: transcripts are still dropped until this time after speech ends (speaker latency,
-    /// room echo; there is no echo cancellation on the input).
+    /// room echo) while the mic has no echo cancellation.
     var quietUntil: Double = 0
+    /// ADR 0083 spoken barge-in (PTTBargeIn.swift).
+    var echo = EchoGuard()
+    /// ADR 0083: stops Atlas's speech now (the wiring's AnswerSpeaker); called when the user's voice cuts in.
+    public var stopSpeech: (() -> Void)?
+    /// ADR 0083 voice confirmation (PTTCard.swift): the card voice may answer, if one is up; answering it (true:
+    /// a reply was sent); speaking the re-ask. Set by the wiring; nil seams mean no voice answers.
+    public var cardAsk: (() -> VoiceConfirm.Ask?)?
+    public var answerCard: ((_ card: String, _ yes: Bool) -> Bool)?
+    public var askAgain: ((VoiceConfirm.Ask) -> Void)?
+    var cardMisses: (card: String, misses: Int)?
+    var asked: AskedCard?
+    /// ADR 0083: the client's mic cancels echo (its latest `listening` said so); spoken barge-in is on.
+    public var echoCancelled: Bool { echo.cancelled }
     private var watchdog: Cancellable?
     private var watchGeneration = 0
     var settle: Cancellable?  // PTTSettle: ends the utterance once its words stop changing
@@ -68,6 +81,8 @@ public final class PTTModel: @unchecked Sendable {
     public static let hintSeconds = 3.0
     public static let pauseHintSeconds = 6.0
     private var startedAt: Double?
+    /// When the active utterance was opened (PTTCard: only one opened after a question may answer it).
+    var utteranceStartedAt: Double? { activeID == nil ? nil : startedAt }
     var heardWords = false
     var ended = false  // this app asked the client to end (the second press)
     /// Hands-free listening mode is on: each utterance that ends starts the next.

@@ -129,9 +129,10 @@ class CuLink:
             assert reference_verify(self.key, json.loads(dump(message))), "the input's ticket must verify"
             assert parse(dump(message)) == message
             got = self.inputs.pop(0) if self.inputs else ("done", None)
-            status, reason, files = (*got, None)[:3]  # ADR 0079: a third item is a `files` step's outcome
+            # ADR 0079: a third item is a `files` step's outcome; ADR 0082: a fourth is `changed`
+            status, reason, files, changed = (*got, None, None)[:4]
             body = InputResultBody(action_id=message.body.action_id, status=status, reason=reason,  # type: ignore[arg-type]
-                                   ms=3, files=files)  # fmt: skip
+                                   ms=3, files=files, changed=changed)  # fmt: skip
             self.inbox.cu.deliver(InputResult(v=1, id="msg_inputres0001", agent=message.agent, ts_ns=1,
                                               type="input_result", body=body))  # fmt: skip
 

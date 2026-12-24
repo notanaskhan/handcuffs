@@ -137,3 +137,11 @@ bundle, so a version mismatch is refused (the brain ends the tree with `ended{er
 - brain → app: `result.answer`, optional, only with `done` / `partial`: the vision model's closing sentence (what
   it found or did), escaped and capped (400 Unicode scalars) by the brain. Untrusted model text: display only,
   never logged, never a command. The panel shows it in place of the generic Done line.
+
+## 1.14 (voice barge-in, ADR 0083, 2026-12-24)
+- brain → app: `mic.echo` (required, nullable): on `listening`, the client's microphone echo mode — `cancelled`
+  (Apple voice processing takes the Mac's own sound out of the input) or `raw` (the plain mic); null on every
+  other state. A second `listening` for the same id says the mode changed mid-utterance (voice processing fell
+  back to the raw mic). Closed values, never text. The app lets speech through while Atlas talks (spoken
+  barge-in) only while it is `cancelled`. Fixtures: valid `mic_listening_echo_{cancelled,raw}`, invalid
+  `mic_echo_unknown`; every `mic` fixture carries `echo`.

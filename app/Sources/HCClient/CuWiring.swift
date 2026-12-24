@@ -48,6 +48,10 @@ enum CuWiring {
     }
 
     static let readTimeout = 0.25
+    /// ADR 0082: Chromium's settle poll reads the page tree with the wiring's own read-only backend.
+    static let webTree: @Sendable (Int32) -> CuWebFlag.Tree = { pid in
+        CuIdentityWiring.webTree(pid, ax: RealAXPressBackend())
+    }
 
     static func live(_ parts: Parts) -> CuService {
         let verifier = TicketVerifier(keySource: { HCBridge.HCClient.ticketKey() })
@@ -132,6 +136,11 @@ enum CuWiring {
                 OwnWindows.cover(at: point, windows: $0, own: own.pids, selfPID: selfPID)
             } ?? .none
         }
+        world.chain = { pid, point in
+            CuIdentityWiring.chain(hitTest.element(pid: pid, x: point.x, y: point.y, timeout: 0.1))
+        }
+        world.snapshot = { pid in CuChangeWiring.snapshot(pid: pid, front: frontmost.ax(), ax: presser) }
+        world.candidates = { pid, judged in CuIdentityWiring.candidates(pid, judged, read: read) }
         let checks = CuChecks(
             latch: parts.latch, arming: parts.arming, armTag: parts.armTag, replay: ReplayWindow(),
             fence: parts.fence, shots: CuShots(), world: world)
@@ -192,10 +201,13 @@ enum CuWiring {
         let ancestry = HitAncestry.facts(chain: chain, secure: secure) { attr in
             try? ax.attribute(node, attr, maxScalars: 16)
         }
+        // click-identity (ADR 0082): the element and its window, so the pre-post check finds this one again
+        let window = (try? ax.linked(node, .window)).flatMap { $0 }
+        let parent = (try? ax.linked(node, .parent)).flatMap { $0 }
         return CuElement(
             role: role, subrole: subrole, label: text(.title) ?? text(.description) ?? text(.help),
             near: near(node, ax), value: secure ? nil : text(.value), inWeb: ancestry.inWeb, frame: frame,
-            ancestry: ancestry, site: site)
+            ancestry: ancestry, site: site, node: node, window: window, parent: parent)
     }
 
     /// The nearest named ancestor's label, at most three levels up (the AX path's `near`, for the send and spend

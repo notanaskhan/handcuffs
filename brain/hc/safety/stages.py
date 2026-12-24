@@ -231,7 +231,10 @@ class AlwaysConfirmStage:
             notes.append(asked_gate.NOTE_RULE)
             if money_return(action, ctx):
                 cards.append(SPEND)
-        if SEND_RULE in cards and not self.rules.send_taps:  # the send flip (one rules value), M3 floor
+        # the send flip (one rules value), M3 floor. Human 2026-12-25 "never ask" for sends (routing.toml
+        # [planner] sends = "never_ask"): the strict send floors (a Return in a terminal, control characters,
+        # the structural search floor) still ask: they run commands, they aren't messages
+        if SEND_RULE in cards and not self.rules.send_taps and not strict_send:
             cards = [c for c in cards if c != SEND_RULE]  # every send reading (classifier, words, newline)
             notes.append(SEND_RULE)
             if money_return(action, ctx):
@@ -256,10 +259,28 @@ def _editor_return(action: Action, ctx: GateContext, rules: ConfirmRules) -> boo
 
 
 def _has_line_break(action: Action) -> bool:
-    """Typed text with a line break can submit or send; scanned in full, not the capped prefix."""
+    """Typed text with a line break can submit or send; scanned in full, not the capped prefix.
+
+    Human 2026-12-24 (an email body asked for a send card): on the vision path typed and pasted text never
+    presses Return: the client pastes every text but one plain character, and a line break is always pasted
+    (HCClient CuInput), and a trailing line break is posted as its own `key Return`, judged on its field
+    (hc.cu.calls._parts). So a line break inside vision text is a newline, never a send."""
     if action.verb is not Verb.PUT:
         return False
+    text = str(action.args.get("text", ""))
+    vision = action.args.get("cu") in ("type", "paste")
+    # security pass HIGH A1/A2: text that is only line breaks is a Return; in a terminal, IDE or automation
+    # app a pasted line break runs the line, so those keep the send rule
+    if vision and text.strip("".join(LINE_BREAKS)) and not _high_risk(action):
+        return False
     return any(c in LINE_BREAKS for c in str(action.args.get("text", "")))
+
+
+def _high_risk(action: Action) -> bool:
+    from hc.safety.risk import default_rules  # risk imports the gate's peers
+
+    bundle = action.app.bundle_id.casefold()
+    return any(bundle == b or bundle.startswith(b + ".") for b in default_rules().high_risk)
 
 
 def default_stages(confirm: ConfirmRules | None = None) -> list[Any]:

@@ -75,11 +75,12 @@ def test_client_voice_takes_status_and_transcript_from_the_session_agent_only() 
         return codec.parse(json.dumps({"v": 1, "id": "msg_0001abcd", "type": kind, "agent": agent,
                                        "ts_ns": 1, "body": body}))  # fmt: skip
 
-    handle(msg("listen_status", {"utterance_id": UTT, "state": "refused", "reason": "busy"}))
+    handle(msg("listen_status", {"utterance_id": UTT, "state": "refused", "reason": "busy",
+                                  "echo": None}))  # fmt: skip
     handle(msg("transcript", {"utterance_id": UTT, "is_final": True, "text": "hi", "confidence_pct": None,
                               "audio_end_us": 10}))  # fmt: skip
     handle(msg("heartbeat", {"seq": 1, "tap": None}))
-    assert seen == [("status", UTT, "refused", "busy"), ("transcript", UTT, True, "hi")]
+    assert seen == [("status", UTT, "refused", "busy", None), ("transcript", UTT, True, "hi")]
 
 
 def test_client_voice_ignores_other_message_types() -> None:

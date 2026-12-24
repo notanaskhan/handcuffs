@@ -94,6 +94,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         confirm = ConfirmWiring(host: host, bar: taskBar.model)
         let ptt = PTTWiring(bar: taskBar) { [weak self] in self?.render() }
         self.ptt = ptt
+        connectVoiceCards(ptt)
         suspendWatch = SuspendWatch { [weak ptt] in ptt?.systemSuspended() }
         let graphite = GraphiteWiring(bar: taskBar, host: host)
         self.graphite = graphite
@@ -194,5 +195,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             return []
         }
         return title.map { String($0) }
+    }
+}
+
+extension AppDelegate {
+    /// ADR 0083 voice confirmation: a card voice may answer is spoken while listening, and the next words answer
+    /// it through the pop-up's own reply path (ConfirmWiring → the card model, which decides).
+    fileprivate func connectVoiceCards(_ ptt: PTTWiring) {
+        guard let confirm else { return }
+        confirm.connectVoice(
+            ask: { [weak ptt] ask in ptt?.askCard(ask) }, gone: { [weak ptt] in ptt?.cardGone() })
+        ptt.model.cardAsk = { [weak confirm] in MainActor.assumeIsolated { confirm?.voiceAsk } }
+        ptt.model.answerCard = { [weak confirm] card, yes in
+            MainActor.assumeIsolated { confirm?.answerSpoken(card: card, yes) ?? false }
+        }
     }
 }

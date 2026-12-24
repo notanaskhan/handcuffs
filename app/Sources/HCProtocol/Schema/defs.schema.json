@@ -588,7 +588,8 @@
       "required": [
         "utterance_id",
         "state",
-        "reason"
+        "reason",
+        "echo"
       ],
       "properties": {
         "utterance_id": {
@@ -601,6 +602,19 @@
           "anyOf": [
             {
               "$ref": "#/$defs/listen_refusal"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "echo": {
+          "anyOf": [
+            {
+              "enum": [
+                "cancelled",
+                "raw"
+              ]
             },
             {
               "type": "null"
@@ -3092,7 +3106,8 @@
         "status",
         "reason",
         "ms",
-        "files"
+        "files",
+        "changed"
       ],
       "properties": {
         "action_id": {
@@ -3145,6 +3160,16 @@
               "type": "integer",
               "minimum": 0,
               "maximum": 600000
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "changed": {
+          "anyOf": [
+            {
+              "type": "boolean"
             },
             {
               "type": "null"

@@ -47,6 +47,7 @@ class PlannerRoute:
     acting: str = "ax"  # vision-core: [planner] acting
     cu: Any = None  # vision-core: the computer-use provider when acting = "vision"
     asked: Any = None  # ADR 0081: the Fast-role reader of the user's words (vision routes only)
+    sends: str = "ask"  # human 2026-12-25: routing.toml [planner] sends ("never_ask": no send cards)
 
     def __repr__(self) -> str:
         return f"PlannerRoute(model={self.model!r})"
@@ -83,7 +84,7 @@ def load_planner(clock: Clock, *, routing_path: Path | None = None, cache_dir: P
     warnings = cached_warnings(router, CheckCache(cache_dir, now=now)) if cache_dir is not None else ()
     return PlannerRoute(provider=provider, model=route.model, disclosure=shown, pool=pool, warnings=warnings,
                         custom_host=route.custom_host is True, decisions=decisions,
-                        acting=getattr(route, "acting", "ax"),
+                        acting=getattr(route, "acting", "ax"), sends=getattr(route, "sends", "ask"),
                         cu=cu_provider(route, client=_cu_client(pool, route)),
                         asked=asked_reader(route, clock, client=_cu_client(pool, route)))  # fmt: skip
 

@@ -34,6 +34,26 @@ public final class ConfirmDriver {
 
     /// For the task bar and push-to-talk: nothing is submitted while a card is up.
     public var cardUp: Bool { model.isUp }
+    /// ADR 0083: told the question when a card voice may answer is shown (the wiring speaks it while listening).
+    public var onVoiceCard: ((VoiceConfirm.Ask) -> Void)?
+    /// ADR 0083: the card is gone (answered, closed, stopped): a question still being spoken stops.
+    public var onCardGone: (() -> Void)?
+
+    /// ADR 0083 security pass MEDIUM: the app's name from its bundle, spoken in preference to the card's field.
+    public var appName: ((String) -> String?)?
+
+    /// ADR 0083: the up, unanswered card voice may answer, or nil.
+    public var voiceAsk: VoiceConfirm.Ask? {
+        guard let card = model.card, !card.answered else { return nil }
+        return VoiceConfirm.ask(card.show, appName: appName?(card.show.bundleID))
+    }
+
+    /// ADR 0083: a spoken yes / no for card `id` (the model decides whether it may answer); true when sent.
+    public func spoken(card id: String, _ yes: Bool) -> Bool {
+        let effects = model.spoken(card: id, yes)
+        perform(effects)
+        return !effects.isEmpty
+    }
 
     public func handle(_ event: ConfirmEvent) {
         switch event {
@@ -41,6 +61,7 @@ public final class ConfirmDriver {
             perform(model.show(show, now: clock.now))
             if let card = model.card {
                 schedule(after: Double(card.show.limitMs) / 1000)
+                if card.show == show, let ask = voiceAsk { onVoiceCard?(ask) }
             }
         case .close(let card, let reason): perform(model.close(card: card, reason: reason))
         case .hideAll: perform(model.hideAll())
@@ -76,10 +97,12 @@ public final class ConfirmDriver {
                 if let card = model.card { shell.present(card) }
             case .redraw:
                 if let card = model.card { shell.redraw(card) }
+                if model.card?.answered == true { onCardGone?() }
             case .hide:
                 for timer in timers { timer.cancel() }
                 timers.removeAll()
                 shell.hide()
+                onCardGone?()
             case .send(let message): _ = send(message)
             case .invalid: onInvalid()
             }

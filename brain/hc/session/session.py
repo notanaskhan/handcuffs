@@ -1,14 +1,10 @@
 """One `Session` per run (F030): the single Gate, the claims, the fence tag, the one path to the dispatcher.
 
-Built at start, before the client is spawned, so a corrupt rules file fails there (`build_session` maps it to
-exit 10, F018 eval). One `Gate(default_stages())` (F045), one `ClaimRegistry` (F041), one fence tag (F015);
-`agt_cli` with `CLI_RUN_PROFILE` (F188); a `GateContext`: Rehearsal, the target as the one allowed app, self
-ids (F018, F043), claims, labels, the resolver, fence tag (F047), `ui_language` (F179 (b)), `checks` (F092).
-Private mode (F042): one app. `submit()` / `submit_confirmed()` alone call the dispatcher (guardrail): unknown
-refs refused first (F098), one action per agent at a time, held while a card is up (F043); F049 `acts` sends
-inside the lock; vision-core `submit(cu=)` judges a computer-use step on its hit facts (cu_submit). Stop
-(F034): `halt()` latches, releases, clears and revokes tickets. Armed Live (F050/F051): steps observe
-afresh."""
+Built before the client spawns (bad rules: exit 10, F018). One Gate (F045, rules via send_policy), one
+ClaimRegistry (F041), one fence tag (F015), `agt_cli` (F188) and its GateContext.
+Private mode (F042): one app. Only `submit()` / `submit_confirmed()` call the dispatcher: unknown refs refused
+first (F098), one action per agent, held while a card is up (F043), `acts` sends in the lock (F049), cu steps
+judged on hit facts (cu_submit); `halt()` latches, releases, clears, revokes (F034); Live steps re-observe."""
 
 import asyncio
 import contextlib
@@ -56,6 +52,7 @@ from hc.session.profile_labels import labels_for, session_labels
 from hc.session.refocus import Judged, WaitBarrier
 from hc.session.refusal import refuse
 from hc.session.resolver import ShownResolver
+from hc.session.send_policy import send_rules
 from hc.session.sender import Send, Sender
 from hc.session.session_focus import FocusState
 from hc.session.step_check import StepCheck
@@ -105,6 +102,7 @@ class Session:
         acts: ActSender | None = None,
         ask_before_bring_forward: bool = False,
         task_seq: int = 1,  # F185 (ADR 0051): the task epoch in every ticket (`hc run`: 1)
+        sends_never_ask: bool = False,  # human 2026-12-25: routing.toml [planner] sends = "never_ask"
     ) -> None:
         """`live` (F036): the run's LiveState reader; `ask_before_bring_forward` (F053): the toggle."""
         if type(private) is not bool or type(stop) is not StopSwitch or type(agent) is not AgentRef:
@@ -115,7 +113,7 @@ class Session:
         self.pool = pool
         self.labels = session_labels(CLI_RUN_PROFILE, agent)  # F188 L3: the app's labels line reads the same
         self.target = target
-        self.gate = Gate(default_stages(), clock=clock)  # the one Gate of this session
+        self.gate = Gate(default_stages(send_rules(sends_never_ask)), clock=clock)  # the session's one Gate
         self.claims = ClaimRegistry()
         self.tag = new_tag()  # once per session (F015)
         self.ledger = DispatchLedger()
@@ -386,6 +384,7 @@ def build_session(
     acts: ActSender | None = None,
     ask_before_bring_forward: bool = False,
     task_seq: int = 1,
+    sends_never_ask: bool = False,
 ) -> Session | Outcome:
     """The session, or a fixed outcome: exit 8 when the target is the host or the client (checked before
     any claim), exit 10 when the rules or the shipped browser list (core/data/browsers.json) don't load."""
@@ -393,8 +392,9 @@ def build_session(
         return Outcome(text.EXIT_SELF, stderr=text.SELF_TARGET)
     try:
         return Session(target=target, self_bundle_ids=self_bundle_ids, emit=emit, tickets=tickets,
-                       clock=clock, ui_language=ui_language, pool=pool, private=private,
-                       stop=stop, decisions=decisions, timing=timing, live=live, acts=acts,
-                       ask_before_bring_forward=ask_before_bring_forward, task_seq=task_seq)  # fmt: skip
+                       clock=clock, ui_language=ui_language, pool=pool, private=private, stop=stop,
+                       decisions=decisions, timing=timing, live=live, acts=acts, task_seq=task_seq,
+                       ask_before_bring_forward=ask_before_bring_forward,
+                       sends_never_ask=sends_never_ask)  # fmt: skip
     except RulesError, ValueError, OSError, UnicodeError:  # RulesError is a ValueError; json's errors too
         return Outcome(text.EXIT_RULES, stderr=text.RULES_BROKEN)

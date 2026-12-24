@@ -18,6 +18,8 @@ extension PTTModel {
         guard let id = activeID, mic.id == id else { return [] }
         switch mic.state {
         case .listening:
+            let fellBack = echoReported(mic)  // ADR 0083: does this mic cancel echo
+            if !fellBack.isEmpty { return fellBack }
             watch(PTTWatchdog.listeningWindow)
             if case .finishing = phase {
                 // The client's start raced the key-up (or a bar close): say it again, so the mic closes.
@@ -75,27 +77,37 @@ extension PTTModel {
     }
 
     func transcript(_ heard: AppChannelCodec.Heard) -> [TaskBarModel.Effect] {
-        // v0.2: Atlas's own spoken answer (and its echo just after) is never a command (PTTSpeak)
-        guard !speaking, now() >= quietUntil else { return [] }
         guard let id = activeID, heard.id == id, !cancelled, !submitted else { return [] }
+        // v0.2: Atlas's own spoken answer (and its echo just after) is never a command (PTTSpeak); ADR 0083: with
+        // echo cancellation the user's words cut in (PTTBargeIn)
+        let said: String
+        switch echoGate(heard) {
+        case .drop: return []
+        case .pass(let text): said = text
+        case .barge(let text):
+            voiceBargeIn(id)
+            said = text
+        }
         guard heard.final else {
-            bar.heard = heard.text
-            if case .ok = TaskInput.check(heard.text) { heardWords = true }
+            bar.heard = said
+            if case .ok = TaskInput.check(said) { heardWords = true }
             // The words changed: wait for them to settle (PTTSettle).
-            if bar.heard != previousHeard { armSettle(heard.text, id: id) }
+            if bar.heard != previousHeard { armSettle(said, id: id) }
             previousHeard = bar.heard
             return []
         }
         disarmSettle()
         submitted = true
         bar.heard = nil
+        if let effects = cardAnswer(said) { return effects }  // ADR 0083: a card asked by voice comes first
         let text: String
         var follows: String?
         let running = bar.pending != nil
-        switch HandsFreeCommand.classify(heard.text, taskRunning: running, name: AgentName.current) {
+        switch HandsFreeCommand.classify(said, taskRunning: running, name: AgentName.current) {
         case .stopListening:
             return handsFree ? listeningOff() : []  // security LOW: never drop an `end` it may return
         case .stop:
+            if onlyStoppedSpeech(id) { return [] }  // ADR 0083: "stop" over Atlas's voice stops the voice
             // The menu's own Stop, only while a task is pending; it ends the tree (and this mic with it).
             guard bar.pending != nil else {
                 hint(AppText.nothingToStop)

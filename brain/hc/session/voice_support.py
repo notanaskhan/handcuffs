@@ -48,14 +48,14 @@ def is_voice(message: object) -> bool:
     return isinstance(message, ListenStatus | Transcript) and message.agent == SESSION_AGENT
 
 
-def client_voice(status: Callable[[str, str, str | None], None],
+def client_voice(status: Callable[[str, str, str | None, str | None], None],
                  transcript: Callable[[str, bool, str], None]) -> Callable[[Any], None]:  # fmt: skip
     def handle(message: Any) -> None:
         if not is_voice(message):
             return
         body = message.body
         if isinstance(message, ListenStatus):
-            status(body.utterance_id, body.state, body.reason)
+            status(body.utterance_id, body.state, body.reason, body.echo)  # ADR 0083: the mic's echo mode
         else:
             transcript(body.utterance_id, body.is_final, body.text)
 

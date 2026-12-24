@@ -30,6 +30,7 @@ class Sent:
     reason: str | None = None
     ms: int | None = None
     files: Any = None  # ADR 0079: a `files` step's FileOutcome (facts, listing, undo record)
+    changed: bool | None = None  # ADR 0082: the client's "did the front window change" for a done step
 
 
 async def deliver(acts: ActSender, done: Dispatched, replies: CuReplies, cursor: Point | None) -> Sent:
@@ -62,7 +63,7 @@ async def deliver(acts: ActSender, done: Dispatched, replies: CuReplies, cursor:
         body = answer.body
         acts.emit(_json({"event": "result", "action_id": action_id, "agent": agent, "status": body.status,
                           "reason": body.reason, "ms": body.ms}))  # fmt: skip
-        return Sent(body.status, body.reason, body.ms, body.files)
+        return Sent(body.status, body.reason, body.ms, body.files, body.changed)
     finally:
         replies.forget_input(agent, action_id)
 

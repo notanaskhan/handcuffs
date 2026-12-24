@@ -1,19 +1,23 @@
 import Foundation
+import HCAccess
 
 /// One app launch: the pid, its bundle id and its launch time in whole ms (`ProcessFacts.millis`).
+/// ADR 0082: and which app flag it holds (Electron's, or Chromium's `enhancedUserInterface`).
 public struct LaunchKey: Hashable, Sendable, Comparable {
     public var pid: Int32
     public var bundleID: String
     public var launchMs: Int64
+    public var flag: AXAppFlag
 
-    public init(pid: Int32, bundleID: String, launchMs: Int64) {
+    public init(pid: Int32, bundleID: String, launchMs: Int64, flag: AXAppFlag = .manualAccessibility) {
         self.pid = pid
         self.bundleID = bundleID
         self.launchMs = launchMs
+        self.flag = flag
     }
 
     public static func < (lhs: LaunchKey, rhs: LaunchKey) -> Bool {
-        (lhs.pid, lhs.launchMs, lhs.bundleID) < (rhs.pid, rhs.launchMs, rhs.bundleID)
+        (lhs.pid, lhs.launchMs, lhs.bundleID, lhs.flag) < (rhs.pid, rhs.launchMs, rhs.bundleID, rhs.flag)
     }
 
     /// Whether `identity` is this launch: same bundle id byte for byte and exactly the same launch ms.
@@ -32,7 +36,9 @@ public protocol AXFlagRecords: Sendable {
 
 /// The crash record: `ax-flags-<pid>-<start ms>.json` in the run dir, through `HeldInputStore`'s hardened
 /// raw I/O. The only file in the client that knows the name. Content, canonical JSON, at most 4 entries:
-/// `{"entries":[{"bundle_id":…,"launch_ms":…,"pid":…}],"v":1,"writer":{"pid":…,"start_ms":…}}`.
+/// `{"entries":[{"bundle_id":…,"launch_ms":…,"pid":…}],"v":1,"writer":{"pid":…,"start_ms":…}}`. ADR 0082: an
+/// entry for Chromium's flag carries `"flag":"enhanced"` (after `bundle_id`); Electron's carries none, so a
+/// record an older client wrote still reads.
 public struct AXFlagJournal: AXFlagRecords {
     public static let prefix = "ax-flags-"
     public static let maxBytes = 4096
@@ -85,8 +91,9 @@ public struct AXFlagJournal: AXFlagRecords {
         var entries: [String] = []
         for key in keys.sorted() {
             guard PrivateLatch.isBundleID(key.bundleID), key.pid > 0, key.launchMs >= 0 else { return nil }
+            let flag = key.flag == .manualAccessibility ? "" : ",\"flag\":\"\(key.flag.rawValue)\""
             entries.append(
-                "{\"bundle_id\":\"\(key.bundleID)\",\"launch_ms\":\(key.launchMs),\"pid\":\(key.pid)}")
+                "{\"bundle_id\":\"\(key.bundleID)\"\(flag),\"launch_ms\":\(key.launchMs),\"pid\":\(key.pid)}")
         }
         let text =
             "{\"entries\":[\(entries.joined(separator: ","))],\"v\":1,"
@@ -110,7 +117,14 @@ public struct AXFlagJournal: AXFlagRecords {
             guard let bundle = entry["bundle_id"] as? String, let pid = int(entry["pid"]),
                 let pidValue = Int32(exactly: pid), let launch = int(entry["launch_ms"])
             else { return nil }
-            keys.append(LaunchKey(pid: pidValue, bundleID: bundle, launchMs: launch))
+            var flag = AXAppFlag.manualAccessibility
+            if let raw = entry["flag"] {
+                guard let name = raw as? String, let named = AXAppFlag(rawValue: name), named != flag else {
+                    return nil
+                }
+                flag = named
+            }
+            keys.append(LaunchKey(pid: pidValue, bundleID: bundle, launchMs: launch, flag: flag))
         }
         let writer = HeldInputContents.Writer(pid: pid32, startMs: start)
         guard let canonical = encode(writer: writer, keys: keys), canonical == data,
