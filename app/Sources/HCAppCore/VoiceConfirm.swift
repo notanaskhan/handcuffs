@@ -1,12 +1,12 @@
 import Foundation
 
-/// ADR 0083 voice confirmation (docs/general-agent.md § 7 "ask by voice"): a must-approve card for a send or a
-/// delete (the gate's send and delete rows, nothing else) is also asked out loud while listening is on; a spoken
-/// yes or no answers it like the card's buttons (`ConfirmCardModel.spoken`, the one place replies are built).
-/// The card stays up for a click. Money, grants, quitting, overwrites, anything with hidden reasons
-/// (`moreWhy`) and heads-up cards are never answered by voice: payment is always the human's (§ 7). The answer
-/// words are a short closed set (a closed answer, not a command grammar); the user's language's plain yes / no
-/// are in it.
+/// ADR 0083 voice confirmation (docs/general-agent.md § 7 "ask by voice"), with the 2026-12-24 security pass: a
+/// must-approve card for a send that names its recipient, or a files trash with its count, is also asked out loud
+/// while listening is on with echo cancellation; a deliberate spoken phrase naming the action ("send it", "delete
+/// it") or a no answers it like the card's buttons (`ConfirmCardModel.spoken`, the one place replies are built).
+/// The card stays up for a click. Money, grants, quitting, overwrites, a generic Submit, hidden reasons
+/// (`moreWhy`), heads-up cards, and sends without a named recipient are never answered by voice: payment is
+/// always the human's (§ 7). The answer phrases are a short closed set (a closed answer, not a command grammar).
 public enum VoiceConfirm {
     public enum Kind: Sendable, Equatable {
         case send, delete
