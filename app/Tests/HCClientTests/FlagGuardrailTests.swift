@@ -7,13 +7,15 @@ import Testing
 enum FlagScan {
     static let setCall = "AXUIElement" + "SetAttributeValue"
     static let attribute = "AXManual" + "Accessibility"
+    /// ADR 0082 (the browser trial's option a): Chromium's flag, held to the same one-file rule.
+    static let enhanced = "AXEnhanced" + "UserInterface"
     static let realName = "Real" + "AXFlagBackend"
     static let realPath = "HCAccess/\(realName).swift"
     /// F049: the act path's one AX write (`kAXSelectedText`), ADR 0033.
     static let editPath = "HCAccess/RealAXEditBackend.swift"
     static let fixturePath = "ElectronLikeFixture/ElectronLike.swift"
     static let banned = [
-        "AXEnhanced" + "UserInterface", "AXIsProcessTrusted" + "WithOptions",
+        "AXIsProcessTrusted" + "WithOptions",
         "kAXTrustedCheck" + "OptionPrompt",
     ]
     static let bannedInFlagFile = [
@@ -131,6 +133,8 @@ enum FlagScan {
         if !Set(attr).isSubset(of: [realPath, fixturePath]) || !attr.contains(realPath) {
             found.append("attribute in \(attr)")
         }
+        let enhancedHits = hits(enhanced, files)
+        if enhancedHits != [realPath] { found.append("enhanced attribute in \(enhancedHits)") }
         if hits(setCall, files.filter { $0.path == fixturePath }).count > 0 { found.append("fixture writes") }
         for token in banned where !hits(token, files).isEmpty {
             found.append("\(token) in \(hits(token, files))")
@@ -153,14 +157,16 @@ enum FlagScan {
             found.append("\(token) in \(hits(token, near))")
         }
         let split = try! Regex(
-            #""[^"\n]*(AXManual|Accessibility)[^"\n]*"\s*\+|\+\s*"[^"\n]*(AXManual|Accessibility)"#)
+            #""[^"\n]*(AXManual|Accessibility|AXEnhanced|UserInterface)[^"\n]*"\s*\+|\+\s*"[^"\n]*(AXManual|Accessibility|AXEnhanced|UserInterface)"#)
         for file in files
         where file.path != realPath && SwiftSource.code(file.text, keepStrings: true).contains(split) {
             found.append("split attribute name in \(file.path)")
         }
         // Evaluator: adjacent literals joined by `+` (across line breaks) are concatenated and checked whole.
         for file in files
-        where file.path != realPath && joinedLiterals(file.text).contains(where: { $0.contains(attribute) }) {
+        where file.path != realPath
+            && joinedLiterals(file.text).contains(where: { $0.contains(attribute) || $0.contains(enhanced) })
+        {
             found.append("assembled attribute name in \(file.path)")
         }
         let detect = files.filter { $0.path == "HCClient/ElectronDetect.swift" }
@@ -198,12 +204,12 @@ extension HCClientTests {
         #expect(imports == ["import ApplicationServices", "import Foundation"])
     }
 
-    @Test func theFlagSeamHasExactlyTwoRequirements() throws {
+    @Test func theFlagSeamHasExactlyThreeRequirements() throws {
         let url = Self.appSources.appendingPathComponent("HCAccess/AXFlagBackend.swift")
         let code = SwiftSource.code(try String(contentsOf: url, encoding: .utf8))
         let body = try #require(code.components(separatedBy: "protocol AXFlagBackend").last)
         let funcs = body.components(separatedBy: "func ").dropFirst().map { $0.prefix(while: { $0 != "(" }) }
-        #expect(funcs == ["isTrusted", "setManualAccessibility"])
+        #expect(funcs == ["isTrusted", "set", "isOn"])  // ADR 0082: one closed flag enum, no attribute name
     }
 
     @Test func plantedFlagBypassesAreCaught() throws {
@@ -215,6 +221,8 @@ extension HCClientTests {
         let planted: [[SourceFile]] = [
             with("HCClient/Planted.swift", "let x = \(FlagScan.setCall)(a, b, c)"),
             with("HCClient/Nested/Deep/Planted.swift", "let x = \"\(FlagScan.banned[0])\""),
+            with("HCClient/Planted2.swift", "let x = \"\(FlagScan.enhanced)\""),
+            with("HCClient/Split2.swift", "let a = \"AXEnhanced\" + \"UserInterface\""),
             with(FlagScan.realPath, real.text + "\nlet r = k" + "AXRaiseAction"),
             with("HCClient/ElectronDetect.swift", "let b = Bun" + "dle(path: p)"),
             with("HCClient/Other.swift", "let r = \(FlagScan.realName)()"),

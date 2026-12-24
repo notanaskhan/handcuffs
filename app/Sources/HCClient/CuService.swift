@@ -26,6 +26,8 @@ public final class CuService: @unchecked Sendable {
     let send: @Sendable (HCMessage) -> Void
     /// file-tools (ADR 0079): the `files` member's effects; nil refuses it (`unsupported`).
     let files: FileTools?
+    /// ADR 0082: Chromium's fuller accessibility tree while the agent works on it; nil in tests (no flag).
+    public var webFlag: CuWebFlag?
     var world: CuWorld { checks.world }
     var shots: CuShots { checks.shots }
 
@@ -45,9 +47,9 @@ public final class CuService: @unchecked Sendable {
     public func handle(_ message: HCMessage) {
         switch message.body {
         case .screen(let body):
-            Task { await self.reply(message, self.screen(message.id, body)) }
+            Task { await self.reply(message, self.screen(message.id, body, agent: message.agent)) }
         case .hitTest(let body):
-            queue.async { self.reply(message, .hitResult(self.hit(message.id, body))) }
+            queue.async { self.reply(message, .hitResult(self.hit(message.id, body, agent: message.agent))) }
         case .input(let body) where body.member == .files:
             queue.async { self.runFiles(message, body) }
         case .input(let body):
@@ -87,7 +89,7 @@ public final class CuService: @unchecked Sendable {
 
     // MARK: - hit_test
 
-    func hit(_ id: String, _ body: HitTestBody) -> HitResultBody {
+    func hit(_ id: String, _ body: HitTestBody, agent: String = "") -> HitResultBody {
         func refused(_ why: HitRefusal) -> HitResultBody {
             HitResultBody(replyTo: id, status: .refused, reason: why, facts: nil, screen: nil)
         }
@@ -95,19 +97,17 @@ public final class CuService: @unchecked Sendable {
         if world.privateMode() { return refused(.privateMode) }
         guard let shot = shots.get(body.shotId) else { return refused(.stale) }
         var app: CuApp?
-        var element: CuElement?
+        var point: InputPoint?
         var screen: Point?
         if let p = body.point {
             guard let mapped = ScreenMap.toScreen(x: p.x, y: p.y, in: shot) else {
                 return refused(.outOfRange)
             }
-            let point = InputPoint(x: mapped.x, y: mapped.y)
+            point = InputPoint(x: mapped.x, y: mapped.y)
             screen = Point(x: Int(mapped.x.rounded()), y: Int(mapped.y.rounded()))
-            app = world.appAt(point)
-            element = app.flatMap { world.element($0.pid, point) }
+            app = point.flatMap { world.appAt($0) }
         } else {
             app = world.frontApp()
-            element = app.flatMap { world.focused($0.pid) }
         }
         if let bundle = app?.bundleID, CaptureExclusions.excluded(bundle) { return refused(.deniedApp) }
         if let app, world.isOwn(app.pid, app.bundleID) { return refused(.deniedApp) }
@@ -115,6 +115,11 @@ public final class CuService: @unchecked Sendable {
         if let app, world.privateWindow(app.pid) { return refused(.privateWindow) }
         if let front = world.frontApp(), front.pid != app?.pid, world.privateWindow(front.pid) {
             return refused(.privateWindow)
+        }
+        // ADR 0082: the element is read only after those checks, with a Chromium browser's fuller tree on
+        if let app { webFlag?.prepare(agent: agent, pid: app.pid) }
+        let element: CuElement? = app.flatMap { app in
+            if let point { world.element(app.pid, point) } else { world.focused(app.pid) }
         }
         guard let app, let element else {
             return HitResultBody(replyTo: id, status: .none, reason: nil, facts: nil, screen: screen)

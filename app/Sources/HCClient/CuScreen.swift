@@ -8,7 +8,7 @@ import HCProtocol
 extension CuService {
     static let maxJPEGBytes = 250 * 1024
 
-    func screen(_ id: String, _ body: ScreenBody) async -> HCBody {
+    func screen(_ id: String, _ body: ScreenBody, agent: String = "") async -> HCBody {
         func refused(_ why: ScreenRefusal) -> HCBody { .screenResult(.refused(replyTo: id, why)) }
         if checks.latch.isStopped { return refused(.stopped) }
         if world.privateMode() { return refused(.privateMode) }
@@ -17,6 +17,8 @@ extension CuService {
         if let bundle = front?.bundleID, CaptureExclusions.excluded(bundle) { return refused(.deniedApp) }
         // vision-p2 (M3, docs/policy.md): a private browsing window in front is never captured.
         if let front, world.privateWindow(front.pid) { return refused(.privateWindow) }
+        // ADR 0082: a Chromium browser's fuller tree on before the turn's context read (the first wait ≤ 3 s)
+        if body.purpose == .turn, let front { webFlag?.prepare(agent: agent, pid: front.pid) }
         if body.purpose == .cursor {
             guard let shot = shots.latest else { return refused(.failed) }
             return .screenResult(

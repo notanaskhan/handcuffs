@@ -181,6 +181,14 @@ public enum ClientApp {
                             fputs("handcuffs client: a screen answer could not be sent\n", stderr)
                         }
                     }, screen: screenOwner))
+            // ADR 0082: Chromium's fuller accessibility tree on the same lease (recorded, idle, stop/exit, replay).
+            let webFacts = WorkspaceFacts(workspace)
+            cu.webFlag = CuWebFlag(
+                lease: probe.lease, backend: RealAXFlagBackend(), appFacts: { webFacts.app($0) },
+                own: OwnApps.current(), tree: CuIdentityWiring.webTree,
+                sleepMs: { Thread.sleep(forTimeInterval: Double($0) / 1000) },
+                privateMode: { privacyMirror.state != .off },
+                newSetsOff: ElectronProbe.offSwitch(environment: environment))
             // F185: a new task replaced the agent's running one (fence, release, hold, ack; never a stop).
             let taskCancel = TaskCancelHandler(
                 fence: fence, actQueue: acts.queue, ledger: ledger, bringQueue: bringForward.queue,

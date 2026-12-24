@@ -31,4 +31,27 @@ enum CuIdentityWiring {
         for node in found where node != judged.node { out.append(read(node)) }
         return out
     }
+
+    /// ADR 0082: the app's focused window, breadth first, at most `treeNodes` batched reads: whether a web area
+    /// is there and how many elements were seen (the settle poll of `CuWebFlag`).
+    static let treeNodes = 300
+    static let webTree: @Sendable (Int32) -> CuWebFlag.Tree = { pid in
+        let ax = RealAXPressBackend()
+        let app = ax.application(pid: pid)
+        try? ax.setTimeout(app, seconds: timeout)
+        guard let window = (try? ax.linked(app, .focusedWindow)).flatMap({ $0 }) else {
+            return CuWebFlag.Tree(hasPage: false, count: 0)
+        }
+        var queue = [window]
+        var head = 0
+        var hasPage = false
+        while head < queue.count, head < treeNodes {
+            let at = queue[head]
+            head += 1
+            guard let facts = batch.read(at, maxChildren: 64, timeout: timeout) else { continue }
+            if facts.role == "AXWebArea" { hasPage = true }
+            queue.append(contentsOf: facts.children.prefix(max(0, treeNodes - queue.count)))
+        }
+        return CuWebFlag.Tree(hasPage: hasPage, count: head)
+    }
 }
