@@ -27,7 +27,7 @@ import re
 from typing import Any
 
 from hc.core.action import Action, IntentClass, Verb
-from hc.safety import assistants, confirm_rules, grant, send, spend
+from hc.safety import asked_gate, confirm_rules, grant, send, spend
 from hc.safety.confirm_rules import SEND_RULE, ConfirmRules, line_break_runs
 from hc.safety.gate import NOTE, REASON, GateContext, Outcome, StageResult
 from hc.safety.hard_deny import CREDENTIAL as DENY_CREDENTIAL
@@ -56,8 +56,8 @@ NEWLINE, UNCERTAIN = "always_confirm.newline", "always_confirm.uncertain"
 NON_ENGLISH_UI, NON_ENGLISH_FIELD = "always_confirm.non_english_ui", "always_confirm.non_english_field"
 CLOSE = "always_confirm.close"  # F195 (L37): closing a tab or window just runs; quit keeps its tap
 NOTE_RULES = frozenset(
-    {NEWLINE, UNCERTAIN, NON_ENGLISH_UI, NON_ENGLISH_FIELD, CLOSE, assistants.NOTE_RULE}
-)  # just runs, a note (v0.2: a prompt to an AI assistant)
+    {NEWLINE, UNCERTAIN, NON_ENGLISH_UI, NON_ENGLISH_FIELD, CLOSE, asked_gate.NOTE_RULE}
+)  # just runs, a note (Phase A, ADR 0081: a send the user's own words asked for)
 FLOOR_UNKNOWN, FLOOR_OVERSIZED = "name_floor.unknown", "name_floor.oversized"
 UNREADABLE = frozenset(
     {"unknown-target", "resolver-error", "unknown-verb"}
@@ -187,7 +187,7 @@ class AlwaysConfirmStage:
         if send.UNREADABLE in sends:
             cards.append(FLOOR_UNKNOWN)
         extra.extend(sends)
-        strict_send = False  # security pass MEDIUM: these send cards stay on an assistant's page too
+        strict_send = False  # these send cards stay even when the user asked for a send (ADR 0081)
         floor = structural_floor(action, ctx) if result.intent is IC.NAVIGATE else None
         if floor is not None:  # ADR 0072 security pass HIGH: a structural search Return keeps the floors
             cards.append(SPEND if floor == "money" else SEND_RULE)
@@ -226,9 +226,9 @@ class AlwaysConfirmStage:
             rule_id = _non_english_rule(action, raw)  # typed text stays redacted (dispatcher, progress feed)
             if rule_id is not None:
                 notes.append(rule_id)
-        if SEND_RULE in cards and not strict_send and assistants.assistant_site(ctx.resolver):  # v0.2
+        if SEND_RULE in cards and not strict_send and asked_gate.send_runs(action, ctx):  # ADR 0081
             cards = [c for c in cards if c != SEND_RULE]
-            notes.append(assistants.NOTE_RULE)
+            notes.append(asked_gate.NOTE_RULE)
             if money_return(action, ctx):
                 cards.append(SPEND)
         if SEND_RULE in cards and not self.rules.send_taps:  # the send flip (one rules value), M3 floor

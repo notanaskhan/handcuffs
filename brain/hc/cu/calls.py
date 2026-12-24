@@ -16,7 +16,7 @@ from hc.core.action import Action, Verb
 from hc.core.browsers import is_browser
 from hc.core.ids import ActionId
 from hc.core.refs import AppRef
-from hc.cu import files_run, gate_action, labels, send, yield_wait
+from hc.cu import files_run, gate_action, labels, send, send_hold, yield_wait
 from hc.cu.actions import NO_POINT, TOOLSET, CuAction, parse
 from hc.cu.client import CuClient
 from hc.cu.errors import CuParseError
@@ -121,6 +121,8 @@ class Runner:
         self.capped = False
         self.posted = 0  # inputs the client answered (any status): the batch's look is retaken after one
         self.last_sent: send.Sent | None = None
+        self.spoke: Any = lambda: False  # ADR 0081: the user said something more (the send countdown)
+        self.hold_s = send_hold.HOLD_S
 
     async def run(self, call: dict[str, Any]) -> CuResult:
         toolset = TOOLSET if call.get("toolset_name") == TOOLSET else None
@@ -257,6 +259,13 @@ class Runner:
         gate_began = time.monotonic()
         done = await self.session.submit(action, cu=view)
         self.state.gate_ms += int((time.monotonic() - gate_began) * 1000)
+        if send_hold.wants(done):  # ADR 0081: "Sending in 3... say cancel", then a fresh gate decision
+            halted = await send_hold.countdown(self, done, action.app.bundle_id)
+            if halted is not None:
+                self._log(cu, done, "cancelled", None, hit_ms, 0)
+                return _err(cu.tool_id, toolset, halted)
+            action = dataclasses.replace(action, id=ActionId.new())
+            done = await self.session.submit(action, cu=view)
         done = await self._card(action, done)
         if isinstance(done, str):
             return _err(cu.tool_id, toolset, done)
@@ -301,7 +310,8 @@ class Runner:
         confirm = self.io.confirm
         if done.event != "held" or confirm is None or not confirm.wants(done, action):
             return done
-        got = await confirm.resolve(action, done)
+        voiced = send_hold.ask_by_voice(action, done)  # Phase B seam; Phase A: None, the card
+        got = voiced if voiced is not None else await confirm.resolve(action, done)
         if isinstance(got, Halted):
             self.state.stopped = True
             return "Stopped by the user."

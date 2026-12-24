@@ -32,7 +32,9 @@ Fails closed: an unresolvable target or focus, malformed data, no target, an unp
 controls in a field (they can reorder what the user sees: "<RLO>DNES") -> `name_floor.unknown`; a field
 over FIELD_CAP -> `name_floor.oversized`. Ids and reasons never carry screen text. Since F187 (security
 review H1) a pressed control's value is read for both too, and so are the label and near text of a field
-typed into. Send flip (ADR 0055 § 1): with `send_taps` False (a rules copy, never shipped) `name_floor.send`
+typed into. ADR 0081: `name_floor.send` / `submit` just run with `note:always_confirm.send_asked` when the
+user's own words asked for the send (hc.safety.asked_gate.send_runs). Send flip (ADR 0055 § 1): with
+`send_taps` False (a rules copy, never shipped) `name_floor.send`
 and `name_floor.submit` just run with a `note:always_confirm.send` reason; every other floor id still asks.
 
 Autonomy (human 2026-12-22, ADR 0067): with `asks.delete` False `name_floor.delete` just runs with a
@@ -53,8 +55,8 @@ import unicodedata
 from hc.core.action import Action, Verb
 from hc.core.match import BLANKS, FIELD_CAP, normalise
 from hc.safety import confirm_rules
-from hc.safety.assistants import NOTE_RULE as ASSISTANT_NOTE
-from hc.safety.assistants import assistant_site
+from hc.safety.asked_gate import NOTE_RULE as ASKED_NOTE
+from hc.safety.asked_gate import send_runs
 from hc.safety.confirm_rules import SEND_RULE, Asks
 from hc.safety.gate import NOTE, GateContext, Outcome, StageResult
 from hc.safety.hard_deny import vision_pointer, vision_typing
@@ -197,9 +199,9 @@ class NameFloorStage:
         if not self.send_taps and not _SEND_IDS.isdisjoint(kept):
             kept = tuple(r for r in kept if r not in _SEND_IDS)
             notes.append(_SEND_NOTE)
-        if not _SEND_IDS.isdisjoint(kept) and assistant_site(ctx.resolver):  # v0.2: a prompt isn't a send
+        if not _SEND_IDS.isdisjoint(kept) and send_runs(action, ctx):  # ADR 0081: the user asked for it
             kept = tuple(r for r in kept if r not in _SEND_IDS)
-            notes.append(f"{NOTE}{ASSISTANT_NOTE}")
+            notes.append(f"{NOTE}{ASKED_NOTE}")
         if not self.asks.delete and _DELETE_ID in kept:  # ADR 0067: the delete word just runs
             kept = tuple(r for r in kept if r != _DELETE_ID)
             notes.append(f"{NOTE}{_DELETE_ID}")

@@ -42,6 +42,7 @@ from hc.core.refs import AgentRef, AppRef
 from hc.decide.checks import DecisionChecks
 from hc.decide.verdict import Verdict
 from hc.safety import ledger
+from hc.safety.asked import NOTHING, AskedFacts
 from hc.safety.labels import Labels
 
 
@@ -93,6 +94,10 @@ class GateContext:
     ask_before_bring_forward: bool = False  # F053: the agent's toggle (Q11: off); on -> confirm_must first
     self_pids: frozenset[int] = frozenset()  # F187: every handcuffs process (brain, client, app): deny.self
     catalog: AppCatalog | None = None  # F192: the task's app catalog for `launch`; None: allowed_apps
+    # Phase A (ADR 0081): what the user's own words asked for (hc.safety.asked.facts over the task text and
+    # its
+    # follow-ups, Session.hear); never set from the model or the screen. NOTHING: the send class asks.
+    asked: AskedFacts = NOTHING
 
     def __post_init__(self) -> None:
         if type(self.mode) is not Mode:
@@ -107,6 +112,8 @@ class GateContext:
             raise TypeError("GateContext.self_bundle_ids must be a frozenset of bundle ids")
         if type(self.self_pids) is not frozenset or not all(type(p) is int and p > 0 for p in self.self_pids):
             raise TypeError("GateContext.self_pids must be a frozenset of positive ints")
+        if type(self.asked) is not AskedFacts:
+            raise TypeError("GateContext.asked must be AskedFacts")
         if self.catalog is not None and type(self.catalog) is not AppCatalog:
             raise TypeError("GateContext.catalog must be an AppCatalog or None")
         if self.claims is not None and type(self.claims) is not ClaimRegistry:

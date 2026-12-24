@@ -36,8 +36,8 @@ from hc.observe.table import ElementTable
 from hc.providers.base import ProviderError
 from hc.providers.computer_use import CuContent, CuResult
 from hc.session import follow_ups as follow
+from hc.session import heard, task_loop
 from hc.session import run_text as text
-from hc.session import task_loop
 from hc.session.observe_once import Outcome
 from hc.session.stop import stopped_outcome
 from hc.session.task_loop import Again, Capped, Finish
@@ -116,6 +116,7 @@ class CuTask:
             return self._said(settings, Finish(Verb.DONE, said or None))
         runner = Runner(session, io, client, self.state, TurnId.new(), cap=settings.max_steps,
                         diag=getattr(progress, "diag", None), run=getattr(progress, "run", ""))  # fmt: skip
+        runner.spoke = lambda: self._more(session, settings)  # ADR 0081: speech cancels a send countdown
         results = await self._batch(runner, batch)
         if progress is not None:
             progress.steps = self.state.steps
@@ -160,7 +161,9 @@ class CuTask:
         queued = getattr(settings, "follow_ups", None)
         if queued is None or not task_loop.looping(session, settings):
             return None
-        return follow.note(queued.take())
+        said = queued.take()
+        heard.hear(session, *said)  # ADR 0081: follow-ups are the user's words too (GateContext.asked)
+        return follow.note(said)
 
     @staticmethod
     def _said(settings: Any, end: Finish) -> Finish:

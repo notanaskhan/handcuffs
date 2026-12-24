@@ -247,7 +247,7 @@ Everything else is unchanged; the matrix pins today's behaviour for it.
 - `risk.unsure`: note: the heuristics couldn't classify
 - `risk.password_manager`: retired outcome: risk.toml's list id; the list feeds deny.password_manager
 - `always_confirm.close`: note: closing a tab or window just runs
-- `always_confirm.send_assistant`: note: a prompt sent on an AI assistant's page (chatgpt.com, claude.ai, gemini.google.com, ...) just runs; the page host is read at hit time (v0.2, hc.safety.assistants)
+- `always_confirm.send_asked`: note: a send the user's own words asked for (a send verb, a named recipient or the open conversation, at most 5 people, not negated) just runs, held 3 s with "Sending in 3... say cancel" on the vision path; never in a terminal or IDE, never for money (ADR 0081, hc.safety.asked)
 - `always_confirm.uncertain`: note: an uncertain classification just runs
 - `always_confirm.non_english_ui`: note: a non-English button (other stages still read it)
 - `always_confirm.non_english_field`: note: a non-English field (other stages still read it)

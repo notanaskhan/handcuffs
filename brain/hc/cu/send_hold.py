@@ -1,0 +1,91 @@
+"""Phase A (docs/general-agent.md § 7, ADR 0081): "Sending in 3... say cancel".
+
+A send the user's own words asked for just runs (hc.safety.asked; the gate's
+`note:always_confirm.send_asked`).
+On the vision path its final action is held HOLD_S seconds first and announced, so the user can still stop it:
+1. the gate's ready input is taken back out of the outbox (a ticket lives 2 s, shorter than the hold), so
+   nothing can be posted during the countdown;
+2. the announcement: the cursor label "Atlas · Sending in 3s, say cancel" (fixed text) and one JSON record
+   `{"event": "send_hold", "agent", "app", "ms"}` for the app (the progress feed ignores it today; app channel
+   proposal: a progress kind `sending` shown as a toast, wired by the app later);
+3. a stop or double-Esc, or anything the user says meanwhile (a queued follow-up: "cancel", "wait", "no,
+   say..."), cancels: the step answers NOT_SENT and nothing was posted;
+4. otherwise the step goes through the gate again (a fresh decision and ticket on the same hit facts; the
+client
+   still re-checks the element at post time) and is posted. The step's answer says "done" only after the
+   client
+   reported it done: nothing claims "Sent" before the post completed. An app's own undo is not assumed.
+
+`ask_by_voice` is the seam for the next phase: a send that still asks (the user didn't ask for it, > 5
+recipients, nobody named) will be asked by voice there; in Phase A it returns None and the card is shown.
+"""
+
+import asyncio
+import json
+import time
+from typing import Any, Final
+
+from hc.act.dispatcher import Dispatched
+from hc.core.printable import safe_text
+from hc.safety.asked import NOTE_RULE
+from hc.safety.gate import NOTE
+
+HOLD_S: Final = 3.0
+TICK_S: Final = 0.05
+ASKED: Final = f"{NOTE}{NOTE_RULE}"
+STOPPED: Final = "Stopped by the user."
+NOT_SENT: Final = (
+    "Not sent: the user spoke during the send countdown. Read what they added before doing anything else."
+)
+LABEL: Final = "Sending in 3s, say cancel"
+
+
+def wants(done: Dispatched) -> bool:
+    """A Live, ready computer-use input whose allow came from the user's asked-for send."""
+    decision = done.decision
+    return (
+        done.event == "ready"
+        and done.input is not None
+        and decision is not None
+        and ASKED in decision.reasons
+    )
+
+
+def record(agent: str, app: str, ms: int) -> str:
+    return json.dumps({"event": "send_hold", "agent": agent, "app": app, "ms": ms}, sort_keys=True,
+                      ensure_ascii=True, separators=(",", ":"))  # fmt: skip
+
+
+async def countdown(runner: Any, done: Dispatched, app: str) -> str | None:
+    """Takes the ready input back, announces, waits. None: the send may go (re-gated by the caller); else the
+    step's fixed answer (stopped, or the user spoke)."""
+    session, acts = runner.session, runner.session.acts
+    if done.input is not None:
+        acts.outbox.discard(done.input)
+    agent = str(session.agent.id)
+    hold = float(getattr(runner, "hold_s", HOLD_S))
+    acts.emit(record(agent, app, int(hold * 1000)))
+    overlay = getattr(acts, "overlay", None)
+    if overlay is not None:
+        name = safe_text(" ".join(str(session.agent.name).split()), 16) or "Agent"
+        overlay.state.noticed(agent, f"{name} · {LABEL}")
+    end = time.monotonic() + hold
+    while True:
+        if session.stopped or runner.state.stopped:
+            runner.state.stopped = True
+            return STOPPED
+        if runner.spoke():
+            return NOT_SENT
+        left = end - time.monotonic()
+        if left <= 0:
+            return None
+        await asyncio.sleep(min(TICK_S, left))
+
+
+def ask_by_voice(action: Any, done: Dispatched) -> Any:
+    """Phase B seam: ask a held send by voice (a spoken yes). Phase A: None, the card is shown."""
+    del action, done
+    return None
+
+
+__all__ = ["HOLD_S", "NOT_SENT", "ask_by_voice", "countdown", "record", "wants"]
