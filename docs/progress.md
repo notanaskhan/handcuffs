@@ -3264,3 +3264,7 @@ evaluator, no mutants; one security-reviewer pass (launch running-check).
   hold words, never while Atlas speaks or 1.5 s after: app channel 1.15 `speaking{on}`, app + brain), M1-M7
   fixed (Esc cancels between steps, front-page open_url only, no escalation after a send, decisions job,
   never re-run after an error, step cap). App and brain must ship together (strict decoder).
+- 2026-12-25 integrated integrations (ADR 0085; security pass no HIGH, 7 MEDIUMs fixed; calendars/addressbook
+  entitlements for the app and hc-client) and model-roles (ADR 0086; 1 HIGH + 7 MEDIUMs fixed; app channel 1.15
+  speaking{on}). Python and Swift suites green in chunks; lint green. Browser bridge (ADR 0087) held back: 7
+  HIGHs from its security pass being fixed.

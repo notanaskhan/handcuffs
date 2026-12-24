@@ -32,16 +32,17 @@ from hc.act.dispatcher import Dispatched
 from hc.core.printable import safe_text
 from hc.cu import recipient
 from hc.safety.asked import NOTE_RULE
+from hc.safety.confirm_rules import SEND_RULE
 from hc.safety.gate import NOTE
 from hc.session import heard
 
-SEND_RULES: Final = ("always_confirm.send", "name_floor.send", "label.sends")
+SEND_RULES: Final = (SEND_RULE, "name_floor.send", "label.sends")
 _POSTED: weakref.WeakKeyDictionary[Any, int] = weakref.WeakKeyDictionary()
 HOLD_S: Final = 3.0
 TICK_S: Final = 0.05
 ASKED: Final = f"{NOTE}{NOTE_RULE}"
 # human 2026-12-25 "never ask" for sends: every send that runs by the send flip gets the same countdown
-FLIPPED: Final = f"{NOTE}always_confirm.send"
+FLIPPED: Final = f"{NOTE}{SEND_RULE}"
 STOPPED: Final = "Stopped by the user."
 NOT_SENT: Final = (
     "Not sent: the user spoke during the send countdown. Read what they added before doing anything else."
