@@ -28,7 +28,7 @@ public enum CuTwinSearch {
             {
                 continue
             }
-            if facts.role == role, CuIdentity.labelsMatch(facts.label, label) { found.append(at) }
+            if facts.role == role, CuIdentity.labelsMatch(label, facts.label) { found.append(at) }
             for child in facts.children where !seen.contains(child) {
                 seen.insert(child)
                 queue.append(child)

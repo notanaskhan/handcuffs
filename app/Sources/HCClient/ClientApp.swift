@@ -277,14 +277,15 @@ public enum ClientApp {
                     ClientEventLog(directory: ClientEventLog.defaultDirectory(environment: environment))
                         .recordFlags($0)
                 }),
-            enabled: CrashReplay.enabled(environment: environment), privateMode: privateMode)
+            enabled: CrashReplay.enabled(environment: environment), privateMode: privateMode,
+            assistiveOn: AssistiveTech.voiceOverOn)
         let clock = ContinuousClock()
         let origin = clock.now
         let now: @Sendable () -> Duration = { origin.duration(to: clock.now) }
         let lease = AXFlagLease(
             backend: backend, records: AXFlagJournal(store: store, writer: writer), identity: identity,
             now: now,
-            isStopped: { latch.isStopped })
+            isStopped: { latch.isStopped }, assistiveOn: AssistiveTech.voiceOverOn)
         // F052: then any bring-forward in flight is stopped and the user's app put back.
         sessionGuard.attach(afterRelease: { reason in
             lease.releaseAll(reason)

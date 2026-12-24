@@ -49,6 +49,8 @@ final class CuRig: @unchecked Sendable {
     var coverReads = 0
     // click-identity (ADR 0082)
     var chainAt: @Sendable (InputPoint) -> [AXNode] = { _ in [] }
+    var linkRoles: [AXNode: String] = [:]  // a chain element's role; unlisted ones are buttons
+    var linkLabels: [AXNode: String] = [:]
     var found: [CuElement] = []
     var foundAfterMs = 0
     var focusAfterMs = 0
@@ -96,7 +98,9 @@ final class CuRig: @unchecked Sendable {
                 return true
             },
             spotlight: { [self] in spotlightPid }, windows: windows)
-        made.chain = { [self] _, point in chainAt(point) }
+        made.chain = { [self] _, point in
+            chainAt(point).map { CuLink(node: $0, role: linkRoles[$0] ?? "AXButton", label: linkLabels[$0]) }
+        }
         made.candidates = { [self] _, _ in slept.reduce(0, +) >= foundAfterMs ? found : [] }
         made.ownCover = { [self] point in
             coverReads += 1

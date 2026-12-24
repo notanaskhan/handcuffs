@@ -10,8 +10,12 @@ enum CuIdentityWiring {
     static let batch = RealAXBatchRead()
 
     /// The hit element (`hit`, CuWiring's one hit-test) and its ancestors.
-    static func chain(_ hit: AXNode?) -> [AXNode] {
-        hit.map { batch.chain(from: $0, depth: chainDepth, timeout: timeout) } ?? []
+    static func chain(_ hit: AXNode?) -> [CuLink] {
+        let nodes = hit.map { batch.chain(from: $0, depth: chainDepth, timeout: timeout) } ?? []
+        return nodes.map { node in
+            let facts = batch.read(node, maxChildren: 0, timeout: timeout)
+            return CuLink(node: node, role: facts?.role, label: facts?.label)
+        }
     }
 
     /// The judged element re-read when it still exists, then its window's same-role, same-label elements near

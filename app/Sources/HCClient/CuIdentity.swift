@@ -2,22 +2,35 @@ import Foundation
 import HCAccess
 import HCInput
 
+/// One element of the hit chain: the element, its role and label (security pass HIGH 1).
+public struct CuLink: Sendable, Equatable {
+    public var node: AXNode
+    public var role: String?
+    public var label: String?
+
+    public init(node: AXNode, role: String?, label: String?) {
+        self.node = node
+        self.role = role
+        self.label = label
+    }
+}
+
 /// click-identity (ADR 0082): the pre-post check finds the element the gate judged again by its identity, not
 /// by its exact fingerprint (a hover effect, a list still loading or an enabled-state change moved the integer
 /// frame and made every such click `stale`).
 ///
 /// Pointer members, in order, polled up to `waitMs` (the element may still be appearing):
 /// - (a) the very AX element the hit-test judged (`CFEqual`, through `AXNode` equality) is under the point
-///   (the hit element or one of its ancestors), with its role, label, page host and modal container unchanged;
+///   (the hit element, or an ancestor with only passive elements between: `under`), with its role, label, page host and modal container unchanged;
 ///   a click may follow it to its current frame centre when it moved at most `nearPt` (and it is under that
 ///   centre);
-/// - (b) else exactly one element of the same window with the same role, the same non-empty label (or the same
-///   plus a short suffix without an action word, `labelsMatch`: an enabled "Send" that became "Send message"), page host
-///   and modal container, whose current frame contains the point or lies within `nearPt` of the judged frame,
+/// - (b) else exactly one element of the same parent instance and window with the same role, the same non-empty
+///   label (or the judged one plus one `gainable` word: "Send" → "Send message"), page host
+///   and modal container, whose current frame lies within `nearPt` of the judged frame (security pass HIGH 2),
 ///   and which is under the point it will be posted at (clicks may post at its centre when the point left it);
 /// - two such candidates are ambiguous and refuse at once; nothing found by the deadline refuses.
-/// Never another role or label; never another window or site. Typing and keys: the focused element, by (a)
-/// or by role + non-empty label + window + host + container (its frame is ignored).
+/// Never another role or label; never another window, site or parent. Typing: the focused element by (a), or
+/// by role + non-empty label + window + host + container + parent instance; keys by (a) only.
 public enum CuIdentity {
     public static let nearPt = 20.0
     public static let waitMs = 500
@@ -54,41 +67,55 @@ public enum CuIdentity {
         // (a) the same element: only it may be clicked while it exists (a twin never stands in for it)
         if let node = judged.node, let same = found.first(where: { $0.node == node }) {
             guard sameFacts(judged, same) else { return .missing }
-            if chain.contains(node) { return .found(point) }
+            if under(node, chain) { return .found(point) }
             guard move, let frame = same.frame, let old = judged.frame, near(frame, old) else {
                 return .missing
             }
             let centre = InputPoint(x: frame.x + frame.width / 2, y: frame.y + frame.height / 2)
-            return world.chain(pid, centre).contains(node) ? .found(centre) : .missing
+            return under(node, world.chain(pid, centre)) ? .found(centre) : .missing
         }
-        // (b) one twin of the same window and site
-        let twins = found.filter {
-            $0.node != nil && $0.node != judged.node && twin(judged, $0, point: point)
-        }
+        // (b) one twin: same parent instance, within `nearPt` of the judged frame
+        let twins = found.filter { $0.node != nil && $0.node != judged.node && twin(judged, $0) }
         guard twins.count <= 1 else { return .ambiguous }
         guard let one = twins.first, let node = one.node, let frame = one.frame else { return .missing }
-        if contains(frame, point) { return chain.contains(node) ? .found(point) : .missing }
+        if contains(frame, point) { return under(node, chain) ? .found(point) : .missing }
         guard move else { return .missing }
         let centre = InputPoint(x: frame.x + frame.width / 2, y: frame.y + frame.height / 2)
-        return world.chain(pid, centre).contains(node) ? .found(centre) : .missing
+        return under(node, world.chain(pid, centre)) ? .found(centre) : .missing
     }
 
-    /// The focused element is the one judged: (a) the same element with its facts unchanged, or (b) the same
-    /// role, non-empty label, window, host and container. Polled up to `waitMs`. Returns the focus read last.
-    static func focusMatches(_ judged: CuElement, pid: Int32, world: CuWorld) -> (Bool, CuElement?) {
+    /// Security pass HIGH 1: elements that may sit between the hit and the judged element (text, an image,
+    /// an unlabelled group). Any other one (a button, link, menu item, check box, field, pop-up...) revealed
+    /// inside the judged element is a different control: never clicked through.
+    static let passive: Set<String> = ["AXStaticText", "AXImage"]
+
+    /// `node` is the deepest element at the point, or every element above it in `chain` is passive.
+    static func under(_ node: AXNode, _ chain: [CuLink]) -> Bool {
+        guard let at = chain.firstIndex(where: { $0.node == node }) else { return false }
+        return chain[..<at].allSatisfy { link in
+            passive.contains(link.role ?? "") || (link.role == "AXGroup" && !nonEmpty(link.label))
+        }
+    }
+
+    /// The focused element is the one judged: (a) the same element with its facts unchanged, or (b, text only)
+    /// the same role, non-empty label, window, host, container and parent instance (security pass HIGH 3: a
+    /// second compose pane's identical field never matches). Keys take (a) only. Polled up to `waitMs`.
+    static func focusMatches(_ judged: CuElement, pid: Int32, keys: Bool, world: CuWorld) -> (
+        Bool, CuElement?
+    ) {
         var waited = 0
         while true {
             let focus = world.focused(pid)
-            if let focus, sameFocus(judged, focus) { return (true, focus) }
+            if let focus, sameFocus(judged, focus, keys: keys) { return (true, focus) }
             if waited >= waitMs { return (false, focus) }
             world.sleepMs(stepMs)
             waited += stepMs
         }
     }
 
-    static func sameFocus(_ judged: CuElement, _ now: CuElement) -> Bool {
+    static func sameFocus(_ judged: CuElement, _ now: CuElement, keys: Bool) -> Bool {
         if let node = judged.node, now.node == node { return sameFacts(judged, now) }
-        return sameKind(judged, now) && nonEmpty(judged.label)
+        return !keys && sameKind(judged, now) && sameParent(judged, now)
     }
 
     /// Same role, label (`labelsMatch`; both may be empty), host and modal container; the window too when both
@@ -107,37 +134,31 @@ public enum CuIdentity {
         return judged.role != nil && sameFacts(judged, now)
     }
 
-    static func twin(_ judged: CuElement, _ now: CuElement, point: InputPoint) -> Bool {
-        guard sameKind(judged, now), let frame = now.frame else { return false }
-        if contains(frame, point) { return true }
-        guard let old = judged.frame else { return false }
-        return near(frame, old)
+    static func sameParent(_ judged: CuElement, _ now: CuElement) -> Bool {
+        guard let parent = judged.parent else { return false }
+        return now.parent == parent
     }
 
-    /// The longest suffix a label may gain or lose and still name the same control ("Send" → "Send message").
-    public static let suffixMax = 24
-    /// Words that name another action: a label that gains or loses one of them is never the same control.
-    static let actionWords: Set<String> = [
-        "delete", "remove", "discard", "cancel", "stop", "undo", "trash", "block", "report", "unsubscribe",
-        "leave", "archive", "buy", "pay", "purchase", "order", "confirm", "close", "reject", "decline",
-        "unfollow", "erase", "reset", "revoke", "all",
-    ]
+    /// Security pass HIGH 2: a twin is in the same parent instance (its row, its pane), within `nearPt` of the
+    /// judged frame, with the same nearby label when one was read; containing the point is not enough.
+    static func twin(_ judged: CuElement, _ now: CuElement) -> Bool {
+        guard sameKind(judged, now), sameParent(judged, now), let frame = now.frame, let old = judged.frame,
+            near(frame, old)
+        else { return false }
+        return !nonEmpty(judged.near) || clean(judged.near) == clean(now.near)
+    }
 
-    /// Labels of the same control: equal (ignoring case and outer spaces), or one is the other plus a short
-    /// suffix at a word boundary (an enabled Send button that became "Send message") with no action word in it.
-    public static func labelsMatch(_ a: String?, _ b: String?) -> Bool {
-        let x = clean(a)
-        let y = clean(b)
-        if x == y { return true }
-        guard !x.isEmpty, !y.isEmpty else { return false }
-        let (short, long) = x.count < y.count ? (x, y) : (y, x)
-        guard long.hasPrefix(short) else { return false }
-        let rest = long.dropFirst(short.count)
-        guard let first = rest.first, !first.isLetter, !first.isNumber, rest.count <= suffixMax else {
-            return false
-        }
-        let words = rest.split { !$0.isLetter }.map(String.init)
-        return !words.contains { actionWords.contains($0) }
+    /// Security pass HIGH 4: the only words a label may gain ("Send" → "Send message"); never lose one.
+    public static let gainable: Set<String> = ["message", "email", "reply", "comment", "chat"]
+
+    /// The judged label still names the control: equal (ignoring case and outer spaces), or the judged one
+    /// plus one word from `gainable`. One direction only; no digit, currency, price or other word passes.
+    public static func labelsMatch(_ judged: String?, _ now: String?) -> Bool {
+        let was = clean(judged)
+        let isNow = clean(now)
+        if was == isNow { return true }
+        guard !was.isEmpty, isNow.hasPrefix(was + " ") else { return false }
+        return gainable.contains(String(isNow.dropFirst(was.count + 1)))
     }
 
     static func clean(_ text: String?) -> String {

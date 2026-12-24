@@ -203,10 +203,11 @@ enum CuWiring {
         }
         // click-identity (ADR 0082): the element and its window, so the pre-post check finds this one again
         let window = (try? ax.linked(node, .window)).flatMap { $0 }
+        let parent = (try? ax.linked(node, .parent)).flatMap { $0 }
         return CuElement(
             role: role, subrole: subrole, label: text(.title) ?? text(.description) ?? text(.help),
             near: near(node, ax), value: secure ? nil : text(.value), inWeb: ancestry.inWeb, frame: frame,
-            ancestry: ancestry, site: site, node: node, window: window)
+            ancestry: ancestry, site: site, node: node, window: window, parent: parent)
     }
 
     /// The nearest named ancestor's label, at most three levels up (the AX path's `near`, for the send and spend
