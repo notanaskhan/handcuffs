@@ -38,14 +38,14 @@ SENDS_MAX: Final = 8
 SOURCES: Final = frozenset({"named", "open_conversation", "from_screen", "unclear"})
 ASKED_SOURCES: Final = frozenset({"named", "open_conversation"})
 
-# The override's words, folded (no accents), as whole words; phrases are matched as word runs.
+# The override's words, folded (no accents), as whole words; phrases are matched as word runs. "Draft" is not
+# a hold (human 2026-12-24: "draft an email and send it" must send); "just draft it" is the model's to read.
 HOLD_WORDS: Final = frozenset({
-    "not", "don't", "dont", "never", "no", "wait", "hold", "until", "till", "myself", "unsent", "draft",
-    "drafts", "nunca", "espera", "esperate", "hasta", "borrador", "ne", "pas", "jamais", "attends",
+    "not", "don't", "dont", "never", "no", "wait", "hold", "until", "till", "myself", "unsent", "nunca",
+    "espera", "esperate", "hasta", "ne", "pas", "jamais", "attends",
     "attendez",
-    "brouillon", "nicht", "nie", "kein", "keine", "warte", "warten", "bis", "selbst", "entwurf", "non", "mai",
-    "aspetta", "bozza", "nao", "espere", "ate", "rascunho", "niet", "nooit", "wacht", "zelf", "concept",
-    # re-check HIGH 3: cancel / review words and their common forms
+    "nicht", "nie", "kein", "keine", "warte", "warten", "bis", "selbst", "non", "mai",
+    "aspetta", "nao", "espere", "ate", "niet", "nooit", "wacht", "zelf",
     # (everyday words like "check", "first", "para" stay out: they'd turn ordinary requests into cards)
     "cancel", "cancels", "stop", "abort", "scratch", "forget", "review", "approve", "cancela", "cancelar",
     "parar", "revisa", "revisar", "annule", "annuler", "arrete", "abbrechen", "stopp", "gepruft", "prufen",
@@ -68,6 +68,11 @@ SENDISH: Final = frozenset({
     "responda", "stuur", "verstuur", "schrijf", "antwoord", "zeg", "ping", "msg", "whatsapp", "imessage",
     "slack", "dm's", "pm",
 })  # fmt: skip
+DRAFT_WORDS: Final = frozenset({"draft", "drafts", "borrador", "brouillon", "entwurf", "bozza", "rascunho",
+                                "concept"})  # fmt: skip
+SEND_VERBS: Final = frozenset({"send", "sent", "envia", "enviar", "envialo", "enviala", "envie", "envoie",
+                               "envoyer", "schick", "schicke", "schicken", "sende", "senden", "invia",
+                               "inviare", "inviala", "invialo", "mande", "stuur", "verstuur"})  # fmt: skip
 REPLY_ALL: Final = ("reply all", "reply to all", "reply to everyone", "responder a todos", "repondre a tous",
                     "allen antworten", "rispondi a tutti", "antwoord allen",
                     "allen beantwoorden")  # fmt: skip
@@ -154,6 +159,10 @@ def held(texts: Iterable[str]) -> bool:
             return True
     if all(SENDISH.isdisjoint(tokens) for tokens, _ in read):
         return False
+    # "draft" holds unless the same words also say send (human 2026-12-24: "draft an email and send it")
+    drafted = any(not DRAFT_WORDS.isdisjoint(tokens) for tokens, _ in read)
+    if drafted and all(SEND_VERBS.isdisjoint(tokens) for tokens, _ in read):
+        return True
     return any(not HOLD_WORDS.isdisjoint(tokens) or any(f" {p} " in joined for p in HOLD_PHRASES)
                for tokens, joined in read)  # fmt: skip
 

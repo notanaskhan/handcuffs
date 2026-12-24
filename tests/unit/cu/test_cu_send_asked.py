@@ -204,3 +204,11 @@ async def test_a_look_alike_name_is_not_the_named_recipient(
     run = await play(rig(FakeCu((CLICK,), "Sent."), hits=[button, button]), "message Sam hi",
                      asked=FakeReader(SAM))  # fmt: skip
     assert run.link.of("input") == []
+
+
+async def test_a_multi_line_email_body_is_never_a_send_on_the_vision_path() -> None:
+    """Human 2026-12-24: pasting the body asked for a send card. Vision text never presses Return."""
+    body = _chat_box(role="AXTextArea", label="Message Body")
+    provider = FakeCu((call("type", text="Hi Sam,\n\nRunning 10 minutes late.\n\nAnas"),), "ok")
+    run = await play(rig(provider, hits=[body]), "open my email")  # nobody asked for a send
+    assert [m.body.member for m in run.link.of("input")] == ["type"]
