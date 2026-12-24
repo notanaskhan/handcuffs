@@ -211,4 +211,7 @@ async def _ask(io: TurnIO, tag: str, got: Finish) -> str | None:
     if got.text is None:
         return None
     io.out(f"{tag} asks: {task_loop.shown(got.text)}")
+    asked = getattr(io, "asked", None)
+    if callable(asked):
+        asked(task_loop.shown(got.text))  # v0.2: the app's question line (result needs_answer); never logged
     return await task_loop.wait_for_answer(io, got.text)

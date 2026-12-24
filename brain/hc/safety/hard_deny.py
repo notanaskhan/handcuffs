@@ -217,6 +217,8 @@ class HardDenyStage:
                     return None  # the client refuses at post time if a password field has the cursor
                 return "secure-unknown"
             return "secure-target" if is_secure(target) else None
+        if action.verb is Verb.KEYS and vision_media(ctx.resolver, action):
+            return None  # v0.2: a system media/volume key goes to the system, never into the focus
         if action.verb is Verb.KEYS:
             focused, ok = lookup(ctx.resolver, "focused")
             if ok and focused is not None and not is_secure(focused):
@@ -259,6 +261,20 @@ def vision_pointer(resolver: object, action: Action) -> bool:
 # Typing members of the vision path (hc.safety.cu_body VERB_OF: type/paste -> put, key -> keys).
 VISION_TYPING_MEMBERS = frozenset({"type", "paste", "key"})
 _CHORD_MODS = MODIFIERS - {"shift"}  # a chord with these isn't plain typing
+
+
+def vision_media(resolver: object, action: Action) -> bool:
+    """A vision-path `media` step (ADR 0078): a system media or volume key posted at the HID tap. It never
+    types into any element (the system handles it), so an unreadable or secure focus doesn't matter (human
+    2026-12-21 voice direction: music by voice everywhere)."""
+    facts = getattr(resolver, "policy_facts", None)
+    if not callable(facts):
+        return False
+    try:
+        member = facts().get("member")
+    except Exception:
+        return False
+    return member == "media" and action.args.get("cu") == "media"
 
 
 def vision_typing(resolver: object, action: Action) -> bool:

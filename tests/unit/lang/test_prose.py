@@ -121,7 +121,7 @@ def test_non_text_is_not_prose() -> None:
 
 
 def test_every_planner_verb_any_case_is_never_prose() -> None:
-    planner = {v.value for v in Verb} - {Verb.BRING_FORWARD.value}
+    planner = {v.value for v in Verb} - {Verb.BRING_FORWARD.value, Verb.FILE.value}
     assert planner == VERB_WORDS
     for verb in VERB_WORDS:
         for word in (verb, verb.upper(), verb.capitalize()):

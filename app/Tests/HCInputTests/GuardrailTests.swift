@@ -159,15 +159,20 @@ extension HCInputTests {
         // vision-p2 (ADR 0076): a third, for the three system chords only (`postChord`: ⌘Space for Spotlight,
         // ⌃←/⌃→ for Spaces). A pid-addressed key never reaches the system's hotkeys; the chord type is a closed
         // allowlist (`SystemChord`), and every chord is posted whole (down and up in one call).
+        // sys-controls (ADR 0078): a fourth, for the system media and volume keys only (`postMedia`: one
+        // NX_SUBTYPE_AUX_CONTROL_BUTTONS system-defined event pair from the closed `MediaKey` set, posted whole).
         for token in ["post(tap:", ".cghidEventTap"] {
-            #expect(code.components(separatedBy: token).count == 4, "exactly three \(token)")
+            #expect(code.components(separatedBy: token).count == 5, "exactly four \(token)")
         }
+        #expect(code.contains("publicfuncpostMedia(_key:MediaKey)throws"))
+        #expect(code.contains("foreventinmedia{Self.mark(event)event.post(tap:.cghidEventTap)}"))
+        #expect(code.components(separatedBy: "NSEvent.otherEvent(").count == 2)
         #expect(code.contains("cgEvent.flags=Self.flags(motion.flags)cgEvent.post(tap:.cghidEventTap)"))
         #expect(code.contains("foreventinevents{Self.mark(event)event.post(tap:.cghidEventTap)}"))
         #expect(code.contains("publicfuncpostChord(_chord:SystemChord)throws"))
         // vision-p2: the event-source marker, set in exactly one place, on every posted event.
         #expect(code.components(separatedBy: "setIntegerValueField(.eventSourceUserData").count == 2)
-        #expect(code.components(separatedBy: "Self.mark(").count == 4)
+        #expect(code.components(separatedBy: "Self.mark(").count == 5)
     }
 
     @Test func inputImportsFoundationAndOnlyTheRealSinkImportsCoreGraphics() throws {
@@ -180,7 +185,7 @@ extension HCInputTests {
             // F049: the real keyboard-layout source reads Text Input Sources (Carbon HIToolbox).
             let allowed =
                 file.path == ScanRules.realPath
-                ? ["import CoreGraphics", "import Foundation"]
+                ? ["import AppKit", "import CoreGraphics", "import Foundation"]  // AppKit: NSEvent (ADR 0078)
                 : file.path == "HCInput/RealKeyLayoutSource.swift"
                     ? ["import Carbon.HIToolbox", "import Dispatch", "import Foundation"]
                     : ["import Foundation"]

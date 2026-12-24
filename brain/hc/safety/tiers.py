@@ -18,6 +18,7 @@ from typing import Final
 
 from hc.safety.gate import GateDecision, Mode, Outcome
 from hc.safety.name_floor import NAME_FLOOR_RULES
+from hc.safety.policy import OVERWRITE_ID
 from hc.safety.risk import REVERSIBLE, RISK_RULES
 from hc.safety.stages import ALWAYS_CONFIRM_RULES
 
@@ -33,7 +34,7 @@ class Proceed(StrEnum):
 
 
 HEADS_UP_RULES: Final = frozenset({REVERSIBLE})
-MUST_RULES: Final = ALWAYS_CONFIRM_RULES | NAME_FLOOR_RULES | (RISK_RULES - {REVERSIBLE})
+MUST_RULES: Final = ALWAYS_CONFIRM_RULES | NAME_FLOOR_RULES | (RISK_RULES - {REVERSIBLE}) | {OVERWRITE_ID}
 
 
 def check_allowlist(allow: frozenset[str]) -> None:

@@ -66,7 +66,7 @@ BASE_KEYS: Final = frozenset({"event", "turn", "line_no", "action_id", "decision
                               "target", "args", "outcome", "would", "rule_ids"})  # fmt: skip
 LAUNCH_KEYS: Final = BASE_KEYS | {"launch_bundle_id"}
 FOCUS_VERB: Final = Verb.BRING_FORWARD.value  # the bring-forward's own dispatcher record (Live only)
-INPUT_VERBS: Final = frozenset({"tap", "put", "keys", "scroll", "pick", "launch"})
+INPUT_VERBS: Final = frozenset({"tap", "put", "keys", "scroll", "pick", "launch", "file"})
 QUIET_VERBS: Final = frozenset({"done", "ask"})  # chrome-task: the question is the result's own line
 RESULT_KEYS: Final = frozenset({"event", "action_id", "agent", "status", "reason", "act_us"})  # act_send
 NOT_SENT_KEYS: Final = frozenset({"event", "action_id", "agent", "rule_ids", "outcome"})  # act_send._not_sent
@@ -147,6 +147,12 @@ class ProgressFeed:
             c.unreadable += 1
         elif (found := _SKIPPED.search(line)) is not None:
             c.unreadable += int(found.group(1))
+
+    def asked(self, text: str) -> None:
+        """v0.2: a vision `ask_user` question (hc.session.run_loop): the task ends needs_answer with it."""
+        if not self._muted and isinstance(text, str) and text.strip():
+            self.counts.ask += 1
+            self.counts.question = safe_text(" ".join(text.split()), QUESTION_MAX) or None
 
     def answered(self, text: str) -> None:
         """launch v0.1: the task's closing sentence (hc.session.task_end), kept for the result's `answer`.

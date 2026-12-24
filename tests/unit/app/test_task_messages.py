@@ -123,3 +123,14 @@ def test_the_feed_keeps_the_answer_it_is_handed() -> None:
     feed._muted, feed.counts = False, Counts()
     feed.answered("Rain \u0007tomorrow.")
     assert feed.counts.answer is not None and "\u0007" not in feed.counts.answer
+
+
+def test_an_ask_user_question_makes_the_result_needs_answer() -> None:
+    from hc.app.progress import Counts, ProgressFeed
+    from hc.app.result import classify
+
+    feed = ProgressFeed.__new__(ProgressFeed)
+    feed._muted, feed.counts = False, Counts()
+    feed.asked("Which Jordan? Jordan Lee, or Jordan Park.")
+    assert classify("turn", 11, feed.counts, None) == ("cancelled", "needs_answer")
+    assert feed.counts.question == "Which Jordan? Jordan Lee, or Jordan Park."

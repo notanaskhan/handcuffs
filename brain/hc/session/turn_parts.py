@@ -54,6 +54,7 @@ class TurnIO:
     # launch v0.1 (app channel 1.13): the task's closing sentence, handed straight to the app's feed (never
     # put in a record or a log line). None: no app (hc run prints it in the done line as before).
     answered: Callable[[str], None] | None = None
+    asked: Callable[[str], None] | None = None  # v0.2: a vision `ask_user` question, for the app's result
 
 
 def check_task(task: str) -> Outcome | None:

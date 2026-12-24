@@ -19,6 +19,8 @@ enum AudioScan {
     static let wiringPath = "HCClient/VoiceLive.swift"
     /// F102 (ADR 0043, G-V3): the menu-bar app's one microphone permission read and request. It never captures.
     static let appMicPath = "HCMenuBar/MicAccess.swift"
+    /// v0.2 spoken answers: the menu-bar app's speech output (AVSpeechSynthesizer) only; never capture.
+    static let appSpeakerPath = "HCMenuBar/AnswerSpeaker.swift"
     static let appMicAllowed: Set<String> = [
         "requestRecordPermission", "AVFAudio", "AVAudio", "AVAudioApplication",
     ]
@@ -89,6 +91,7 @@ enum AudioScan {
             func hit(_ tokens: [String]) {
                 for token in tokens where code.contains(token) {
                     if file.path == appMicPath && appMicAllowed.contains(token) { continue }
+                    if file.path == appSpeakerPath && token == "AVFAudio" { continue }
                     if file.path == appAssetsPath && appAssetsAllowed.contains(token) { continue }
                     hits.append("\(file.path): \(token)")
                 }

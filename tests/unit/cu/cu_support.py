@@ -41,7 +41,7 @@ def facts(role: str | None = "AXButton", label: str | None = "Search", *, secure
                     container="none", in_search=False, in_toolbar=False, autocomplete=False,
                     default_button=False, bundle_id=bundle,
                     pid=pid,
-                    fingerprint="fp_00000000000000aa")  # fmt: skip
+                    fingerprint="fp_00000000000000aa", site=None)  # fmt: skip
 
 
 def call(name: str, n: int = 1, **data: Any) -> dict[str, Any]:
@@ -72,7 +72,7 @@ class FakeCu:
 
 class CuLink:
     """The fake client. `hits`: label per hit_test in order (a HitFacts, None for nothing there, or
-    "refused"). `inputs`: (status, reason) per input in order (default done)."""
+    "refused"). `inputs`: (status, reason[, files outcome]) per input in order (default done)."""
 
     def __init__(self, key: str, hits: list[Any] | None = None,
                  inputs: list[tuple[str, str | None]] | None = None,
@@ -109,9 +109,10 @@ class CuLink:
             assert self.sender is not None and self.sender.outbox.take(message), "only an outbox input, once"
             assert reference_verify(self.key, json.loads(dump(message))), "the input's ticket must verify"
             assert parse(dump(message)) == message
-            status, reason = self.inputs.pop(0) if self.inputs else ("done", None)
+            got = self.inputs.pop(0) if self.inputs else ("done", None)
+            status, reason, files = (*got, None)[:3]  # ADR 0079: a third item is a `files` step's outcome
             body = InputResultBody(action_id=message.body.action_id, status=status, reason=reason,  # type: ignore[arg-type]
-                                   ms=3)  # fmt: skip
+                                   ms=3, files=files)  # fmt: skip
             self.inbox.cu.deliver(InputResult(v=1, id="msg_inputres0001", agent=message.agent, ts_ns=1,
                                               type="input_result", body=body))  # fmt: skip
 

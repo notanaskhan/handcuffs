@@ -29,6 +29,7 @@ class Sent:
     status: str  # done | failed | refused | stopped | not_sent | no_answer
     reason: str | None = None
     ms: int | None = None
+    files: Any = None  # ADR 0079: a `files` step's FileOutcome (facts, listing, undo record)
 
 
 async def deliver(acts: ActSender, done: Dispatched, replies: CuReplies, cursor: Point | None) -> Sent:
@@ -61,7 +62,7 @@ async def deliver(acts: ActSender, done: Dispatched, replies: CuReplies, cursor:
         body = answer.body
         acts.emit(_json({"event": "result", "action_id": action_id, "agent": agent, "status": body.status,
                           "reason": body.reason, "ms": body.ms}))  # fmt: skip
-        return Sent(body.status, body.reason, body.ms)
+        return Sent(body.status, body.reason, body.ms, body.files)
     finally:
         replies.forget_input(agent, action_id)
 

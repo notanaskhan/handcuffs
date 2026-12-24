@@ -7,6 +7,14 @@ note § 4).
 - `spotlight` {query}: ⌘Space, then the query pasted into Spotlight (Return is the model's next `key`).
 - `space_left` / `space_right` {}: ⌃← / ⌃→ (switch Spaces).
 - `paste` {text}: the text pasted at the focus (the user's pasteboard saved and put back).
+- `files` {action, ...}: file operations in the user's home folder (file-tools, ADR 0079; hc.cu.files).
+
+sys-controls (ADR 0078): system controls that are slow or impossible by clicking pixels.
+- `media` {action}: one system media or volume key (play_pause, next, previous, volume_up, volume_down,
+  mute). Gated as the Apple keyboard's F-key chord for it (F7-F12), read against the focus like any key.
+- `window` {action, app?}: full_screen, exit_full_screen, minimize, minimize_all, tile_left, tile_right,
+  other_display on the app's focused window (no `app`: the front app). Gated like a `launch` of that app, so
+  hard-deny resolves the name (look-alikes, password managers, System Settings and handcuffs are denied).
 
 The docs (computer-use-tool, read 2026-12-23) allow custom tools in the same `tools` array as the toolset; a
 custom tool's `tool_use` block has no `toolset_name`, so the pair (toolset_name, name) tells them apart. Every
@@ -18,12 +26,20 @@ import re
 from typing import Any
 from urllib.parse import urlsplit
 
+from hc.cu import files
 from hc.cu.errors import CuParseError
-from hc.providers.cu_tools import SCHEMAS
+from hc.providers.cu_tools import MEDIA, SCHEMAS, WINDOW
 
-__all__ = ["NAMES", "SCHEMAS", "check_url", "fields"]
+__all__ = ["MEDIA_ACTIONS", "MEDIA_COMBO", "NAMES", "SCHEMAS", "WINDOW_ACTIONS", "check_url", "fields"]
 
-NAMES = frozenset({"launch", "open_url", "spotlight", "space_left", "space_right", "paste"})
+NAMES = frozenset(
+    {"launch", "open_url", "spotlight", "space_left", "space_right", "paste", "media", "window", "files"}
+)
+MEDIA_ACTIONS = tuple(MEDIA)
+# The Apple keyboard's media row: the chord the gate judges for each (the client posts the system key)
+MEDIA_COMBO = {"previous": "f7", "play_pause": "f8", "next": "f9", "mute": "f10", "volume_down": "f11",
+               "volume_up": "f12"}  # fmt: skip
+WINDOW_ACTIONS = tuple(WINDOW)
 APP_MAX, URL_MAX, QUERY_MAX, TEXT_MAX = 128, 2048, 200, 4000
 SPACE_COMBO = {"space_left": "ctrl+left", "space_right": "ctrl+right"}
 SPOTLIGHT_COMBO = "cmd+space"
@@ -92,6 +108,16 @@ def _text(value: Any, limit: int, field: str) -> str:
     return value
 
 
+def _choice(data: dict[str, Any], allowed: tuple[str, ...], keys: frozenset[str]) -> str:
+    """The one closed `action` value (exact spelling), with no other input keys than `keys`."""
+    if set(data) - keys:
+        raise CuParseError("Error: unexpected input for this tool.")
+    action = data.get("action")
+    if type(action) is not str or action not in allowed:
+        raise CuParseError("Error: action must be one of: " + ", ".join(allowed) + ".")
+    return action
+
+
 def fields(tool_id: str, name: str, data: dict[str, Any]) -> dict[str, Any]:
     """The CuAction fields for one extra (CuAction(**fields))."""
     base: dict[str, Any] = {"tool_id": tool_id, "name": name, "extra": True}
@@ -113,6 +139,16 @@ def fields(tool_id: str, name: str, data: dict[str, Any]) -> dict[str, Any]:
         base["combos"] = (SPACE_COMBO[name],)
     elif name == "paste":
         base["text"] = _text(data.get("text"), TEXT_MAX, "text")
+    elif name == "media":
+        action = _choice(data, MEDIA_ACTIONS, frozenset({"action"}))
+        base["control"], base["combos"] = action, (MEDIA_COMBO[action],)
+    elif name == "window":
+        base["control"] = _choice(data, WINDOW_ACTIONS, frozenset({"action", "app"}))
+        app = data.get("app")
+        if app is not None:
+            base["text"] = _text(app, APP_MAX, "app").strip()
+    elif name == "files":
+        base["files"] = files.request(data)
     else:
         raise CuParseError("Error: unknown tool.")
     return base

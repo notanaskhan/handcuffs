@@ -14,6 +14,7 @@ from typing import Any
 
 from hc.cu import extras, keys
 from hc.cu.errors import CuParseError
+from hc.cu.files import FileReq
 
 TOOLSET = "computer"
 CLICKS = frozenset({"left_click", "right_click", "middle_click", "double_click", "triple_click"})
@@ -38,8 +39,9 @@ class CuAction:
     extra: bool = False
     point: tuple[int, int] | None = None  # shot pixels
     to: tuple[int, int] | None = None  # left_click_drag's end
-    text: str | None = None  # type / paste text, launch or open_url app name, spotlight query
+    text: str | None = None  # type / paste text, launch / open_url / window app name, spotlight query
     url: str | None = None  # open_url
+    control: str | None = None  # media / window: the closed action (ADR 0078)
     combos: tuple[str, ...] = ()  # key / hold_key, our grammar
     mods: tuple[str, ...] = ()  # click / scroll modifiers
     direction: str | None = None
@@ -47,6 +49,7 @@ class CuAction:
     repeat: int = 1
     duration_s: float | None = None  # wait / hold_key
     region: tuple[int, int, int, int] | None = None  # zoom
+    files: FileReq | None = None  # file-tools (ADR 0079): the `files` extra's request
 
     @property
     def posts(self) -> bool:

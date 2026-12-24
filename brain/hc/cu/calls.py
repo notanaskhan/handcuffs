@@ -16,7 +16,7 @@ from hc.core.action import Action, Verb
 from hc.core.browsers import is_browser
 from hc.core.ids import ActionId
 from hc.core.refs import AppRef
-from hc.cu import gate_action, labels, send, yield_wait
+from hc.cu import files_run, gate_action, labels, send, yield_wait
 from hc.cu.actions import NO_POINT, TOOLSET, CuAction, parse
 from hc.cu.client import CuClient
 from hc.cu.errors import CuParseError
@@ -38,17 +38,19 @@ REASONS = {
     "private_mode": "Not allowed: Private mode.",
     "denied_app": "Not allowed: that app is off limits; tell the user.",
     "unsupported": "Error: that action isn't supported here.",
+    "not_running": "Error: that app isn't open; launch it first.",  # ADR 0078: a window step
     "private_window": (
         "Not allowed: a private browsing window is in front; nothing there is looked at or "
         "touched. Stop and tell the user."
     ),
+    **files_run.REASONS,  # file-tools (ADR 0079)
 }
 NO_ELEMENT = (
     "Not allowed: nothing readable is at that point or has the keyboard focus, so it can't be "
     "checked. Click into a window or a field first, or use another way."
 )
 NO_BROWSER = "Error: no browser is in front; give open_url an app (for example Safari or Google Chrome)."
-OPENS = frozenset({"launch", "open_url"})  # nothing to hit-test: hard-deny resolves the app
+OPENS = frozenset({"launch", "open_url", "window"})  # nothing to hit-test: hard-deny resolves the app
 USER_ACTIVE = frozenset({"user_active", "busy"})
 OWN_SWITCH = ("The front app changed after the app you just opened came forward; nothing was done. Look at "
               "the "
@@ -118,6 +120,7 @@ class Runner:
         self.line_no = 0
         self.capped = False
         self.posted = 0  # inputs the client answered (any status): the batch's look is retaken after one
+        self.last_sent: send.Sent | None = None
 
     async def run(self, call: dict[str, Any]) -> CuResult:
         toolset = TOOLSET if call.get("toolset_name") == TOOLSET else None
@@ -139,6 +142,8 @@ class Runner:
         if yield_wait.active(self.io.inbox.cu):  # ADR 0076: the user is using the Mac: post nothing more
             self.state.paused = True
             return _err(tool_id, toolset, REASONS["user_active"])
+        if cu.files is not None:  # file-tools (ADR 0079): stat, gate, card, then the client does it
+            return await files_run.run(self, cu, toolset, shot.result.body.shot_id)
         for part, combo in _parts(cu):
             got = await self._post(part, combo, toolset, shot.result.body.shot_id)
             if got is not None:
@@ -232,14 +237,23 @@ class Runner:
                                          agent=self.session.agent, app=app, turn=self.turn,
                                          line_no=self._line(), targeted=hit is not None,
                                          front=front)  # fmt: skip
+        site = facts.site if facts is not None else None  # v1.19: read at hit time, with the element
         if pointer:
-            view = CuView(step, target=target_info(facts))
+            view = CuView(step, target=target_info(facts), site=site)
         elif cu.name in ("type", "paste"):  # typing goes into the focus: the focus is the target
             view = CuView(step, target=target_info(facts) if facts is not None else None,
-                          focus=target_info(facts) if facts is not None else None)  # fmt: skip
+                          focus=target_info(facts) if facts is not None else None, site=site)  # fmt: skip
         else:
-            view = CuView(step, focus=target_info(facts) if facts is not None else None)
+            view = CuView(step, focus=target_info(facts) if facts is not None else None, site=site)
         hit_ms = int((time.monotonic() - start) * 1000)
+        return await self.submit_step(cu, toolset, action, view, hit=hit, point=point, hit_ms=hit_ms)
+
+    async def submit_step(self, cu: CuAction, toolset: str | None, action: Action, view: Any, *,
+                          hit: Any = None, point: tuple[int, int] | None = None,
+                          hit_ms: int = 0) -> CuResult | None:  # fmt: skip
+        """The gate (and its card), then the ticketed `input` and its answer; None when it was done. The
+        client's answer is kept in `last_sent` (file-tools reads a `files` step's outcome from it)."""
+        self.last_sent = None
         gate_began = time.monotonic()
         done = await self.session.submit(action, cu=view)
         self.state.gate_ms += int((time.monotonic() - gate_began) * 1000)
@@ -264,6 +278,7 @@ class Runner:
         if overlay is not None:  # ADR 0076: "Atlas · Clicking" beside the cursor (fixed text only)
             overlay.state.noticed(str(self.session.agent.id), labels.label(self.session.agent.name, cu.name))
         sent = await send.deliver(self.session.acts, done, self.io.inbox.cu, cursor)
+        self.last_sent = sent
         self.posted += 1
         self._log(cu, done, sent.status, sent.reason, hit_ms, sent.ms or 0)
         if sent.status == "done":
@@ -311,6 +326,8 @@ def _carries_fence(cu: CuAction, tags: tuple[str, ...]) -> bool:
     the session's and an early opening's fence tags and the marker word, folded like the gate's fence-text
     stage (which reads only typed text and combos)."""
     texts = [t for t in (cu.text, cu.url) if t]
+    if cu.files is not None:  # ADR 0079: a path or a new name could carry the tag too
+        texts += [t for t in (*cu.files.paths, cu.files.dest, cu.files.name) if t]
     return any(carries_fence_text(t, tag) for t in texts for tag in tags)
 
 

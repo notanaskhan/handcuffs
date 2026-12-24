@@ -2625,7 +2625,8 @@
         "default_button",
         "bundle_id",
         "pid",
-        "fingerprint"
+        "fingerprint",
+        "site"
       ],
       "properties": {
         "role": {
@@ -2779,6 +2780,17 @@
               "type": "null"
             }
           ]
+        },
+        "site": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^[a-z0-9.-]{1,253}(?!\\n)$"
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       }
     },
@@ -2879,7 +2891,8 @@
         "amount",
         "repeat",
         "duration_ms",
-        "mods"
+        "mods",
+        "files"
       ],
       "properties": {
         "point": {
@@ -2975,6 +2988,16 @@
               "type": "null"
             }
           ]
+        },
+        "files": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/file_args"
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       }
     },
@@ -3037,7 +3060,10 @@
             "open_url",
             "spotlight",
             "space_left",
-            "space_right"
+            "space_right",
+            "media",
+            "window",
+            "files"
           ]
         },
         "args": {
@@ -3065,7 +3091,8 @@
         "action_id",
         "status",
         "reason",
-        "ms"
+        "ms",
+        "files"
       ],
       "properties": {
         "action_id": {
@@ -3100,7 +3127,11 @@
                 "unsupported",
                 "failed",
                 "gone",
-                "private_window"
+                "private_window",
+                "not_running",
+                "off_limits",
+                "not_found",
+                "exists"
               ]
             },
             {
@@ -3114,6 +3145,16 @@
               "type": "integer",
               "minimum": 0,
               "maximum": 600000
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "files": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/file_outcome"
             },
             {
               "type": "null"
@@ -3140,6 +3181,387 @@
           "reason": {
             "type": "string"
           }
+        }
+      }
+    },
+    "file_path": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 1024,
+      "pattern": "^[^\\u0000-\\u001f\\u007f]+(?!\\n)$"
+    },
+    "file_judged": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "count",
+        "overwrite",
+        "runnable",
+        "items"
+      ],
+      "properties": {
+        "count": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100
+        },
+        "overwrite": {
+          "type": "boolean"
+        },
+        "runnable": {
+          "type": "boolean"
+        },
+        "items": {
+          "type": "array",
+          "maxItems": 100,
+          "items": {
+            "$ref": "#/$defs/file_stat_item"
+          }
+        }
+      }
+    },
+    "file_args": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "op",
+        "paths",
+        "dest",
+        "name",
+        "window",
+        "judged",
+        "purpose"
+      ],
+      "properties": {
+        "op": {
+          "type": "string",
+          "enum": [
+            "stat",
+            "list",
+            "reveal",
+            "open",
+            "new_folder",
+            "move",
+            "rename",
+            "zip",
+            "trash",
+            "screenshot"
+          ]
+        },
+        "paths": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 100,
+          "items": {
+            "$ref": "#/$defs/file_path"
+          }
+        },
+        "dest": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/file_path"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "name": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255,
+              "pattern": "^[^\\u0000-\\u001f\\u007f/:]+(?!\\n)$"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "window": {
+          "anyOf": [
+            {
+              "type": "string",
+              "enum": [
+                "front",
+                "screen"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "judged": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/file_judged"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "purpose": {
+          "anyOf": [
+            {
+              "type": "string",
+              "enum": [
+                "open",
+                "move",
+                "rename",
+                "trash"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "file_facts": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "count",
+        "folder",
+        "overwrite",
+        "runnable",
+        "items"
+      ],
+      "properties": {
+        "count": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100
+        },
+        "folder": {
+          "anyOf": [
+            {
+              "type": "string",
+              "maxLength": 80
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "overwrite": {
+          "type": "boolean"
+        },
+        "runnable": {
+          "type": "boolean"
+        },
+        "items": {
+          "type": "array",
+          "maxItems": 100,
+          "items": {
+            "$ref": "#/$defs/file_stat_item"
+          }
+        }
+      }
+    },
+    "file_item": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "kind",
+        "bytes",
+        "modified",
+        "added"
+      ],
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 255
+        },
+        "kind": {
+          "type": "string",
+          "enum": [
+            "folder",
+            "file",
+            "app",
+            "alias",
+            "other"
+          ]
+        },
+        "bytes": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "modified": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}(?!\\n)$"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "added": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}(?!\\n)$"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "file_move": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "src",
+        "dst"
+      ],
+      "properties": {
+        "src": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/file_path"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "dst": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/file_path"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "file_outcome": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "facts",
+        "items",
+        "more",
+        "undo"
+      ],
+      "properties": {
+        "facts": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/file_facts"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "items": {
+          "anyOf": [
+            {
+              "type": "array",
+              "maxItems": 200,
+              "items": {
+                "$ref": "#/$defs/file_item"
+              }
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "more": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 1000000
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "undo": {
+          "anyOf": [
+            {
+              "type": "array",
+              "maxItems": 100,
+              "items": {
+                "$ref": "#/$defs/file_move"
+              }
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "file_stat_item": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "path",
+        "name",
+        "kind",
+        "inside",
+        "id"
+      ],
+      "properties": {
+        "path": {
+          "$ref": "#/$defs/file_path"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 255
+        },
+        "kind": {
+          "type": "string",
+          "enum": [
+            "folder",
+            "file",
+            "app",
+            "alias",
+            "link",
+            "other"
+          ]
+        },
+        "inside": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 10000
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "id": {
+          "type": "string",
+          "pattern": "^[0-9]{1,20}:[0-9]{1,20}(?!\\n)$"
         }
       }
     }

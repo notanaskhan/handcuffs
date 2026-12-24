@@ -2,6 +2,8 @@
 
 - tap / pick: `click`, plus `close` or `quit` when the classifier calls the press a close (a close button, a
   Close Tab item) or a quit (a Quit item): a press is always a click too.
+- file (ADR 0079): `file_read` (list, reveal, stat), `file_open`, `file_change` (new_folder, move, rename,
+  zip, screenshot), `file_trash`; an unknown operation is `file_trash` (the strictest).
 - put: `type`. scroll: `scroll`. launch: `open_app`. bring_forward: `switch_app`. look, find, wait, say,
   ask, done, fail: `read`.
 - keys, by the combo: any Return (also enter, cmd+return) -> `return`; escape, tab, shift+tab, the arrows
@@ -15,7 +17,7 @@
 from hc.core.action import Action, IntentClass, Verb
 from hc.safety.close import close_combo
 from hc.safety.intent import MODIFIERS, classify, normalise_combo
-from hc.safety.policy import Kind
+from hc.safety.policy import CU_KINDS, Kind
 
 K = Kind
 _READS = frozenset({Verb.LOOK, Verb.FIND, Verb.WAIT, Verb.SAY, Verb.ASK, Verb.DONE, Verb.FAIL})
@@ -25,6 +27,9 @@ _PASTES = frozenset({frozenset({"cmd", "v"}), frozenset({"cmd", "x"}), frozenset
                      frozenset({"cmd", "alt", "shift", "v"})})  # fmt: skip
 _SWITCHES = frozenset({frozenset({"cmd", "tab"}), frozenset({"cmd", "shift", "tab"}),
                        frozenset({"ctrl", "left"}), frozenset({"ctrl", "right"})})  # fmt: skip
+
+
+FILE_KINDS = {m.removeprefix("files."): k for m, k in CU_KINDS.items() if m.startswith("files.")}
 
 
 def key_kind(combo: object) -> Kind:
@@ -73,6 +78,8 @@ def base_kind(action: Action) -> Kind:
             return K.SWITCH_APP
         if verb in _READS:
             return K.READ
+        if verb is Verb.FILE:  # ADR 0079: by the operation; an unknown one is the strictest file kind
+            return FILE_KINDS.get(str(action.args.get("op")), K.FILE_TRASH)
     except Exception:
         return K.KEY
     return K.KEY

@@ -66,6 +66,8 @@ extension HCAccessWalkTests {
                 "defaultButton",
                 // return-smart: a text row's suggestion-list tokens (short ARIA tokens, never text content).
                 "autocompleteValue", "hasPopup", "popupValue",
+                // v0.2 (protocol v1.19): a web area's AXURL, reduced to its host in HCClient (CuService.site)
+                "url",
             ])
         #expect(
             names.allSatisfy {

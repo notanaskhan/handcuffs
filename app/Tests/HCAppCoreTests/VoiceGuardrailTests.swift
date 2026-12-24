@@ -76,7 +76,9 @@ import Testing
         let avf = all.filter {
             $0.code.contains("import AVFAudio") || $0.code.contains("import AVFoundation")
         }
-        #expect(avf.map(\.path) == ["HCMenuBar/MicAccess.swift"])
+        // v0.2 spoken answers: AnswerSpeaker only speaks (AVSpeechSynthesizer); the capture list above still
+        // holds for it like every file.
+        #expect(avf.map(\.path).sorted() == ["HCMenuBar/AnswerSpeaker.swift", "HCMenuBar/MicAccess.swift"])
         let requests = all.map { $0.code.components(separatedBy: "requestRecordPermission").count - 1 }
         #expect(requests.reduce(0, +) == 1)
         #expect(Self.captureHits("engine.inputNode.installTap(onBus: 0)") == ["installTap", "inputNode"])

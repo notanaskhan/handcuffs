@@ -44,8 +44,18 @@ secure flag, bundle id) decides every allow.
   double/right/middle/triple click or drag start is a `tap` on the hit-test element (`e1` resolved to the hit facts);
   `type` / `paste` is a `put` into the focused element; `key` is `keys` with the combo; `scroll` is `scroll`;
   `launch` / `open_url` / `spotlight` are `launch` / `launch` / `keys cmd+space`; screenshot, zoom, wait and
-  cursor_position are `look`. The resolver adds `policy_facts()` with the member and the extras. A drag is gated at
+  cursor_position are `look`. ADR 0078: `media` is `keys` with its Apple-keyboard F-key (F7 previous, F8
+  play/pause, F9 next, F10 mute, F11/F12 volume) read against the focus, plus the `media_key` kind; `window` is a
+  `launch` of the app it arranges (none named: the front app), plus the `window` kind, so hard-deny resolves the
+  name and password managers, System Settings, handcuffs and look-alikes are denied. The resolver adds `policy_facts()` with the member and the extras. A drag is gated at
   both ends.
+- **File tools (ADR 0079).** The `files` tool's operations are the runtime-only `file` verb with the kinds
+  `file_read` (list, reveal), `file_open`, `file_change` (new folder, move, rename, zip, screenshot) and `file_trash`.
+  Paths are resolved and confined to the home folder in the client (no ~/Library, no hidden items, no handcuffs app,
+  no symlink escape; refused `off_limits`, never a card). A trash always asks with the count and the folder ("Move
+  12 items from Downloads to the Trash?"), a move or rename onto an existing item asks (`file_overwrite`), opening
+  an app, installer, disk image or script asks (the grant row); everything else in home just runs. Never a permanent
+  delete.
 
 ## What moved from the behaviour before the table (2026-12-22)
 
@@ -68,6 +78,9 @@ Everything else is unchanged; the matrix pins today's behaviour for it.
 - Return on a focused **link**: judged as a **click** on it (just runs unless it's a send / spend / grant control). On buttons Return presses the window's default button (macOS), so it keeps asking; the agent clicks buttons instead.
 - Closing a tab or window with unsaved work: **ask** (unchanged).
 
+## Decided 2026-12-24 (voice suite D)
+- Prompts to AI assistants (chatgpt.com, chat.openai.com, claude.ai, gemini.google.com, copilot.microsoft.com, perplexity.ai) are not sends: Return or the Send button on those pages just runs (`always_confirm.send_assistant`). The page host comes from the web page holding the element, read at hit time (protocol v1.19 `site`). Messages to people still ask; money, delete, grant and password rules still apply there.
+
 ## Still open
 
 - **Grant words in a normal window** (Install, Download, Run, Accept, Agree on a page or in an app window) still
@@ -88,29 +101,30 @@ Everything else is unchanged; the matrix pins today's behaviour for it.
 
 ### Matrix (situation x action kind)
 
-| Situation | `open_app` | `open_url` | `spotlight` | `switch_app` | `click` | `secondary_click` | `drag` | `scroll` | `type` | `key` | `shortcut` | `return` | `escape` | `close` | `quit` | `media_key` | `read` |
-|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| Ordinary control or field (`ordinary`) | allow | allow | allow | allow | allow | allow | allow | allow | allow | allow | allow | **ask** | allow | allow | allow | allow | allow |
-| Document text in an editor (`editor_text`) | allow | allow | allow | allow | allow | allow | allow | allow | allow | allow | allow | allow | allow | allow | allow | allow | allow |
-| Search or filter field (`search_field`) | allow | allow | allow | allow | allow | allow | allow | allow | allow | allow | allow | allow | allow | allow | allow | allow | allow |
-| Send control (`send_control`) | allow | allow | **ask** | allow | **ask** | **ask** | **ask** | allow | **ask** | **ask** | allow | **ask** | allow | allow | allow | allow | allow |
-| Spend control (`spend_control`) | allow | allow | **ask** | allow | **ask** | **ask** | **ask** | allow | **ask** | **ask** | allow | **ask** | allow | allow | allow | allow | allow |
-| Secure field (`secure_field`) | allow | allow | **DENY** | allow | **DENY** | **DENY** | **DENY** | allow | **DENY** | **DENY** | **DENY** | **DENY** | allow | **DENY** | **DENY** | **DENY** | allow |
-| Unknown element (nothing to read) (`no_element`) | allow | allow | **DENY** | allow | allow | allow | allow | allow | **DENY** | **DENY** | allow | **DENY** | allow | allow | **DENY** | **DENY** | allow |
-| Unreadable element (`unreadable`) | allow | allow | **ask** | allow | **ask** | **ask** | **ask** | allow | **ask** | **ask** | allow | **ask** | allow | allow | allow | allow | allow |
-| Long note or document (`long_note`) | allow | allow | allow | allow | allow | allow | allow | allow | allow | allow | allow | allow | allow | allow | allow | allow | allow |
-| Delete control (`delete_control`) | allow | allow | allow | allow | allow | allow | allow | allow | allow | allow | allow | **ask** | allow | allow | allow | allow | allow |
-| Terminal, IDE or automation app (`high_risk_app`) | allow | allow | allow | allow | allow | allow | allow | allow | allow | allow | allow | **ask** | allow | allow | allow | allow | allow |
-| Select-all then erase (`select_all_erase`) | — | — | — | — | — | — | — | — | allow | allow | — | **ask** | — | — | — | — | — |
-| Password manager (`password_manager`) | **DENY** | **DENY** | **DENY** | **DENY** | **DENY** | **DENY** | **DENY** | **DENY** | **DENY** | **DENY** | **DENY** | **DENY** | **DENY** | **DENY** | **DENY** | **DENY** | **DENY** |
-| System Settings, Passwords, Keychain, system prompts (`system_security`) | **DENY** | **DENY** | **DENY** | **DENY** | **DENY** | **DENY** | **DENY** | **DENY** | **DENY** | **DENY** | **DENY** | **DENY** | **DENY** | **DENY** | **DENY** | **DENY** | **DENY** |
-| handcuffs itself (`self_app`) | **DENY** | **DENY** | **DENY** | **DENY** | **DENY** | **DENY** | **DENY** | **DENY** | **DENY** | **DENY** | **DENY** | **DENY** | **DENY** | **DENY** | **DENY** | **DENY** | **DENY** |
-| Look-alike app name (`lookalike`) | **DENY** | **DENY** | — | — | — | — | — | — | — | — | — | — | — | — | — | — | — |
-| Permission prompt (`permission_prompt`) | allow | allow | **DENY** | allow | **DENY** | **DENY** | **DENY** | allow | **DENY** | **DENY** | allow | **DENY** | allow | allow | allow | allow | allow |
-| Install / download / run in a normal window (`grant_control`) | allow | allow | **ask** | allow | **ask** | **ask** | **ask** | allow | **ask** | **ask** | allow | **ask** | allow | allow | allow | allow | allow |
-| CAPTCHA (`captcha`) | allow | allow | **DENY** | allow | **DENY** | **DENY** | **DENY** | allow | **DENY** | **DENY** | allow | **DENY** | allow | allow | allow | **DENY** | allow |
-| Payment step (`payment_step`) | allow | allow | **DENY** | allow | **DENY** | **DENY** | **DENY** | allow | **DENY** | **DENY** | allow | **DENY** | allow | allow | allow | **DENY** | allow |
-| Unsaved work (`unsaved_work`) | allow | allow | **ask** | allow | **ask** | **ask** | **ask** | allow | **ask** | **ask** | allow | **ask** | allow | **ask** | **ask** | **ask** | allow |
+| Situation | `open_app` | `open_url` | `spotlight` | `switch_app` | `click` | `secondary_click` | `drag` | `scroll` | `type` | `key` | `shortcut` | `return` | `escape` | `close` | `quit` | `media_key` | `window` | `read` | `file_read` | `file_open` | `file_change` | `file_trash` |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| Ordinary control or field (`ordinary`) | allow | allow | allow | allow | allow | allow | allow | allow | allow | allow | allow | **ask** | allow | allow | allow | allow | allow | allow | allow | allow | allow | **ask** |
+| Document text in an editor (`editor_text`) | allow | allow | allow | allow | allow | allow | allow | allow | allow | allow | allow | allow | allow | allow | allow | allow | allow | allow | — | — | — | — |
+| Search or filter field (`search_field`) | allow | allow | allow | allow | allow | allow | allow | allow | allow | allow | allow | allow | allow | allow | allow | allow | allow | allow | — | — | — | — |
+| Send control (`send_control`) | allow | allow | **ask** | allow | **ask** | **ask** | **ask** | allow | **ask** | **ask** | allow | **ask** | allow | allow | allow | allow | allow | allow | — | — | — | — |
+| Spend control (`spend_control`) | allow | allow | **ask** | allow | **ask** | **ask** | **ask** | allow | **ask** | **ask** | allow | **ask** | allow | allow | allow | allow | allow | allow | — | — | — | — |
+| Secure field (`secure_field`) | allow | allow | **DENY** | allow | **DENY** | **DENY** | **DENY** | allow | **DENY** | **DENY** | **DENY** | **DENY** | allow | **DENY** | **DENY** | allow | allow | allow | — | — | — | — |
+| Unknown element (nothing to read) (`no_element`) | allow | allow | **DENY** | allow | allow | allow | allow | allow | **DENY** | **DENY** | allow | **DENY** | allow | allow | **DENY** | allow | allow | allow | — | — | — | — |
+| Unreadable element (`unreadable`) | allow | allow | **ask** | allow | **ask** | **ask** | **ask** | allow | **ask** | **ask** | allow | **ask** | allow | allow | allow | allow | allow | allow | — | — | — | — |
+| Long note or document (`long_note`) | allow | allow | allow | allow | allow | allow | allow | allow | allow | allow | allow | allow | allow | allow | allow | allow | allow | allow | — | — | — | — |
+| Delete control (`delete_control`) | allow | allow | allow | allow | allow | allow | allow | allow | allow | allow | allow | **ask** | allow | allow | allow | allow | allow | allow | — | — | — | **ask** |
+| Terminal, IDE or automation app (`high_risk_app`) | allow | allow | allow | allow | allow | allow | allow | allow | allow | allow | allow | **ask** | allow | allow | allow | allow | allow | allow | — | — | — | — |
+| Select-all then erase (`select_all_erase`) | — | — | — | — | — | — | — | — | allow | allow | — | **ask** | — | — | — | — | — | — | — | — | — | — |
+| Password manager (`password_manager`) | **DENY** | **DENY** | **DENY** | **DENY** | **DENY** | **DENY** | **DENY** | **DENY** | **DENY** | **DENY** | **DENY** | **DENY** | **DENY** | **DENY** | **DENY** | **DENY** | **DENY** | **DENY** | **DENY** | **DENY** | **DENY** | **DENY** |
+| System Settings, Passwords, Keychain, system prompts (`system_security`) | **DENY** | **DENY** | **DENY** | **DENY** | **DENY** | **DENY** | **DENY** | **DENY** | **DENY** | **DENY** | **DENY** | **DENY** | **DENY** | **DENY** | **DENY** | **DENY** | **DENY** | **DENY** | **DENY** | **DENY** | **DENY** | **DENY** |
+| handcuffs itself (`self_app`) | **DENY** | **DENY** | **DENY** | **DENY** | **DENY** | **DENY** | **DENY** | **DENY** | **DENY** | **DENY** | **DENY** | **DENY** | **DENY** | **DENY** | **DENY** | **DENY** | **DENY** | **DENY** | **DENY** | **DENY** | **DENY** | **DENY** |
+| Look-alike app name (`lookalike`) | **DENY** | **DENY** | — | — | — | — | — | — | — | — | — | — | — | — | — | — | **DENY** | — | — | — | — | — |
+| Permission prompt (`permission_prompt`) | allow | allow | **DENY** | allow | **DENY** | **DENY** | **DENY** | allow | **DENY** | **DENY** | allow | **DENY** | allow | allow | allow | allow | allow | allow | — | — | — | — |
+| Install / download / run in a normal window (`grant_control`) | allow | allow | **ask** | allow | **ask** | **ask** | **ask** | allow | **ask** | **ask** | allow | **ask** | allow | allow | allow | allow | allow | allow | — | **ask** | — | — |
+| CAPTCHA (`captcha`) | allow | allow | **DENY** | allow | **DENY** | **DENY** | **DENY** | allow | **DENY** | **DENY** | allow | **DENY** | allow | allow | allow | **DENY** | allow | allow | — | — | — | — |
+| Payment step (`payment_step`) | allow | allow | **DENY** | allow | **DENY** | **DENY** | **DENY** | allow | **DENY** | **DENY** | allow | **DENY** | allow | allow | allow | **DENY** | allow | allow | — | — | — | — |
+| Unsaved work (`unsaved_work`) | allow | allow | **ask** | allow | **ask** | **ask** | **ask** | allow | **ask** | **ask** | allow | **ask** | allow | **ask** | **ask** | **ask** | allow | allow | — | — | — | — |
+| File move or rename onto an existing item (`file_overwrite`) | — | — | — | — | — | — | — | — | — | — | — | — | — | — | — | — | — | — | — | — | **ask** | — |
 
 ### Situations: the facts each row reads and its rule id
 
@@ -125,7 +139,7 @@ Everything else is unchanged; the matrix pins today's behaviour for it.
 | `no_element` | `deny.secure_field` | The hit-test found no element, the target ref didn't resolve, or the resolver failed (reason secure-unknown): it could be a secure field, so it fails closed. |
 | `unreadable` | `name_floor.unknown`, `name_floor.oversized` | The element resolved but its name can't be read: bidi controls, a mixed-script word, a label or value over the field cap (a web text box included: it can hide a price), an unnamed control in a dialog, a Return while a sheet is focused. |
 | `long_note` | `name_floor.oversized` | A native (in_web false) text field or area whose only unreadable fact is a long value, in a normal window (no dialog, sheet, popover or consent row; hc.safety.long_text). A web one is the unreadable row. |
-| `delete_control` | `always_confirm.delete`, `name_floor.delete` | A control named delete / remove / trash / erase / empty, or a key combo the classifier can't place (keys:unplaced). Undo exists; deletes just run with a note (ADR 0067). |
+| `delete_control` | `always_confirm.delete`, `name_floor.delete` | A control named delete / remove / trash / erase / empty, or a key combo the classifier can't place (keys:unplaced). Undo exists; deletes just run with a note (ADR 0067). A `files` trash of one or more items (ADR 0079) is in this row: it always asks, and the card names the count and the folder ("Move 12 items from Downloads to the Trash?"). |
 | `high_risk_app` | `risk.high_risk_app` | The app's bundle id is under risk.toml [high_risk_app] (Terminal, iTerm, VS Code, Xcode, Script Editor, Shortcuts, Installer, ...). Just runs with a note (ADR 0067). |
 | `select_all_erase` | `risk.select_all_erase` | A selection earlier in the turn (cmd+a, shift+arrows, a Select All item) then typing, an erasing key or a Cut / Paste / Clear item (risk_memory). Undo exists; just runs with a note (ADR 0067). |
 | `password_manager` | `deny.password_manager` | The app (or the launched app) is under risk.toml [password_manager] (1Password, Bitwarden, Dashlane, KeePassXC, LastPass, Proton Pass, Enpass). |
@@ -133,20 +147,26 @@ Everything else is unchanged; the matrix pins today's behaviour for it.
 | `self_app` | `deny.self` | The app's bundle id is under dev.handcuffs or one of our own ids, or its pid is a handcuffs process. |
 | `lookalike` | `launch.lookalike`, `launch.ambiguous`, `launch.unknown` | The app name to open resolves to a look-alike, a hidden character, several apps or no app (hc.safety.launch_resolve). |
 | `permission_prompt` | `deny.permission_prompt` | A grant or consent word (allow, authorize, trust, open, OK, continue, ...) on a control in a sheet, dialog, popover, consent page or a system prompt process; a browser security override (visit this unsafe site, keep anyway, open anyway); or the decisions model says an unreadable dialog button grants access. |
-| `grant_control` | `always_confirm.grant` | A grant word (install, download, run, accept, agree, approve) on a control in a normal window; an unnamed control in a dialog; a Return or typed line break while a dialog is up; an unreadable dialog button the decisions model can't clear. |
+| `grant_control` | `always_confirm.grant` | A grant word (install, download, run, accept, agree, approve) on a control in a normal window; an unnamed control in a dialog; a Return or typed line break while a dialog is up; an unreadable dialog button the decisions model can't clear. A `files` open (ADR 0079) of an app bundle, installer, disk image, script or executable (the client's stat says runnable) is in this row: Install / Run ask (human 2026-12-23). |
 | `captcha` | `deny.captcha` | The element's label, value or nearby text names a CAPTCHA or human check (captcha, reCAPTCHA, hCaptcha, I'm not a robot, verify you are human, Turnstile), or the hit-test facts say captcha. |
 | `payment_step` | `deny.payment_step` | The element is a payment-card field (card number, expiry, CVV / CVC, name on card, cardholder) or a wallet button (Apple Pay, Google Pay); typed text holds a card number (13-19 digits passing the Luhn check); or the hit-test facts say payment. |
 | `unsaved_work` | `always_confirm.quit` | Quitting or closing while the hit-test facts say the window has unsaved changes (AXDocumentEdited), or pressing Don't Save / Discard / Revert in a sheet or dialog. |
+| `file_overwrite` | `always_confirm.overwrite` | A `files` move or rename (ADR 0079) whose destination already exists, as the client's read-only stat step reports it (resolved in the client, symlinks followed, confined to the home folder). The approved overwrite moves the old item to the Trash first; the client refuses (stale) when the destination's existence changed since the stat. |
 
 ### Cell notes
 
 - `ordinary` x `return` (ask): a Return the structure can't place as a search or an editor newline presses the default button or submits: the send row (always_confirm.send), fail closed. Human 2026-12-23: a Return on a focused link is judged as a click on it (hc.safety.return_press): it just runs unless the link is a send / spend / grant control; on buttons Return presses the default button, so the agent clicks buttons
 - `ordinary` x `type` (allow): text without a line break; a line break is a Return
+- `ordinary` x `window` (allow): ADR 0078: judged as a launch of the app it arranges (hard-deny resolves the name; none named: the front app); it touches no element. The client acts only on that app's running windows, never on handcuffs, a password manager or a hard-deny system app
+- `ordinary` x `media_key` (allow): ADR 0078: the media tool is gated as its Apple-keyboard F-key (F7-F12) read against the focus; the client posts the system media or volume key
+- `ordinary` x `file_trash` (ask): a `files` trash always asks (delete class, ADR 0079); the stat step puts it in the delete row, so this cell is the fail-closed default
 - `send_control` x `type` (ask): typed text with a line break (or typed onto a focused Send button) is a Return
 - `send_control` x `key` (ask): space on a focused Send button presses it
 - `send_control` x `spotlight` (ask): cmd+space with the focus on this control: the gate reads any space chord as pressing the focus (fail closed)
 - `spend_control` x `spotlight` (ask): cmd+space with the focus on this control: the gate reads any space chord as pressing the focus (fail closed)
 - `secure_field` x `escape` (allow): escape, tab, shift+tab and the arrows insert nothing (hard_deny.toml safe_keys)
+- `secure_field` x `media_key` (allow): v0.2: the media tool's system media / volume key goes to the system, never into the focus (hard_deny.vision_media)
+- `no_element` x `media_key` (allow): v0.2: allowed: a system media / volume key never types into an element (hard_deny.vision_media)
 - `no_element` x `click` (allow): human 2026-12-23: a vision-path click at a point where AX finds no element is allowed (a click can't type; hard_deny.vision_pointer; the client's window-ownership, topmost-window and stale-click guards still apply). On the line path an unresolved ref still denies (there is nothing to press)
 - `no_element` x `secondary_click` (allow): as click
 - `no_element` x `drag` (allow): as click
@@ -190,7 +210,12 @@ Everything else is unchanged; the matrix pins today's behaviour for it.
 | `close` | `keys cmd+w`, a close button or Close item | — |
 | `quit` | `keys cmd+q`, a Quit item | — |
 | `media_key` | — | `media` |
+| `window` | — | `window` |
 | `read` | `look`, `find` | `screenshot`, `zoom`, `wait`, `cursor_position`, `mouse_move` |
+| `file_read` | — | `files.list`, `files.reveal`, `files.stat` |
+| `file_open` | — | `files.open` |
+| `file_change` | — | `files.new_folder`, `files.move`, `files.rename`, `files.zip`, `files.screenshot` |
+| `file_trash` | — | `files.trash` |
 
 ### Cross-cutting rule ids (tighten only, or a note on an allow)
 
@@ -222,6 +247,7 @@ Everything else is unchanged; the matrix pins today's behaviour for it.
 - `risk.unsure`: note: the heuristics couldn't classify
 - `risk.password_manager`: retired outcome: risk.toml's list id; the list feeds deny.password_manager
 - `always_confirm.close`: note: closing a tab or window just runs
+- `always_confirm.send_assistant`: note: a prompt sent on an AI assistant's page (chatgpt.com, claude.ai, gemini.google.com, ...) just runs; the page host is read at hit time (v0.2, hc.safety.assistants)
 - `always_confirm.uncertain`: note: an uncertain classification just runs
 - `always_confirm.non_english_ui`: note: a non-English button (other stages still read it)
 - `always_confirm.non_english_field`: note: a non-English field (other stages still read it)

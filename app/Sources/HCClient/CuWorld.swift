@@ -30,12 +30,16 @@ public struct CuElement: Sendable, Equatable {
     public var frame: AXRect?
     /// vision-p2 (protocol v1.16): the Return structure facts (`HitAncestry`); nil is unknown.
     public var ancestry: HitAncestryFacts?
+    /// v0.2 (protocol v1.19): the host of the web page that holds the element (its AXWebArea's AXURL); nil
+    /// outside web content or when unread.
+    public var site: String?
 
     public init(
         role: String?, subrole: String?, label: String?, near: String? = nil, value: String? = nil,
         inWeb: Bool?,
-        frame: AXRect?, ancestry: HitAncestryFacts? = nil
+        frame: AXRect?, ancestry: HitAncestryFacts? = nil, site: String? = nil
     ) {
+        self.site = site
         self.role = role
         self.subrole = subrole
         self.label = label
@@ -58,7 +62,10 @@ public struct CuElement: Sendable, Equatable {
         }
         return Fingerprint.make(
             FingerprintInput(
-                role: role ?? "?", label: label, frame: frame, content: subrole, path: [], window: owner))
+                role: role ?? "?", label: label, frame: frame, content: subrole, path: [],
+                // security pass MEDIUM (v1.19): the page's host is part of the identity, so a tab switch to
+                // another site between the gate and the post is stale (nil outside web content: unchanged)
+                window: site.map { "\(owner ?? "")@\($0)" } ?? owner))
     }
 }
 
@@ -95,6 +102,12 @@ public struct CuWorld: Sendable {
     public var spotlight: @Sendable () -> Int32?
     /// The front window's title, URL summary and labelled controls (global points) for the screen context.
     public var windowContext: @Sendable (CuApp) -> CuWindowContext?
+    /// sys-controls (ADR 0078): the `window` tool's apps, windows and displays.
+    public var windows: CuWindows
+    /// file-tools (ADR 0079): the app's front normal window, global points (a `screenshot` of the front window).
+    public var frontWindowFrame: @Sendable (Int32) -> CaptureRect?
+    /// file-tools security pass M5: the owners of every on-screen normal window.
+    public var visibleApps: @Sendable () -> [Int32]
 
     public init(
         nowNs: @escaping @Sendable () -> Int64, verify: @escaping @Sendable (HCMessage) -> RefusalReason?,
@@ -113,7 +126,10 @@ public struct CuWorld: Sendable {
         opensURL: @escaping @Sendable (URL, URL) -> Bool = { _, _ in false },
         openURL: @escaping @Sendable (URL, URL) -> Bool = { _, _ in false },
         spotlight: @escaping @Sendable () -> Int32? = { nil },
-        windowContext: @escaping @Sendable (CuApp) -> CuWindowContext? = { _ in nil }
+        windowContext: @escaping @Sendable (CuApp) -> CuWindowContext? = { _ in nil },
+        windows: CuWindows = .none,
+        frontWindowFrame: @escaping @Sendable (Int32) -> CaptureRect? = { _ in nil },
+        visibleApps: @escaping @Sendable () -> [Int32] = { [] }
     ) {
         self.nowNs = nowNs
         self.verify = verify
@@ -138,6 +154,9 @@ public struct CuWorld: Sendable {
         self.openURL = openURL
         self.spotlight = spotlight
         self.windowContext = windowContext
+        self.windows = windows
+        self.frontWindowFrame = frontWindowFrame
+        self.visibleApps = visibleApps
     }
 }
 

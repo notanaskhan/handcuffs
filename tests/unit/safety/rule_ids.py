@@ -34,7 +34,10 @@ DENY_RULES: Final = (
 )
 # Every id a stage can return with CONFIRM_MUST. Since F187 risk.unsure is a note only (ADR 0055).
 MUST_RULE_IDS: Final = (
-    ALWAYS_CONFIRM_RULES | NAME_FLOOR_RULES | (RISK_RULES - {REVERSIBLE, MODEL_DENY, UNSURE})
+    ALWAYS_CONFIRM_RULES
+    | NAME_FLOOR_RULES
+    | (RISK_RULES - {REVERSIBLE, MODEL_DENY, UNSURE})
+    | {policy.OVERWRITE_ID}  # file-tools (ADR 0079)
 )
 # F187: ids that only ever ride on an allow as a `note:` reason (never a card).
 KNOWN_RULE_IDS: Final = MUST_RULE_IDS | DENY_RULES | RISK_RULES | NOTE_RULES

@@ -19,7 +19,9 @@ from hc.core.printable import safe_text
 
 FOLLOW_MAX: Final = 2000  # the task text's own cap (hc.app.channel.TASK_TEXT_MAX)
 CARRY_MAX: Final = 400  # the previous task's text and summary in a new task's context
-CARRY_WINDOW_NS: Final = 10_000_000_000  # a follow-up this soon after its task ended still carries it
+# a follow-up this soon after its task ended still carries it (v0.2: 60 s, so an answer to `ask_user` does;
+# the app only sends `follows` for speech in the same stretch or an answer to a question)
+CARRY_WINDOW_NS: Final = 60_000_000_000
 ADDED: Final = "The user added: "
 
 

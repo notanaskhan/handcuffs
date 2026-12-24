@@ -11,7 +11,8 @@ import HCStop
 import HCTicket
 
 /// vision-core: the computer-use service on the real backends. Built only by `ClientApp`; compiled, never run
-/// by tests. Read-only AX (hit-test and attribute reads, no AX writes); input only through the HeldLedger.
+/// by tests. Read-only AX (hit-test and attribute reads) except the window tool's pinned writes (CuWindowAX,
+/// ADR 0078); input only through the HeldLedger.
 enum CuWiring {
     struct Parts {
         let latch: StopLatch
@@ -114,13 +115,17 @@ enum CuWiring {
                 reader.read(pid: app.pid).map {
                     CuWindowContext(title: $0.title, url: $0.address, controls: $0.controls)
                 }
-            })
+            }, windows: CuWindowAX.live, frontWindowFrame: { FileWiring.frontWindowFrame($0) },
+            visibleApps: { FileWiring.visibleApps() })
         let checks = CuChecks(
             latch: parts.latch, arming: parts.arming, armTag: parts.armTag, replay: ReplayWindow(),
             fence: parts.fence, shots: CuShots(), world: world)
         return CuService(
             checks: checks, input: CuInput(checks: checks, ledger: parts.ledger),
             capture: RealCaptureBackend(),
+            files: FileWiring.tools(
+                home: FileManager.default.homeDirectoryForCurrentUser.path, bundlePath: Bundle.main.bundlePath
+            ),
             send: parts.send)
     }
 
@@ -142,6 +147,8 @@ enum CuWiring {
         // vision-p2 (protocol v1.16): the ancestor chain up to the window, with the observation walk's rules
         // (HitAncestry): in_web, the modal container, the search landmark, the toolbar, the default button.
         var chain: [AncestorReads] = []
+        var site: String?  // v1.19: the AXURL of the nearest AXWebArea up the chain (the page holding it)
+        var webSeen = false
         var current: AXNode? = node
         for _ in 0..<HitAncestry.maxDepth {
             guard let at = current else { break }
@@ -150,6 +157,12 @@ enum CuWiring {
                     nil
                 }
             let subrole = try? ax.attribute(at, .subrole, maxScalars: 64)
+            // security pass MEDIUM: only the nearest web area (an iframe's own page), even when its URL is
+            // unreadable; an outer page's host is never borrowed
+            if !webSeen, raw == "AXWebArea" {
+                webSeen = true
+                if case .string(let url)? = try? ax.attribute(at, .url, maxScalars: 2048) { site = url }
+            }
             let window = raw == "AXWindow"
             chain.append(
                 AncestorReads(
@@ -167,7 +180,7 @@ enum CuWiring {
         return CuElement(
             role: role, subrole: subrole, label: text(.title) ?? text(.description) ?? text(.help),
             near: near(node, ax), value: secure ? nil : text(.value), inWeb: ancestry.inWeb, frame: frame,
-            ancestry: ancestry)
+            ancestry: ancestry, site: site)
     }
 
     /// The nearest named ancestor's label, at most three levels up (the AX path's `near`, for the send and spend

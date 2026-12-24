@@ -16,6 +16,9 @@ public enum AXAttr: String, CaseIterable, Sendable {
     /// return-smart (protocol v1.14): a text row's combobox structure. `AXAutocompleteValue` (ARIA
     /// `aria-autocomplete`), `AXHasPopup` and `AXPopupValue` (`aria-haspopup`); short tokens, never text.
     case autocompleteValue, hasPopup, popupValue
+    /// v0.2 (assistant site): a web area's `kAXURLAttribute` (a CFURL, read as its string); the client keeps
+    /// only the host.
+    case url
 }
 
 /// Up to `maxChildren` elements of an element-array attribute, plus how many the attribute holds in total

@@ -24,6 +24,14 @@ AGENT_SITES: dict[tuple[str, str], str] = {
     "session's "
     "own agent",
     ("brain/hc/cu/calls.py", "Runner._post"): "vision-core: a step's Action takes the session's own agent",
+    ("brain/hc/cu/calls.py", "Runner.submit_step"): "vision-core: the overlay label names the session's own "
+    "agent",
+    (
+        "brain/hc/cu/files_run.py",
+        "_step",
+    ): "file-tools (ADR 0079): a `files` step's Action takes the session's own agent",
+    ("brain/hc/cu/files_step.py", "build"): "file-tools (ADR 0079): the step's Action takes the agent its "
+    "caller passed (the session's own)",
     ("brain/hc/cu/calls.py", "Runner._log"): "vision-core: the step diagnostics line names the session's own "
     "agent; a log line never acts",
     ("brain/hc/cu/client.py", "CuClient.screen"): "vision-core: the read-only `screen` request carries the "

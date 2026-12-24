@@ -39,6 +39,8 @@ final class CuRig: @unchecked Sendable {
     var opened: [URL] = []
     var focus: CuElement?
     var focusSet = false
+    // sys-controls (ADR 0078)
+    var windows = CuWindows.none
 
     init() {
         let arming = arming
@@ -77,7 +79,7 @@ final class CuRig: @unchecked Sendable {
                 opened.append(url)
                 return true
             },
-            spotlight: { [self] in spotlightPid })
+            spotlight: { [self] in spotlightPid }, windows: windows)
     }
 
     var checks: CuChecks {
@@ -93,6 +95,7 @@ final class CuRig: @unchecked Sendable {
         var allArgs: [String: Any] = [
             "point": NSNull(), "to": NSNull(), "text": NSNull(), "direction": NSNull(),
             "amount": NSNull(), "repeat": NSNull(), "duration_ms": NSNull(), "mods": NSNull(),
+            "files": NSNull(),
         ]
         for (key, value) in args { allArgs[key] = value }
         let body: [String: Any] = [

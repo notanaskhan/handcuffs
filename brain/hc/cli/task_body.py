@@ -47,6 +47,7 @@ async def run_one(
     session: Session, task: str, settings: RunSettings, *, switch: StopSwitch, send: Any, inbox: Inbox,
     lost: asyncio.Event, clock: Clock, timing: Any, out: Line, err: Line, card: TurnCard | None = None,
     scope: Scope | None = None, floor: GenFloor | None = None, answered: Line | None = None,
+    asked: Line | None = None,
 ) -> Outcome:  # fmt: skip
     """One task's turn, tracked by the run's switch. A stop becomes the stopped outcome (hc.session.stop).
     `card` (F183) is the confirm card `hc run` builds only once armed Live (cli/run_cmd.py); the app tree
@@ -55,7 +56,7 @@ async def run_one(
     (a replacement becomes the stopped outcome) and the tree's gen floor (an observation of one task never
     answers the next one's request)."""
     io = TurnIO(send=send, inbox=inbox, lost=lost, clock=clock, timing=timing, out=out, err=err, confirm=card,
-                answered=answered)  # fmt: skip
+                answered=answered, asked=asked)  # fmt: skip
     if floor is not None:
         io.floor = floor
     return await run_tracked(switch, session.agent.id, run_turn(session, task, io, settings), scope=scope)

@@ -44,6 +44,13 @@ public final class PTTModel: @unchecked Sendable {
     private var asking = false
     var cancelled = false  // the active id was cancelled: its final is dropped
     var submitted = false  // the active id's final went to the bar
+    /// v0.2 spoken answers (PTTSpeak.swift): Atlas is speaking; every transcript is dropped meanwhile.
+    public internal(set) var speaking = false
+    /// Security pass MEDIUM: transcripts are still dropped until this time after speech ends (speaker latency,
+    /// room echo; there is no echo cancellation on the input).
+    var quietUntil: Double = 0
+    /// v0.2 ask_user: when the last task ended asking the user a question (its answer carries that task).
+    var askedAt: Double?
     private var watchdog: Cancellable?
     private var watchGeneration = 0
     var settle: Cancellable?  // PTTSettle: ends the utterance once its words stop changing
@@ -252,7 +259,7 @@ public final class PTTModel: @unchecked Sendable {
         return cancelActive()
     }
 
-    private func cancelActive() -> [TaskBarModel.Effect] {
+    func cancelActive() -> [TaskBarModel.Effect] {
         guard let id = activeID, !cancelled else { return [] }
         cancelled = true
         if case .opening = phase { phase = .finishing(id) }
