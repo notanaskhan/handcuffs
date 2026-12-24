@@ -69,6 +69,7 @@ from hc.providers.vision import VisionRefused
 from hc.session import (
     bring_forward,
     diagnose,
+    heard,
     observe_text,
     retarget,
     run_cost,
@@ -126,6 +127,9 @@ async def run_turn(session: Session, task: str, io: TurnIO, settings: RunSetting
     refused = session.claim_target()
     if refused is not None:
         return refused
+    heard.begin(
+        session, task, getattr(settings, "asked_reader", None)
+    )  # ADR 0081: the user's own words -> asked
     try:
         await hide_cursor(session.acts, str(session.agent.id))  # F069 R2.12: its panel exists, hidden
         session.focus.new_task()

@@ -54,18 +54,21 @@ import Testing
         #expect(rig.bar.model.pending?.id == Self.task && rig.bar.model.replacing.isEmpty)
     }
 
-    @Test func finalWhileWorkingReplaces() {
+    /// ADR 0068 amendment 2026-12-24: speech while a task runs joins it (a follow-up), name or not; nothing is
+    /// replaced (a spoken "stop" stops; "instead …" goes in as a follow-up for the model).
+    @Test func finalWhileWorkingJoinsTheTask() {
         let rig = Self.working()
         rig.press()
         rig.release()
-        // A task runs: the name first (decision (c), 2026-12-23).
         rig.heard("Atlas, click Increment", final: true)
         #expect(
-            rig.tasks == [
+            rig.sent == [
                 .task(id: Self.task, text: "add bread", app: "com.apple.Notes"),
-                .task(id: "tsk_0000000000000002", text: "click Increment", app: "com.apple.Notes"),
+                .followUp(
+                    id: "tsk_0000000000000002", text: "click Increment", app: "com.apple.Notes",
+                    follows: Self.task),
             ])
-        #expect(rig.bar.model.replacing == [Self.task] && rig.bar.stops == 0)
+        #expect(rig.bar.model.replacing.isEmpty && rig.bar.stops == 0)
     }
 
     @Test func aRefusedMicWhileWorkingLeavesTheTaskAlone() {

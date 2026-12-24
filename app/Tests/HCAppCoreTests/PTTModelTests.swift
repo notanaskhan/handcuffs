@@ -53,6 +53,8 @@ import Testing
         var tasks: [AppChannelCodec.AppMessage] {
             bar.host.sent.filter { if case .task = $0 { return true } else { return false } }
         }
+        /// Tasks and follow-ups, in order.
+        var sent: [AppChannelCodec.AppMessage] { TaskStreamTests.sent(self) }
         var view: TaskBarViewModel { bar.view }
     }
 

@@ -136,8 +136,7 @@ class Session:
                                private_app=self._private_app, checks=self.checks,
                                ask_before_bring_forward=ask_before_bring_forward)  # fmt: skip
         self.focus = FocusState(ask_first=ask_before_bring_forward)  # F053 (session_focus.py)
-        self._emit = emit
-        self._live, self._acts = live, acts
+        self._emit, self._live, self._acts = emit, live, acts
         self._halted, self.replaced = False, False  # F185 `replaced` (TaskScope): no turn-end bring_back
         if acts is not None:  # F185 Rev 2 R5: an act built before this session halts is never written
             acts.watch(self.is_stopped)
@@ -151,6 +150,7 @@ class Session:
         self.on_retarget: Callable[[AppRef], None] | None = None  # F193 D9: the app tree's task bar
         self.cu_pending: object = None  # vision-core: the action id of cu_submit's last prepared step
         self.file_undo: list[tuple[str | None, str | None]] = []  # ADR 0079: file changes (from, to)
+        self.heard: list[str] = []  # ADR 0081: this task's own user words (hc.session.heard)
         self._dispatcher = Dispatcher(self.gate, emit=emit, tickets=tickets, armed=live, clock=clock,
                                       stopped=self.is_stopped, outbox=acts.outbox if acts else None,
                                       arm_id=getattr(acts or live, "arm_id", lambda: None),

@@ -6,18 +6,31 @@ browser, the focused element, up to 25 visible labelled controls at their shot p
 CONTEXT_MAX characters before fencing so one busy window can't flood the prompt."""
 
 from hc.core.printable import safe_text
+from hc.cu import hints
 from hc.observe.fence import fence
 from hc.wire.cu import ScreenContext
 
-SYSTEM = "\n".join([
+
+def _url_line(examples: tuple[str, ...]) -> str:
+    """The open_url route; its examples come from the hints file (hc/cu/hints.toml), none with hints off."""
+    line = ("  - a web page or a web search: `open_url` with the full address (a site's own search-results "
+            "address when you know it)")  # fmt: skip
+    return f"{line}, e.g. {', '.join(examples)};" if examples else f"{line};"
+
+
+def system(examples: tuple[str, ...]) -> str:
+    """The system prompt with these open_url examples (hints on) or none (hints off)."""
+    return _SYSTEM.replace(_URLS, _url_line(examples))
+
+
+_URLS = "{open_url}"
+_SYSTEM = "\n".join([
     "You operate this Mac for the user through the computer tools. Coordinates are pixels in the latest "
     "screenshot.",
     "",
     "How to work:",
     "- Direct routes first. Go straight to the result instead of clicking through pages:",
-    "  - a web page or a web search: `open_url` with the full address, e.g. "
-    "https://www.youtube.com/results?search_query=lo-fi+music, "
-    "https://www.google.com/search?q=weather+dubai, https://en.wikipedia.org/wiki/Special:Search?search=mars;",
+    _URLS,
     "  - an app: `launch` with its name (it also switches to an open app);",
     "  - files and folders in the home folder: the `files` tool (list a folder to find a file, then open, "
     "reveal, move, rename, zip, trash or screenshot) instead of clicking in Finder;",
@@ -50,9 +63,11 @@ SYSTEM = "\n".join([
     "that sentence IS the answer, with the facts and numbers you read on screen (\"The Burj Khalifa is 828 m "
     "tall.\"), never just \"Done\". Otherwise say briefly what you did.",
     "- Save a turn: when the actions in your reply surely finish the task and the result needs no checking "
-    "(open_url to a search, launch an app, a media key), end that same reply with `task_done`. When you need "
-    "to see whether it worked, don't; take a screenshot instead.",
+    "(open_url to a search, launch an app, a media key, a window move, a files change, typing a search and "
+    "pressing Return in a search box), end that same reply with `task_done`. When you need to see whether "
+    "it worked, or the user asked a question, don't; take a screenshot instead.",
 ])  # fmt: skip
+SYSTEM = system(hints.examples())
 
 CONTROLS_MAX = 25
 CONTEXT_MAX = 1500  # characters before fencing (~400 tokens): controls past it are left out (ADR 0076)

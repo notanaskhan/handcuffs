@@ -50,10 +50,18 @@ final class PTTWiring {
         }
     }
 
+    /// A press always wins over Atlas talking: while it speaks the press only cuts it off (barge-in, the model's
+    /// `bargeIn`, before the speaker's own end so no echo grace starts); otherwise it toggles listening.
     private func pressed() {
-        speaker.stop()  // a press always wins over Atlas talking
         let captured = bar.workspace.frontmost()  // before anything is shown
         apply(model.press(captured: captured))
+        speaker.stop()
+    }
+
+    /// The Mac locked or slept: listening off, never back on by itself (PTTModel.systemSuspended).
+    func systemSuspended() {
+        speaker.stop()
+        apply(model.systemSuspended())
     }
 
     func voice(_ message: AppChannelCodec.BrainMessage) { apply(model.voice(message)) }

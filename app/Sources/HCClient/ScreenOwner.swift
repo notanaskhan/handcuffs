@@ -11,6 +11,9 @@ import HCStop
 ///   move keyboard focus to another app (launch, open_url, Spotlight, Spaces, a click on another app).
 /// - `note` calls `notify` (the `user_activity` sender) at most once every `notifyEveryMs` (250 ms), so the
 ///   brain pauses its loop at once and resumes after 1.5 s without one. `notify` must not block (the tap thread).
+/// - Phase A (ADR 0068 amendment 2026-12-24): input that went to one of handcuffs' own windows (`isOurs`, the
+///   client's `OwnInputFilter`: a click on Atlas's card, a key in its task bar) is not the user taking over: it is
+///   neither recorded nor told. `isOurs` must not block either.
 public final class ScreenOwner: @unchecked Sendable {
     public static let yieldMs: Int64 = 250
     public static let typingPauseMs: Int64 = 500
@@ -18,20 +21,24 @@ public final class ScreenOwner: @unchecked Sendable {
 
     private let now: @Sendable () -> Int64
     private let notify: @Sendable (UserInputKind) -> Void
+    private let isOurs: @Sendable (UserInputKind) -> Bool
     private let lock = NSLock()
     private var lastInput: Int64?
     private var lastKey: Int64?
     private var lastNotified: Int64?
 
     public init(
-        now: @escaping @Sendable () -> Int64, notify: @escaping @Sendable (UserInputKind) -> Void = { _ in }
+        now: @escaping @Sendable () -> Int64, notify: @escaping @Sendable (UserInputKind) -> Void = { _ in },
+        isOurs: @escaping @Sendable (UserInputKind) -> Bool = { _ in false }
     ) {
         self.now = now
         self.notify = notify
+        self.isOurs = isOurs
     }
 
     /// The stop tap's `onActivity` (tap thread): record, and maybe tell the brain.
     public func note(_ kind: UserInputKind) {
+        if isOurs(kind) { return }
         let at = now()
         let tell = lock.withLock { () -> Bool in
             lastInput = at

@@ -11,8 +11,6 @@ extension PTTModel {
 
     /// The text to speak for this result, or nil (not hands-free, no answer, or not a done/partial result).
     public func answerToSpeak(_ r: AppChannelCodec.TaskResult) -> String? {
-        // ask_user: the next words answer the question
-        askedAt = r.reason == .needsAnswer && r.question != nil ? now() : nil
         guard handsFree else { return nil }
         if r.reason == .needsAnswer, let q = r.question {
             let text = AppText.sanitise(q, max: AppChannelCodec.questionMax)
@@ -20,15 +18,6 @@ extension PTTModel {
         }
         guard r.outcome == .done || r.outcome == .partial, let text = TaskLines.answer(r) else { return nil }
         return String(text.prefix(Self.speakMax))
-    }
-
-    /// How long after a question the next words count as its answer (no name needed; they carry the task).
-    public static let answerWindow = 60.0
-
-    /// The last task ended with a question and this utterance came within `answerWindow`.
-    var answering: Bool {
-        guard let asked = askedAt else { return false }
-        return now() - asked < Self.answerWindow
     }
 
     /// Speech started: drop every transcript until it ends.
@@ -43,6 +32,18 @@ extension PTTModel {
         guard speaking else { return [] }
         speaking = false
         quietUntil = now() + Self.echoGrace
+        return cancelActive()
+    }
+
+    /// Barge-in, Phase A (ADR 0068 amendment 2026-12-24): a key press while Atlas speaks stops the speech at once
+    /// and only that (listening stays on). The user cut it off, so there is no echo grace: what they say next
+    /// counts. The open utterance (it heard Atlas's voice) is cancelled; a fresh one follows. Spoken barge-in
+    /// needs the input to tell the user's voice from Atlas's echo (the AEC work); until then speech stays dropped.
+    public func bargeIn() -> [TaskBarModel.Effect] {
+        guard speaking else { return [] }
+        speaking = false
+        quietUntil = now()
+        hint(AppText.stoppedTalking)  // security pass MEDIUM (e): the first press only stops the speech
         return cancelActive()
     }
 

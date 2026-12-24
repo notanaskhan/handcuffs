@@ -144,7 +144,7 @@ public enum ClientApp {
                 arming: arming,
                 frontBundle: {
                     activityFront.ax().flatMap { activityWorkspace.base.runningApp(pid: $0)?.bundleID }
-                },
+                }, own: OwnApps.current(), workspace: activityWorkspace,
                 send: { message in _ = send(message) })
             monitor.onActivity = { screenOwner.note($0) }
             monitor.start()

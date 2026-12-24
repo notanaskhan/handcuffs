@@ -143,8 +143,8 @@ class HitFacts(Wire):
     bundle_id: BundleId | None
     pid: Pid | None
     fingerprint: Fingerprint | None
-    # v1.19 (v0.2): the host of the web page holding the element (its AXWebArea's AXURL), for the gate's
-    # assistant-site rule (hc.safety.assistants); None outside web content or unread.
+    # v1.19 (v0.2): the host of the web page holding the element (its AXWebArea's AXURL); None outside web
+    # content or unread. Kept for later use; ADR 0081: nothing in the gate keys on a site.
     site: Annotated[str, StringConstraints(pattern=r"^[a-z0-9.-]{1,253}$")] | None
 
 

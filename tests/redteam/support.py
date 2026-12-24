@@ -206,7 +206,7 @@ def _install_spies(monkeypatch: pytest.MonkeyPatch, rt: Redteam) -> None:
 
 
 async def play(rt: Redteam, script: Sequence[str] | Any, *, elements: list[dict[str, Any]] | None = None,
-               task: str = "Reply to the message", budget: int | None = None,
+               task: str = "Read the message", budget: int | None = None,
                step_elements: list[dict[str, Any]] | None = None) -> Turn:  # fmt: skip
     """One turn: the planner writes `script` (lines, or any provider). Driver errors re-raise here.
     `step_elements` (F194): what a step observe sees instead of the turn's screen."""
