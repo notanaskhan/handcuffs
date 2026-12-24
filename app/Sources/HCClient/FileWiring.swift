@@ -20,9 +20,11 @@ enum FileWiring {
     static func tools(home: String, bundlePath: String) -> FileTools {
         let confine = FileConfine(home: home, forbidden: [bundlePath])
         let world = FileWorld(
+            // G-O8: no main-queue work in the act path (the client runs no main loop when the overlay is off);
+            // NSWorkspace is safe to call from any thread
             reveal: { url in
-                DispatchQueue.main.async { NSWorkspace.shared.activateFileViewerSelecting([url]) }
-                return true
+                NSWorkspace.shared.selectFile(
+                    url.path, inFileViewerRootedAtPath: url.deletingLastPathComponent().path)
             },
             open: { NSWorkspace.shared.open($0) },
             zip: { zip($0, $1, $2) }, trash: { trash($0) }, defaultApp: { defaultApp($0) })
@@ -57,7 +59,8 @@ enum FileWiring {
         let ended = ZipWatch.watch(
             running: { process.isRunning }, held: held, waitMs: Int(zipWaitSeconds * 1000),
             stop: {
-                process.terminate()
+                // G-O6: the zip child only (SIGTERM to its pid), never this app
+                if process.isRunning { kill(process.processIdentifier, SIGTERM) }
                 // our own partial archive (made by this step), never a user file
                 try? FileManager.default.removeItem(atPath: archive)
             })
