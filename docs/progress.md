@@ -3247,3 +3247,7 @@ evaluator, no mutants; one security-reviewer pass (launch running-check).
   stepless batches, and ended "no progress" after 3 continuation turns. Needs live: early hit rate, early_ms,
   escalation pass rate/cost. Proposed backlog: brain-side fast-role addressed-to-Atlas check (needs a channel
   message); cu_step lines for early steps (they run with no steps log today).
+- 2026-12-25 ADR 0086 security pass (model-roles): HIGH raw partials fixed (settle timer only, >=3 words, no
+  hold words, never while Atlas speaks or 1.5 s after: app channel 1.15 `speaking{on}`, app + brain), M1-M7
+  fixed (Esc cancels between steps, front-page open_url only, no escalation after a send, decisions job,
+  never re-run after an error, step cap). App and brain must ship together (strict decoder).
