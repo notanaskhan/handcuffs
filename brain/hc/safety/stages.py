@@ -262,9 +262,22 @@ def _has_line_break(action: Action) -> bool:
     presses Return: the client pastes every text but one plain character, and a line break is always pasted
     (HCClient CuInput), and a trailing line break is posted as its own `key Return`, judged on its field
     (hc.cu.calls._parts). So a line break inside vision text is a newline, never a send."""
-    if action.verb is not Verb.PUT or action.args.get("cu") in ("type", "paste"):
+    if action.verb is not Verb.PUT:
+        return False
+    text = str(action.args.get("text", ""))
+    vision = action.args.get("cu") in ("type", "paste")
+    # security pass HIGH A1/A2: text that is only line breaks is a Return; in a terminal, IDE or automation
+    # app a pasted line break runs the line, so those keep the send rule
+    if vision and text.strip("".join(LINE_BREAKS)) and not _high_risk(action):
         return False
     return any(c in LINE_BREAKS for c in str(action.args.get("text", "")))
+
+
+def _high_risk(action: Action) -> bool:
+    from hc.safety.risk import default_rules  # risk imports the gate's peers
+
+    bundle = action.app.bundle_id.casefold()
+    return any(bundle == b or bundle.startswith(b + ".") for b in default_rules().high_risk)
 
 
 def default_stages(confirm: ConfirmRules | None = None) -> list[Any]:
