@@ -59,8 +59,11 @@ enum CaptureScan {
     /// F101 (ADR 0032): the menu-bar app's one spawner of its brain. No other file may spawn.
     static let spawnerPath = "HCAppCore/RealSpawnLauncher.swift"
 
+    /// file-tools (ADR 0079): the one zip child, `/usr/bin/zip` at a fixed path (FileWiring.zipTool).
+    static let zipPath = "HCClient/FileWiring.swift"
+
     static func spawnAllowed(_ path: String, _ token: String) -> Bool {
-        token == "posix_spawn" && path == spawnerPath
+        (token == "posix_spawn" && path == spawnerPath) || (token == "Process(" && path == zipPath)
     }
 
     static func isCaptureCode(_ path: String) -> Bool {
@@ -69,6 +72,7 @@ enum CaptureScan {
 
     static func mayUseBackend(_ path: String) -> Bool {
         isCaptureCode(path) || path.hasPrefix("HCCaptureTestSupport/") || path == cuScreenPath
+            || path == "HCClient/CuFiles.swift"  // file-tools: the screenshot action's Screen Recording check
     }
 
     /// `token` not preceded by an identifier character when it starts with one (so `startProcess(` and
