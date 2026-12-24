@@ -61,7 +61,7 @@ import Testing
     }
 
     @Test func minorIsTwelve() {
-        #expect(ProtocolVersion.minor == 20)  // click-identity v1.20 moved it on
+        #expect(ProtocolVersion.minor == 21)  // click-identity v1.20 moved it on
     }
 
     @Test func worstCaseMessageUnderFrameCap() throws {

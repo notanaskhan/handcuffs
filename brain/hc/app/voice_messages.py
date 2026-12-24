@@ -3,6 +3,9 @@
 - `mic{id, state, reason}`: where the utterance is. The client's `listen_status` states pass through
   unchanged; the brain adds its own refusals (`stt_not_on_device`, `routing_unavailable`, `no_client_voice`).
   A reason iff `refused`. `listening`, `finishing` and `max_duration` are not terminal.
+- ADR 0083: `mic.echo` is the client's microphone echo mode on `listening` (`cancelled`: voice processing
+  takes the Mac's own sound out; `raw`: it doesn't), null otherwise. The app lets speech through while Atlas
+  talks (barge-in) only when it is `cancelled`.
 - `heard{id, final, text}`: the user's own transcript, partials then one final. The only free text the brain
   sends the app: untrusted, sanitised by the app on display, cleaned again before it can become a task, and
   never logged here.
@@ -34,11 +37,16 @@ REASONS: Final = get_args(ListenRefusal) + get_args(BrainReason)
 TERMINAL: Final = frozenset(STATES) - {"listening", "finishing", "max_duration"}
 
 
+EchoMode = Literal["cancelled", "raw"]
+ECHOES: Final = get_args(EchoMode)
+
+
 @dataclass(frozen=True, slots=True)
 class Mic:
     id: str
     state: ListenState
     reason: MicReason | None
+    echo: EchoMode | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -59,7 +67,9 @@ def encode_mic(m: Mic) -> bytes:
         raise ValueError("invalid state")
     if (m.state == "refused") != (m.reason is not None) or (m.reason is not None and m.reason not in REASONS):
         raise ValueError("invalid reason")
-    return encode_line("mic", {"id": m.id, "state": m.state, "reason": m.reason})
+    if m.echo is not None and (m.echo not in ECHOES or m.state != "listening"):
+        raise ValueError("invalid echo")
+    return encode_line("mic", {"echo": m.echo, "id": m.id, "reason": m.reason, "state": m.state})
 
 
 def encode_heard(h: Heard) -> bytes:

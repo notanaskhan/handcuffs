@@ -60,6 +60,26 @@ import Testing
         #expect(cap.state == .maxDuration && !cap.state.isTerminal)
     }
 
+    /// ADR 0083 (app channel 1.14): the mic's echo mode, on `listening` only.
+    @Test func micEchoDecodesOnListeningOnly() throws {
+        guard case .mic(let on) = try Self.decode("valid/mic_listening_echo_cancelled.json"),
+            case .mic(let raw) = try Self.decode("valid/mic_listening_echo_raw.json"),
+            case .mic(let plain) = try Self.decode("valid/mic_listening.json")
+        else {
+            Issue.record()
+            return
+        }
+        #expect(on.echo == .cancelled && raw.echo == .raw && plain.echo == nil)
+        let line = { (body: String) in Data(#"{"body":\#(body),"type":"mic","v":1}"#.utf8) }
+        for bad in [
+            #"{"echo":"on","id":"\#(Self.utt)","reason":null,"state":"listening"}"#,
+            #"{"echo":"raw","id":"\#(Self.utt)","reason":null,"state":"finished"}"#,
+            #"{"echo":1,"id":"\#(Self.utt)","reason":null,"state":"listening"}"#,
+        ] {
+            #expect(throws: AppChannelCodec.Invalid.self) { try AppChannelCodec.decode(line(bad)) }
+        }
+    }
+
     @Test func terminalStates() {
         let open: Set<AppChannelCodec.MicState> = [.listening, .finishing, .maxDuration]
         for state in AppChannelCodec.MicState.allCases {

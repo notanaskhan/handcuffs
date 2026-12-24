@@ -151,3 +151,13 @@ Major version `v` lives in every message envelope (plan.md section 3). Additive 
 - Lockstep minor 20 on both sides (`PROTOCOL_MINOR`, Swift `ProtocolVersion.minor`); golden `hello` / `hello_ok` carry `minor: 20`. Renumber rule as in v1.16: at merge, minor = merged main's client minor + 1.
 - `input_result` gains a required, nullable boolean `changed`: after a `done` pointer or key step (clicks, drag, scroll, `key`, `hold_key`), whether the front window's accessibility snapshot (front app, focused element, window title, and the count and digest of its first ~200 elements' role, label, frame and character count, never a value) differed from the one read just before the post, within a 1.5 s settle. `null`: not measured (typing, pasting, a move, app-level members, a refusal or failure) or unreadable. The brain never ends a task with "done" right after a step that changed nothing.
 - Fixtures: every `input_result*` fixture carries `changed` (null); new valid `input_result--done-{changed,unchanged}`; invalid `input_result--changed-{missing,string}`.
+
+## v1.21 (voice barge-in, ADR 0083)
+- Lockstep minor 21 (the integration merge after v1.20).
+- `listen_status.echo` (required, nullable): `"cancelled" | "raw" | null`. The client sets it on `listening`:
+  `cancelled` when Apple voice processing runs on its input node (the Mac's own output is taken out of the
+  mic), `raw` for the plain microphone; null on every other state. A second `listening` for the same utterance
+  says the mode changed (voice processing gave 2 s of digital silence and the raw mic took over). Never text.
+  The brain passes it to the app as `mic.echo` (app channel 1.14).
+- Fixtures: valid `listen_status--listening-echo-{cancelled,raw}`; invalid `listen_status--echo-{unknown,missing}`;
+  every `listen_status` fixture carries `echo`.

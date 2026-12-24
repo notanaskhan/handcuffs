@@ -3223,3 +3223,13 @@ evaluator, no mutants; one security-reviewer pass (launch running-check).
 - Chromium `AXEnhancedUserInterface` on the F065 lease (journal `flag` field, replay, VoiceOver skip, ≤ 3 s settle).
 - Protocol v1.20 `input_result.changed`; brain never ends "done" after an unchanged step.
 - Needs: security review (gate floor + new AX write), live check on Chrome/Edge/Brave and dynamic pages. Not run live.
+- 2026-12-24 voice-barge-in (branch `voice-barge-in`, not merged, not run live; ADR 0083). Client mic tries Apple
+  voice processing (ducking min, advanced off) with a raw-mic fallback on start failure or 2 s of exact zeros
+  (EchoWatch, per-device EchoPlan); the mode travels `listen_status.echo` (protocol v1.20, minor bump at the
+  integration merge) → `mic.echo` (app channel 1.14). With echo cancelled the app no longer blanket-drops speech
+  while Atlas talks: the user's words (ReplyEcho: not a run / 60 % overlap of the reply; "stop"/"cancel" always)
+  stop the speech on the first such partial and become the next input; Atlas's words are cut out; no 1 s grace.
+  Raw mic keeps the old guard + key barge-in. Send/delete must-cards (never money/grants/hidden reasons) are asked
+  out loud while listening; a spoken yes/no answers through `ConfirmCardModel.spoken` (G-C1 extended), anything
+  else re-asks once then no. Live checks: AirPods, video/music playing, a call, interrupting, voice card answers.
+  Flaky seen once under load: ModelSetupModelTests.aTaskBeginningDuringASavePostponesTheReload (passes alone).

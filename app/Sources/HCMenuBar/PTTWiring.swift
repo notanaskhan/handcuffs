@@ -13,6 +13,7 @@ final class PTTWiring {
     let changed: () -> Void
     private(set) var hotkeys: HotkeyController?
     private let speaker = AnswerSpeaker()  // v0.2 spoken answers (PTTSpeak)
+    private var speakingQuestion = false  // ADR 0083: the speech is a card's question
 
     init(bar: TaskBarWiring, changed: @escaping () -> Void) {
         self.bar = bar
@@ -28,6 +29,12 @@ final class PTTWiring {
                 }
             })
         bar.driver.voice = model
+        // ADR 0083: the user's voice cut in
+        model.stopSpeech = { [speaker] in MainActor.assumeIsolated { speaker.cutOff() } }
+        // ADR 0083: the re-ask is spoken after the transcript that missed has been handled
+        model.askAgain = { [weak self] text in
+            DispatchQueue.main.async { self?.speak(text, question: true) }
+        }
     }
 
     /// After the task bar's own (Rev 2 R12: on a conflict the task bar keeps its key and this gets none).
@@ -43,11 +50,30 @@ final class PTTWiring {
     /// v0.2: a task result with an answer, while hands-free is on, is spoken; the mic drops what it hears.
     func result(_ r: AppChannelCodec.TaskResult) {
         guard let text = model.answerToSpeak(r) else { return }
-        model.speakingStarted()
+        speak(text)
+    }
+
+    /// Speaks `text`; with echo cancellation the user's voice can cut it off (ADR 0083, PTTBargeIn).
+    func speak(_ text: String, question: Bool = false) {
+        apply(model.speakingStarted(text))
+        speakingQuestion = question
         speaker.speak(text) { [weak self] in
             guard let self else { return }
+            self.speakingQuestion = false
             self.apply(self.model.speakingEnded())
         }
+    }
+
+    /// ADR 0083 voice confirmation: a card voice may answer is asked out loud while listening is on (the card is
+    /// up for a click either way); the next words answer it (PTTCard).
+    func askCard(_ ask: VoiceConfirm.Ask) {
+        guard model.handsFree else { return }
+        speak(ask.question, question: true)
+    }
+
+    /// The card was answered or closed: a question still being spoken stops.
+    func cardGone() {
+        if speakingQuestion { speaker.stop() }
     }
 
     /// A press always wins over Atlas talking: while it speaks the press only cuts it off (barge-in, the model's
