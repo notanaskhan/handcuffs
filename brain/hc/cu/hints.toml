@@ -1,0 +1,14 @@
+# Hints (docs/general-agent.md § 2, ADR 0081): app- and site-specific knowledge that only makes things faster.
+# The general route must work without it: HC_HINTS=0 turns this file off (the prompt then says the same rule
+# without examples), and the live suite runs that way regularly. Nothing here is a safety rule, an allow or a
+# deny: the gate never reads this file. Loaded once by hc.cu.hints; the guardrail
+# tests/guardrails/test_generality.py lets app names, domains and URLs live here and in the policy files only.
+version = 1
+
+[examples]
+# Search-results addresses `open_url` can go straight to (shown to the model as examples only).
+open_url = [
+  "https://www.youtube.com/results?search_query=lo-fi+music",
+  "https://www.google.com/search?q=weather+dubai",
+  "https://en.wikipedia.org/wiki/Special:Search?search=mars",
+]

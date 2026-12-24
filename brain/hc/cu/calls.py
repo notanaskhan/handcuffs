@@ -49,7 +49,7 @@ NO_ELEMENT = (
     "Not allowed: nothing readable is at that point or has the keyboard focus, so it can't be "
     "checked. Click into a window or a field first, or use another way."
 )
-NO_BROWSER = "Error: no browser is in front; give open_url an app (for example Safari or Google Chrome)."
+NO_BROWSER = "Error: no browser is in front; give open_url the name of an installed browser as its app."
 OPENS = frozenset({"launch", "open_url", "window"})  # nothing to hit-test: hard-deny resolves the app
 USER_ACTIVE = frozenset({"user_active", "busy"})
 OWN_SWITCH = ("The front app changed after the app you just opened came forward; nothing was done. Look at "
