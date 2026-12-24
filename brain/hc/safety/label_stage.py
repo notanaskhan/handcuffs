@@ -162,12 +162,20 @@ def _target(action: Action, ctx: GateContext) -> tuple[TargetInfo | None, bool]:
     return lookup(ctx.resolver, "resolve", action.target)
 
 
+def _notifies(action: Action) -> bool:
+    """A calendar move or delete whose stat reported other attendees (anything but a plain 0 counts)."""
+    a = action.args
+    return a.get("capability") == "calendar" and a.get("op") in ("move", "delete") and a.get("attendees") != 0
+
+
 def _verb(action: Action, ctx: GateContext) -> set[str]:
     verb = action.verb
     if verb in (Verb.SCROLL, Verb.FIND, Verb.LOOK, Verb.LAUNCH, Verb.BRING_FORWARD, Verb.FILE):
         return (
             set()
         )  # FILE (ADR 0079): a `files` step types, sends and spends nothing; Reads off still denies
+    if verb is Verb.INTEGRATION:  # ADR 0085: an event change that notifies attendees sends (Sends off denies)
+        return {S} if _notifies(action) else set()
     if verb is Verb.KEYS:
         return _keys(action, ctx)
     if verb not in (Verb.TAP, Verb.PICK, Verb.PUT):

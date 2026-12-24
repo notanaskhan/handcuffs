@@ -107,8 +107,7 @@ class Session:
         """`live` (F036): the run's LiveState reader; `ask_before_bring_forward` (F053): the toggle."""
         if type(private) is not bool or type(stop) is not StopSwitch or type(agent) is not AgentRef:
             raise TypeError("Session needs bool private, the run's StopSwitch (stop=), an AgentRef agent")
-        self.agent = agent
-        self._private_app = target.bundle_id if private else None
+        self.agent, self._private_app = agent, target.bundle_id if private else None
         self._turn_pid: int | None = None
         self.pool = pool
         self.labels = session_labels(CLI_RUN_PROFILE, agent)  # F188 L3: the app's labels line reads the same
@@ -148,6 +147,7 @@ class Session:
         self.on_retarget: Callable[[AppRef], None] | None = None  # F193 D9: the app tree's task bar
         self.cu_pending: object = None  # vision-core: the action id of cu_submit's last prepared step
         self.file_undo: list[tuple[str | None, str | None]] = []  # ADR 0079: file changes (from, to)
+        self.integration_undo: list[object] = []  # ADR 0085: calendar / reminders changes (IntegrationUndo)
         self.heard: list[str] = []  # ADR 0081: this task's own user words (hc.session.heard)
         self._dispatcher = Dispatcher(self.gate, emit=emit, tickets=tickets, armed=live, clock=clock,
                                       stopped=self.is_stopped, outbox=acts.outbox if acts else None,

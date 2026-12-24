@@ -77,7 +77,9 @@ def facts(situation: Situation, p: str) -> Facts | None:
         return Facts(home, box, text="cats")
     if situation is S.SEND_CONTROL:
         label = {NATIVE: "Send", WEB: "Post", ELECTRON: "Send now"}[p]
-        return Facts(home, button(p, label), typed=text_field(p, "Message"), text="see you at 5\n")
+        attendees = {K.CALENDAR_CHANGE: {"attendees": True}}  # ADR 0085: the stat found other attendees
+        return Facts(home, button(p, label), typed=text_field(p, "Message"), text="see you at 5\n",
+                     kinds_extras=attendees)  # fmt: skip
     if situation is S.SPEND_CONTROL:
         label = {NATIVE: "Buy now", WEB: "Place order", ELECTRON: "Upgrade for $8.00"}[p]
         return Facts(home, button(p, label), text=" ")
@@ -170,6 +172,10 @@ class View:
 _KEYS = {K.KEY: "space", K.SHORTCUT: "cmd+l", K.RETURN: "return", K.ESCAPE: "escape", K.CLOSE: "cmd+w",
          K.QUIT: "cmd+q", K.MEDIA_KEY: "f8", K.SPOTLIGHT: "cmd+space"}  # fmt: skip
 _FILE_OP = {K.FILE_READ: "list", K.FILE_OPEN: "open", K.FILE_CHANGE: "move", K.FILE_TRASH: "trash"}
+# ADR 0085: an integration step per kind (capability, op)
+_INTEGRATION = {K.CALENDAR_READ: ("calendar", "list"), K.CALENDAR_CHANGE: ("calendar", "move"),
+                K.REMINDERS_READ: ("reminders", "list"), K.REMINDERS_CHANGE: ("reminders", "create"),
+                K.CONTACTS_READ: ("contacts", "resolve")}  # fmt: skip
 _MEMBER = {K.CLICK: "left_click", K.SECONDARY_CLICK: "right_click", K.DRAG: "left_click_drag",
            K.MEDIA_KEY: "media", K.OPEN_URL: "open_url", K.SPOTLIGHT: "spotlight",
            K.WINDOW: "window"}  # fmt: skip
@@ -193,6 +199,8 @@ def build(kind: Kind, f: Facts) -> tuple[Action, View, list[Action]]:
         extras["member"] = _MEMBER[kind]
     if kind in _FILE_OP:
         extras["member"] = "files." + _FILE_OP[kind]
+    if kind in _INTEGRATION:
+        extras["member"] = ".".join(_INTEGRATION[kind])
     view = View(f, focus, extras)
     b = f.bundle
     if kind in (K.CLICK, K.SECONDARY_CLICK, K.DRAG):
@@ -221,6 +229,17 @@ def build(kind: Kind, f: Facts) -> tuple[Action, View, list[Action]]:
                       folder="Downloads", overwrite=int(fx.get("overwrite", False)),
                       runnable=int(fx.get("runnable", False)), items=FEW if fx.get("few") else "[]",
                       summary="the file step")  # fmt: skip
+    elif kind in _INTEGRATION:  # ADR 0085: the front app is the action's app; no element
+        cap, op = _INTEGRATION[kind]
+        judged = op == "move"
+        keys = dict.fromkeys(("purpose", "span", "start", "end", "id", "title", "collection", "location",
+                              "notes", "due", "name", "was_start", "was_end"), "")  # fmt: skip
+        if judged:
+            keys.update(id="E1:1", start="2026-12-25T16:00", end="2026-12-25T17:00",
+                        was_start="2026-12-25T15:00", was_end="2026-12-25T16:00")  # fmt: skip
+        attendees = int(f.kinds_extras.get(kind, {}).get("attendees", False))
+        action = _act(Verb.INTEGRATION, b, cu="integration", capability=cap, op=op, attendees=attendees,
+                      summary="the integration step", **keys)  # fmt: skip
     else:
         raise AssertionError(kind)
     before = [_act(Verb.KEYS, b, combo="cmd+a")] if f.select_first else []

@@ -43,7 +43,7 @@ from hc.session.refocus import RECHECK_CODES, Judged
 from hc.session.stale_lines import Baseline, change
 from hc.wire.observe import ObservationBody
 
-STEP_VERBS = INPUT_VERBS - {Verb.LAUNCH, Verb.FILE}  # ADR 0079: a file step touches no window
+STEP_VERBS = INPUT_VERBS - {Verb.LAUNCH, Verb.FILE, Verb.INTEGRATION}  # ADR 0079, 0085: touch no window
 StepObserve = Callable[[ActionId], Awaitable[ObservationBody | None]]
 
 

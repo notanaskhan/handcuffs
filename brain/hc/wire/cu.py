@@ -17,7 +17,6 @@ from typing import Annotated, Literal, Self
 
 from pydantic import Field, StringConstraints, model_validator
 
-from hc.wire.integration import IntegrationArgs, IntegrationOutcome
 from hc.wire.common import (
     ActionId,
     AppTarget,
@@ -33,6 +32,7 @@ from hc.wire.common import (
     TaskSeq,
     Wire,
 )
+from hc.wire.integration import IntegrationArgs, IntegrationOutcome
 
 ShotId = Annotated[str, StringConstraints(pattern=r"^shot_[0-9a-f]{8,32}$")]
 Px = Annotated[int, Field(ge=0, le=4095)]

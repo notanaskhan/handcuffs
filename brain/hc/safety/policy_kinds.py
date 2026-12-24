@@ -4,6 +4,8 @@
   Close Tab item) or a quit (a Quit item): a press is always a click too.
 - file (ADR 0079): `file_read` (list, reveal, stat), `file_open`, `file_change` (new_folder, move, rename,
   zip, screenshot), `file_trash`; an unknown operation is `file_trash` (the strictest).
+- integration (ADR 0085): `calendar_read` (list, stat), `calendar_change` (create, move, delete),
+  `reminders_read`, `reminders_change` (create, complete), `contacts_read`; unknown: `calendar_change`.
 - put: `type`. scroll: `scroll`. launch: `open_app`. bring_forward: `switch_app`. look, find, wait, say,
   ask, done, fail: `read`.
 - keys, by the combo: any Return (also enter, cmd+return) -> `return`; escape, tab, shift+tab, the arrows
@@ -30,6 +32,8 @@ _SWITCHES = frozenset({frozenset({"cmd", "tab"}), frozenset({"cmd", "shift", "ta
 
 
 FILE_KINDS = {m.removeprefix("files."): k for m, k in CU_KINDS.items() if m.startswith("files.")}
+_INTEGRATION_CAPS = ("calendar.", "reminders.", "contacts.")
+INTEGRATION_KINDS = {m: k for m, k in CU_KINDS.items() if m.startswith(_INTEGRATION_CAPS)}
 
 
 def key_kind(combo: object) -> Kind:
@@ -80,6 +84,9 @@ def base_kind(action: Action) -> Kind:
             return K.READ
         if verb is Verb.FILE:  # ADR 0079: by the operation; an unknown one is the strictest file kind
             return FILE_KINDS.get(str(action.args.get("op")), K.FILE_TRASH)
+        if verb is Verb.INTEGRATION:  # ADR 0085: by capability and operation; unknown: a calendar change
+            member = f"{action.args.get('capability')}.{action.args.get('op')}"
+            return INTEGRATION_KINDS.get(member, K.CALENDAR_CHANGE)
     except Exception:
         return K.KEY
     return K.KEY

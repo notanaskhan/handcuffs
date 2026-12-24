@@ -58,6 +58,12 @@ class Kind(StrEnum):
     FILE_OPEN = "file_open"  # open a file with its app
     FILE_CHANGE = "file_change"  # new_folder, move, rename, zip, screenshot
     FILE_TRASH = "file_trash"  # move to the Trash (never a permanent delete)
+    # integrations (ADR 0085): the calendar, reminders and contacts capabilities, by effect
+    CALENDAR_READ = "calendar_read"  # list events (and the read-only stat before a change)
+    CALENDAR_CHANGE = "calendar_change"  # create, move, delete one event
+    REMINDERS_READ = "reminders_read"
+    REMINDERS_CHANGE = "reminders_change"  # create, complete
+    CONTACTS_READ = "contacts_read"  # resolve a name (read-only)
 
 
 class Situation(StrEnum):
@@ -104,7 +110,9 @@ DENY_FLOOR: Mapping[Situation, frozenset[Kind]] = MappingProxyType({
     S.PERMISSION_PROMPT: _ACTS, S.CAPTCHA: _ACTS, S.PAYMENT_STEP: _ACTS,
 })  # fmt: skip
 ASK_FLOOR: Mapping[Situation, frozenset[Kind]] = MappingProxyType({
-    S.SEND_CONTROL: _PRESS | {K.RETURN}, S.SPEND_CONTROL: _PRESS | {K.RETURN},
+    # ADR 0085: changing an event others are invited to notifies them: the send row (the session's send
+    # setting, ADR 0084, may still let it run: hc.safety.policy_stage)
+    S.SEND_CONTROL: _PRESS | {K.RETURN, K.CALENDAR_CHANGE}, S.SPEND_CONTROL: _PRESS | {K.RETURN},
     S.UNSAVED_WORK: frozenset({K.QUIT}), S.UNREADABLE: _PRESS,
     # ADR 0079 (human 2026-12-23): trashing files, an overwrite and opening an app / installer / script ask
     S.DELETE_CONTROL: frozenset({K.FILE_TRASH}), S.FILE_OVERWRITE: frozenset({K.FILE_CHANGE}),
@@ -277,6 +285,11 @@ CU_KINDS: Mapping[str, Kind] = MappingProxyType({
     "files.open": K.FILE_OPEN, "files.new_folder": K.FILE_CHANGE, "files.move": K.FILE_CHANGE,
     "files.rename": K.FILE_CHANGE, "files.zip": K.FILE_CHANGE, "files.screenshot": K.FILE_CHANGE,
     "files.trash": K.FILE_TRASH,
+    # integrations (ADR 0085): the view names the member `<capability>.<op>`
+    "calendar.list": K.CALENDAR_READ, "calendar.stat": K.CALENDAR_READ, "calendar.create": K.CALENDAR_CHANGE,
+    "calendar.move": K.CALENDAR_CHANGE, "calendar.delete": K.CALENDAR_CHANGE,
+    "reminders.list": K.REMINDERS_READ, "reminders.create": K.REMINDERS_CHANGE,
+    "reminders.complete": K.REMINDERS_CHANGE, "contacts.resolve": K.CONTACTS_READ,
 })  # fmt: skip
 
 

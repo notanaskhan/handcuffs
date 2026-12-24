@@ -15,7 +15,8 @@ LINE_ACTIONS = {
     Kind.RETURN: "`keys return` (any modifiers), a typed line break", Kind.ESCAPE: "`keys escape/tab/arrows`",
     Kind.CLOSE: "`keys cmd+w`, a close button or Close item", Kind.QUIT: "`keys cmd+q`, a Quit item",
     Kind.MEDIA_KEY: "—", Kind.WINDOW: "—", Kind.READ: "`look`, `find`", Kind.FILE_READ: "—",
-    Kind.FILE_OPEN: "—", Kind.FILE_CHANGE: "—", Kind.FILE_TRASH: "—",
+    Kind.FILE_OPEN: "—", Kind.FILE_CHANGE: "—", Kind.FILE_TRASH: "—", Kind.CALENDAR_READ: "—",
+    Kind.CALENDAR_CHANGE: "—", Kind.REMINDERS_READ: "—", Kind.REMINDERS_CHANGE: "—", Kind.CONTACTS_READ: "—",
 }  # fmt: skip
 
 

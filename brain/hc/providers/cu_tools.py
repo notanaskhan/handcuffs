@@ -7,7 +7,10 @@ turn (and the settle screenshot) that only said "done". It posts nothing; hc.cu.
 every earlier call of the batch ran.
 
 sys-controls (ADR 0078): `media` (the system media and volume keys) and `window` (full screen, minimize, tile,
-other display), each with a closed `action` enum. hc.cu.extras parses against the same lists."""
+other display), each with a closed `action` enum. hc.cu.extras parses against the same lists.
+
+integrations (ADR 0085): `calendar`, `reminders`, `contacts`, the background capability tools
+(hc.cu.integrations parses them)."""
 
 from typing import Any
 
@@ -37,6 +40,25 @@ SCHEMAS: tuple[dict[str, Any], ...] = (
          "folder": _STR, "path": _STR, "from": _STR, "to": _STR, "name": _STR,
          "paths": {"type": "array", "items": _STR}, "to_folder": _STR,
          "window": {"type": "string", "enum": ["front", "screen"]}}, ["action"])},
+    {"name": "calendar", "description": (
+        "The user's calendars (every account synced to this Mac), in the background: no window opens. Prefer "
+        "it to clicking a calendar app whenever it covers the request, and answer questions from its result. "
+        "Times are local, like 2026-12-25T15:00. action: list {range: today, tomorrow or this_week; or start "
+        "and end} (events with ids, times, calendar, location, whether others are invited, a join link); "
+        "create {title, start, end, calendar?, location?, notes?}; move {event_id, start, end} (keep the "
+        "length unless asked); delete {event_id} (one event; it can be put back). It can't invite people: "
+        "for invitees use the calendar app on screen. Changing an event others are invited to notifies "
+        "them."),
+     "strict": True, "input_schema": _object({
+         "action": {"type": "string", "enum": ["list", "create", "move", "delete"]},
+         "range": {"type": "string", "enum": ["today", "tomorrow", "this_week"]}, "start": _STR, "end": _STR,
+         "title": _STR, "calendar": _STR, "location": _STR, "notes": _STR, "event_id": _STR,
+         "invitees": {"type": "array", "items": _STR}}, ["action"])},
+    {"name": "contacts", "description": (
+        "Look up a person in the user's contacts by name (read-only): up to 5 matches with emails and phone "
+        "numbers. Use it to find who \"Sam\" is before messaging; when several people match, ask the user "
+        "which one with ask_user."),
+     "strict": True, "input_schema": _object({"name": _STR}, ["name"])},
     {"name": "launch", "description": "Open or switch to an application on this Mac by its name.",
      "strict": True, "input_schema": _object({"app": _STR}, ["app"])},
     {"name": "open_url", "description": (
@@ -48,6 +70,14 @@ SCHEMAS: tuple[dict[str, Any], ...] = (
         "Open Spotlight and type a query into it (to find a file or a document). Press Return with "
         "the key action afterwards to open the top result."),
      "strict": True, "input_schema": _object({"query": _STR}, ["query"])},
+    {"name": "reminders", "description": (
+        "The user's reminders (to-dos), in the background: no window opens. Prefer it to clicking a "
+        "reminders app. action: list {which: today, overdue or all; list?} (ids, titles, due times); "
+        "create {title, due?, list?} (due is a local time like 2026-12-26T09:00); complete {id}."),
+     "strict": True, "input_schema": _object({
+         "action": {"type": "string", "enum": ["list", "create", "complete"]},
+         "which": {"type": "string", "enum": ["today", "overdue", "all"]}, "list": _STR, "title": _STR,
+         "due": _STR, "id": _STR}, ["action"])},
     {"name": "space_left", "description": "Switch to the desktop Space on the left.", "strict": True,
      "input_schema": _object({}, [])},
     {"name": "space_right", "description": "Switch to the desktop Space on the right.", "strict": True,
