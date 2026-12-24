@@ -16,7 +16,7 @@ from hc.core.action import Action, Verb
 from hc.core.browsers import is_browser
 from hc.core.ids import ActionId
 from hc.core.refs import AppRef
-from hc.cu import files_run, gate_action, labels, send, send_hold, yield_wait
+from hc.cu import files_run, gate_action, labels, send, send_hold, settled, yield_wait
 from hc.cu.actions import NO_POINT, TOOLSET, CuAction, parse
 from hc.cu.client import CuClient
 from hc.cu.errors import CuParseError
@@ -123,6 +123,8 @@ class Runner:
         self.last_sent: send.Sent | None = None
         self.spoke: Any = lambda: False  # ADR 0081: the user said something more (the send countdown)
         self.hold_s = send_hold.HOLD_S
+        self.kinds: list[str] = []
+        self.last_decision: Any = None  # ADR 0081 item 7: each posted step's kind (hc.cu.settled)
 
     async def run(self, call: dict[str, Any]) -> CuResult:
         toolset = TOOLSET if call.get("toolset_name") == TOOLSET else None
@@ -145,7 +147,9 @@ class Runner:
             self.state.paused = True
             return _err(tool_id, toolset, REASONS["user_active"])
         if cu.files is not None:  # file-tools (ADR 0079): stat, gate, card, then the client does it
-            return await files_run.run(self, cu, toolset, shot.result.body.shot_id)
+            filed = await files_run.run(self, cu, toolset, shot.result.body.shot_id)
+            self.kinds.append(settled.OTHER if filed.is_error else settled.file_kind(cu.files.op))
+            return filed
         for part, combo in _parts(cu):
             got = await self._post(part, combo, toolset, shot.result.body.shot_id)
             if got is not None:
@@ -248,14 +252,18 @@ class Runner:
         else:
             view = CuView(step, focus=target_info(facts) if facts is not None else None, site=site)
         hit_ms = int((time.monotonic() - start) * 1000)
-        return await self.submit_step(cu, toolset, action, view, hit=hit, point=point, hit_ms=hit_ms)
+        got = await self.submit_step(cu, toolset, action, view, hit=hit, point=point, hit_ms=hit_ms)
+        if got is None:  # done (or planned): its kind, for the loop's own end (hc.cu.settled)
+            reasons = self.last_decision.reasons if self.last_decision is not None else ()
+            self.kinds.append(settled.kind(cu.name, combo, view.focus, app.bundle_id, reasons))
+        return got
 
     async def submit_step(self, cu: CuAction, toolset: str | None, action: Action, view: Any, *,
                           hit: Any = None, point: tuple[int, int] | None = None,
                           hit_ms: int = 0) -> CuResult | None:  # fmt: skip
         """The gate (and its card), then the ticketed `input` and its answer; None when it was done. The
         client's answer is kept in `last_sent` (file-tools reads a `files` step's outcome from it)."""
-        self.last_sent = None
+        self.last_sent = self.last_decision = None
         gate_began = time.monotonic()
         done = await self.session.submit(action, cu=view)
         self.state.gate_ms += int((time.monotonic() - gate_began) * 1000)
@@ -267,6 +275,8 @@ class Runner:
             action = dataclasses.replace(action, id=ActionId.new())
             done = await self.session.submit(action, cu=view)
         done = await self._card(action, done)
+        if not isinstance(done, str):
+            self.last_decision = done.decision
         if isinstance(done, str):
             return _err(cu.tool_id, toolset, done)
         denied = _denied(done, unread=hit is not None and hit.body.facts is None)
