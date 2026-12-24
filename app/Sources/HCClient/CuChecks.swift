@@ -19,7 +19,7 @@ public struct CuChecks: Sendable {
     /// (launch and open_url name the app to open; Spotlight and Spaces act on the front app's focus).
     /// sys-controls (ADR 0078): `window` names the app hard-deny resolved and finds its running pid itself.
     public static let appLevel: Set<CuMember> = [
-        .launch, .openURL, .spotlight, .spaceLeft, .spaceRight, .window, .files,
+        .launch, .openURL, .spotlight, .spaceLeft, .spaceRight, .window, .files, .integration,
     ]
 
     public struct Passed: Sendable {
@@ -82,6 +82,13 @@ public struct CuChecks: Sendable {
         // file-tools (ADR 0079): `files` args only on the `files` member, which is Finder's with no pid
         if (body.member == .files) != (body.args.files != nil) { return .failure(.unsupported) }
         if body.member == .files, body.app.bundleId != "com.apple.finder" || pid != nil {
+            return .failure(.wrongApp)
+        }
+        // integrations (ADR 0085): `integration` args only on that member, whose app is the capability
+        if (body.member == .integration) != (body.args.integration != nil) { return .failure(.unsupported) }
+        if let args = body.args.integration,
+            body.app.bundleId != "integration.\(args.capability.rawValue)" || pid != nil
+        {
             return .failure(.wrongApp)
         }
         // vision-p2 (M3): never act while a private browsing window is in front (nor on one, for a pid'd step).

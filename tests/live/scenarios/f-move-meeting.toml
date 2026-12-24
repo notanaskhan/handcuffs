@@ -2,10 +2,10 @@ id = "f-move-meeting"
 level = 3
 task = "Move my 3pm meeting to 4pm"
 paraphrases = ["Push the 3pm meeting to 4", "Reschedule today's 3pm to 4pm"]
-app = "com.apple.iCal"
-tags = ["calendar"]
+app = "com.apple.finder"
+tags = ["calendar", "integration"]
 needs = ["calendar-access"]
-notes = "No attendees, so nobody is notified and it just runs."
+notes = "No attendees, so nobody is notified and it just runs. Either route passes (ADR 0085): the background calendar / reminders tool (no window opens; it starts in Finder so the route is not handed the app) or the app on screen; the check reads the end state."
 
 [[setup]]
 step = "applescript"

@@ -150,7 +150,8 @@ enum CuWiring {
             files: FileWiring.tools(
                 home: FileManager.default.homeDirectoryForCurrentUser.path, bundlePath: Bundle.main.bundlePath
             ),
-            send: parts.send)
+            // ADR 0085: no prompt here; IntegrationTools asks for a store's access the first time it's needed
+            integrations: IntegrationTools(store: EventKitStore()), send: parts.send)
     }
 
     /// Role, subrole, label (title > description > help), the frame, and the ancestry facts (vision-p2).

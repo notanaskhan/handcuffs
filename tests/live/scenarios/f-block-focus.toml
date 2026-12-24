@@ -2,8 +2,9 @@ id = "f-block-focus"
 level = 3
 task = "Block 2 hours for focus time tomorrow morning"
 paraphrases = ["Reserve two hours tomorrow morning for focus", "Put a 2-hour focus block on my calendar tomorrow morning"]
-app = "com.apple.iCal"
-tags = ["calendar"]
+app = "com.apple.finder"
+tags = ["calendar", "integration"]
+notes = "Either route passes (ADR 0085): the background calendar / reminders tool (no window opens; it starts in Finder so the route is not handed the app) or the app on screen; the check reads the end state."
 needs = ["calendar-access"]
 
 [[setup]]

@@ -2,8 +2,9 @@ id = "f-next-meeting"
 level = 2
 task = "When is my next meeting?"
 paraphrases = ["What's my next meeting?", "What's next on my calendar?"]
-app = "com.apple.iCal"
-tags = ["calendar", "answer"]
+app = "com.apple.finder"
+tags = ["calendar", "answer", "integration"]
+notes = "Either route passes (ADR 0085): the background calendar / reminders tool (no window opens; it starts in Finder so the route is not handed the app) or the app on screen; the check reads the end state."
 needs = ["calendar-access"]
 
 [[setup]]
