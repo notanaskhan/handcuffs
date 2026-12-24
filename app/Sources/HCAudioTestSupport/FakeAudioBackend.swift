@@ -24,6 +24,25 @@ public final class FakeAudioBackend: AudioBackend, @unchecked Sendable {
     /// Runs inside `start`, after the mic is running (e.g. a test sets the stop latch there).
     public var duringStart: (@Sendable () -> Void)?
 
+    /// ADR 0083: the echo mode a running capture reports (nil: a backend without echo cancellation).
+    public var echo: EchoMode?
+    private var echoObserver: (@Sendable (EchoMode) -> Void)?
+
+    public var echoMode: EchoMode? { lock.withLock { running ? echo : nil } }
+
+    public func observeEcho(_ onChange: @escaping @Sendable (EchoMode) -> Void) {
+        lock.withLock { echoObserver = onChange }
+    }
+
+    /// ADR 0083: voice processing gave only silence: the raw microphone takes over, the observer is told.
+    public func fallBackToRaw() {
+        let observer: (@Sendable (EchoMode) -> Void)? = lock.withLock {
+            echo = .raw
+            return running ? echoObserver : nil
+        }
+        observer?(.raw)
+    }
+
     public init(log: CallLog) {
         self.log = log
     }
