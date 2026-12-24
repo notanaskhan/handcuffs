@@ -3634,17 +3634,43 @@
       "required": [
         "has_attendees",
         "start",
-        "end"
+        "end",
+        "collection"
       ],
       "properties": {
         "has_attendees": {
           "type": "boolean"
         },
         "start": {
-          "$ref": "#/$defs/integration_minute"
+          "anyOf": [
+            {
+              "$ref": "#/$defs/integration_minute"
+            },
+            {
+              "type": "null"
+            }
+          ]
         },
         "end": {
-          "$ref": "#/$defs/integration_minute"
+          "anyOf": [
+            {
+              "$ref": "#/$defs/integration_minute"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "collection": {
+          "anyOf": [
+            {
+              "type": "string",
+              "maxLength": 200
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       }
     },
@@ -3694,7 +3720,8 @@
               "type": "string",
               "enum": [
                 "move",
-                "delete"
+                "delete",
+                "complete"
               ]
             },
             {
@@ -3836,7 +3863,8 @@
         "location",
         "calendar",
         "has_attendees",
-        "join_link"
+        "join_link",
+        "repeats"
       ],
       "properties": {
         "id": {
@@ -3891,6 +3919,9 @@
               "type": "null"
             }
           ]
+        },
+        "repeats": {
+          "type": "boolean"
         }
       }
     },

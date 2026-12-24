@@ -20,10 +20,11 @@ from hc.core.refs import AgentRef, AppRef
 from hc.cu.integrations import MINUTE, IntegrationReq
 from hc.safety.cu_body import ARG_KEYS, CuStep
 from hc.safety.integration_body import integration_args
-from hc.wire.integration import IntegrationEvent
+from hc.wire.integration import IntegrationEvent, IntegrationReminder
 
 TITLE_MAX = 60
 NOTIFIES = " Others are invited and will be told."
+ONE_OCCURRENCE = " This occurrence only (it repeats)."
 READS = {"calendar": "Read your calendar", "reminders": "Read your reminders",
          "contacts": "Look up a contact"}  # fmt: skip
 
@@ -48,8 +49,11 @@ def _title(text: str | None) -> str:
     return f'"{safe_text(text or "untitled", TITLE_MAX)}"'
 
 
-def summary(req: IntegrationReq, event: IntegrationEvent | None) -> str:
-    """The card's one sentence (shown escaped, in the untrusted block: titles are the user's data)."""
+def summary(req: IntegrationReq, event: IntegrationEvent | None,
+            todo: IntegrationReminder | None = None) -> str:  # fmt: skip
+    """The card's one sentence (shown escaped, in the untrusted block: titles are the user's data). Security
+    pass 2026-12-25: it never promises an undo (none is replayed yet), and says when a change touches one
+    occurrence of a repeating event."""
     if req.op == "create" and req.capability == "calendar":
         where = f" to {safe_text(req.collection, TITLE_MAX)}" if req.collection else ""
         return f"Add {_title(req.title)} on {_span(req.start, req.end)}{where}?"
@@ -57,21 +61,30 @@ def summary(req: IntegrationReq, event: IntegrationEvent | None) -> str:
         due = f", due {when(req.due)}" if req.due else ""
         return f"Add the to-do {_title(req.title)}{due}?"
     if req.op == "complete":
-        return "Mark the to-do done?"
+        return f"Mark the to-do {_title(todo.title)} done?" if todo is not None else "Mark the to-do done?"
     if req.op in ("move", "delete", "stat"):
         title = _title(event.title) if event is not None else "the event"
         was = f" ({_span(event.start, event.end)})" if event is not None else ""
-        tail = NOTIFIES if event is not None and event.has_attendees else ""
+        tail = ONE_OCCURRENCE if event is not None and event.repeats else ""
+        tail += NOTIFIES if event is not None and event.has_attendees else ""
         if req.op == "move":
             return f"Move {title}{was} to {_span(req.start, req.end)}?{tail}"
         if req.op == "delete":
-            return f"Delete {title}{was}? It can be put back.{tail}"
+            return f"Delete {title}{was}?{tail}"
         return f"Check {title}"
     return READS[req.capability]
 
 
-def args_of(req: IntegrationReq, op: str, event: IntegrationEvent | None) -> dict[str, str | int]:
+def args_of(req: IntegrationReq, op: str, event: IntegrationEvent | None,
+            todo: IntegrationReminder | None = None, deletes: int = 0) -> dict[str, str | int]:  # fmt: skip
+    """`event` / `todo`: the stat's facts, bound into a move / delete / complete."""
     judged = op in ("move", "delete") and event is not None
+    done = op == "complete" and todo is not None
+    was_start, was_collection = "", ""
+    if judged and event is not None:
+        was_start, was_collection = event.start, event.calendar or ""
+    elif done and todo is not None:
+        was_start, was_collection = todo.due or "", todo.list or ""
     return {
         "cu": "integration", "capability": req.capability, "op": op,
         "purpose": req.op if op == "stat" else "", "span": req.span or "", "start": req.start or "",
@@ -79,9 +92,8 @@ def args_of(req: IntegrationReq, op: str, event: IntegrationEvent | None) -> dic
         "collection": req.collection or "", "location": req.location or "", "notes": req.notes or "",
         "due": req.due or "", "name": req.name or "",
         "attendees": int(event.has_attendees) if judged and event is not None else 0,
-        "was_start": event.start if judged and event is not None else "",
-        "was_end": event.end if judged and event is not None else "",
-        "summary": summary(req, event),
+        "was_start": was_start, "was_end": event.end if judged and event is not None else "",
+        "was_collection": was_collection, "deletes": deletes, "summary": summary(req, event, todo),
     }  # fmt: skip
 
 
@@ -116,10 +128,11 @@ class IntegrationView:
 
 
 def build(req: IntegrationReq, op: str, event: IntegrationEvent | None, *, shot_id: str, agent: AgentRef,
-          app: AppRef, turn: TurnId, line_no: int) -> tuple[Action, IntegrationView]:  # fmt: skip
+          app: AppRef, turn: TurnId, line_no: int, todo: IntegrationReminder | None = None,
+          deletes: int = 0) -> tuple[Action, IntegrationView]:  # fmt: skip
     """`op` is the request's operation, or `stat` (the read-only check before an event move or delete)."""
     action = Action(id=ActionId.new(), agent=agent, app=app, verb=Verb.INTEGRATION,
-                    args=args_of(req, op, event), turn=turn, line_no=line_no)  # fmt: skip
+                    args=args_of(req, op, event, todo, deletes), turn=turn, line_no=line_no)  # fmt: skip
     wire: Any = integration_args(action)
     args: dict[str, Any] = dict.fromkeys(ARG_KEYS)
     args["integration"] = wire

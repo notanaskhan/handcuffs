@@ -123,10 +123,11 @@ id = "always_confirm.delete"
 also = ["name_floor.delete"]
 title = "Delete control"
 facts = "A control named delete / remove / trash / erase / empty, or a key combo the classifier can't place (keys:unplaced). Undo exists; deletes just run with a note (ADR 0067). A `files` trash of more than 10 items in all (ADR 0079, 0081; folders' contents counted) is in this row: it asks, and the card names the count and the folder (\"Move 12 items from Downloads to the Trash?\"). At most 10 is the trash_few row."
-ask = ["return", "file_trash"]
+ask = ["return", "file_trash", "calendar_change"]
 rest = "allow"
-na = ["file_read", "file_open", "file_change", "calendar_read", "calendar_change", "reminders_read", "reminders_change", "contacts_read"]
+na = ["file_read", "file_open", "file_change", "calendar_read", "reminders_read", "reminders_change", "contacts_read"]
 [situation.delete_control.notes]
+calendar_change = "ADR 0085 (security pass 2026-12-25): a calendar delete after 3 others in the same task (the brain counts done deletes per task) asks; the first 3 just run, one event each"
 return = "a Return on a focused button presses the window's default button (macOS): the send row, fail closed. A Return on a focused link is a click on it (hc.safety.return_press, human 2026-12-23)"
 
 [situation.high_risk_app]

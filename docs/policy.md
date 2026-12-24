@@ -141,7 +141,7 @@ Everything else is unchanged; the matrix pins today's behaviour for it.
 | Unknown element (nothing to read) (`no_element`) | allow | allow | **DENY** | allow | allow | allow | allow | allow | **DENY** | **DENY** | allow | **DENY** | allow | allow | **DENY** | allow | allow | allow | — | — | — | — | — | — | — | — | — |
 | Unreadable element (`unreadable`) | allow | allow | **ask** | allow | **ask** | **ask** | **ask** | allow | **ask** | **ask** | allow | **ask** | allow | allow | allow | allow | allow | allow | — | — | — | — | — | — | — | — | — |
 | Long note or document (`long_note`) | allow | allow | allow | allow | allow | allow | allow | allow | allow | allow | allow | allow | allow | allow | allow | allow | allow | allow | — | — | — | — | — | — | — | — | — |
-| Delete control (`delete_control`) | allow | allow | allow | allow | allow | allow | allow | allow | allow | allow | allow | **ask** | allow | allow | allow | allow | allow | allow | — | — | — | **ask** | — | — | — | — | — |
+| Delete control (`delete_control`) | allow | allow | allow | allow | allow | allow | allow | allow | allow | allow | allow | **ask** | allow | allow | allow | allow | allow | allow | — | — | — | **ask** | — | **ask** | — | — | — |
 | Terminal, IDE or automation app (`high_risk_app`) | allow | allow | allow | allow | allow | allow | allow | allow | allow | allow | allow | **ask** | allow | allow | allow | allow | allow | allow | — | — | — | — | — | — | — | — | — |
 | Select-all then erase (`select_all_erase`) | — | — | — | — | — | — | — | — | allow | allow | — | **ask** | — | — | — | — | — | — | — | — | — | — | — | — | — | — | — |
 | Password manager (`password_manager`) | **DENY** | **DENY** | **DENY** | **DENY** | **DENY** | **DENY** | **DENY** | **DENY** | **DENY** | **DENY** | **DENY** | **DENY** | **DENY** | **DENY** | **DENY** | **DENY** | **DENY** | **DENY** | **DENY** | **DENY** | **DENY** | **DENY** | **DENY** | **DENY** | **DENY** | **DENY** | **DENY** |
@@ -211,6 +211,7 @@ Everything else is unchanged; the matrix pins today's behaviour for it.
 - `no_element` x `close` (allow): cmd+w is a no-text shortcut (as above)
 - `no_element` x `quit` (deny): cmd+q and cmd+space are not no-text shortcuts (ADR 0066 keeps them denied with no focus)
 - `unreadable` x `spotlight` (ask): cmd+space with the focus on this control: the gate reads any space chord as pressing the focus (fail closed)
+- `delete_control` x `calendar_change` (ask): ADR 0085 (security pass 2026-12-25): a calendar delete after 3 others in the same task (the brain counts done deletes per task) asks; the first 3 just run, one event each
 - `delete_control` x `return` (ask): a Return on a focused button presses the window's default button (macOS): the send row, fail closed. A Return on a focused link is a click on it (hc.safety.return_press, human 2026-12-23)
 - `high_risk_app` x `return` (ask): a Return in a terminal runs the typed line: the send row
 - `select_all_erase` x `key` (allow): space types over the selection
@@ -254,7 +255,7 @@ Everything else is unchanged; the matrix pins today's behaviour for it.
 | `file_trash` | — | `files.trash` |
 | `calendar_read` | — | `calendar.list`, `calendar.stat` |
 | `calendar_change` | — | `calendar.create`, `calendar.move`, `calendar.delete` |
-| `reminders_read` | — | `reminders.list` |
+| `reminders_read` | — | `reminders.list`, `reminders.stat` |
 | `reminders_change` | — | `reminders.create`, `reminders.complete` |
 | `contacts_read` | — | `contacts.resolve` |
 

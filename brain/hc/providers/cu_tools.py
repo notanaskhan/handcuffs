@@ -46,7 +46,8 @@ SCHEMAS: tuple[dict[str, Any], ...] = (
         "Times are local, like 2026-12-25T15:00. action: list {range: today, tomorrow or this_week; or start "
         "and end} (events with ids, times, calendar, location, whether others are invited, a join link); "
         "create {title, start, end, calendar?, location?, notes?}; move {event_id, start, end} (keep the "
-        "length unless asked); delete {event_id} (one event; it can be put back). It can't invite people: "
+        "length unless asked); delete {event_id} (one event; for a repeating event, that occurrence only). "
+        "It can't invite people: "
         "for invitees use the calendar app on screen. Changing an event others are invited to notifies "
         "them."),
      "strict": True, "input_schema": _object({

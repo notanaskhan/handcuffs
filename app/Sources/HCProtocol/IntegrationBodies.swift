@@ -19,15 +19,19 @@ public enum IntegrationSpan: String, Codable, Sendable, CaseIterable {
 }
 
 /// The stat's facts the gate judged for an event move or delete; re-read right before the change.
+/// For a to-do (complete): `start` is its due time, `end` nil, `collection` its list.
 public struct IntegrationJudged: Codable, Sendable, Equatable {
+    /// Others are notified: attendees, or an organizer who isn't the user.
     public var hasAttendees: Bool
-    public var start: String
-    public var end: String
+    @Nullable public var start: String?
+    @Nullable public var end: String?
+    @Nullable public var collection: String?
 
-    public init(hasAttendees: Bool, start: String, end: String) {
+    public init(hasAttendees: Bool, start: String?, end: String?, collection: String? = nil) {
         self.hasAttendees = hasAttendees
         self.start = start
         self.end = end
+        self.collection = collection
     }
 }
 
@@ -80,11 +84,14 @@ public struct IntegrationEvent: Codable, Sendable, Equatable {
     @Nullable public var calendar: String?
     public var hasAttendees: Bool
     @Nullable public var joinLink: String?
+    /// One occurrence of a repeating event: a change touches this occurrence only.
+    public var repeats: Bool
 
     public init(
         id: String, title: String, start: String, end: String, allDay: Bool, location: String?,
-        calendar: String?, hasAttendees: Bool, joinLink: String?
+        calendar: String?, hasAttendees: Bool, joinLink: String?, repeats: Bool = false
     ) {
+        self.repeats = repeats
         self.id = id
         self.title = title
         self.start = start

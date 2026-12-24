@@ -22,9 +22,9 @@ from hc.cu.actions import CuAction
 from hc.cu.integration_step import when
 from hc.observe.fence import fence
 from hc.providers.computer_use import CuResult
-from hc.wire.integration import IntegrationEvent, IntegrationOutcome
+from hc.wire.integration import IntegrationEvent, IntegrationOutcome, IntegrationReminder
 
-NEEDS_STAT = frozenset({"move", "delete"})
+NEEDS_STAT = frozenset({("calendar", "move"), ("calendar", "delete"), ("reminders", "complete")})
 WAIT_S = 60.0  # the answer wait: the first use may show the macOS permission prompt
 UNDO_MAX = 200
 TEXT_MAX = 120
@@ -32,7 +32,10 @@ REASONS = {  # this tool's own reading of the client's refusals (the shared tabl
     "no_access": ("Not allowed yet: the user hasn't given handcuffs access to this (macOS Privacy & "
                   "Security). Tell the user, or do it on screen in the app instead."),
     "not_found": "Error: no item with that id; list again and use an id from the result.",
-    "stale": "Error: the event changed since it was checked; nothing was done. List again.",
+    "stale": "Error: it changed since it was checked; nothing was done. List again.",
+    "off_limits": "Not done: that calendar or list is read-only. Use another one, or tell the user.",
+    "expired": ("Not done: it took too long (a permission prompt or a delay), so nothing was changed. Try "
+                "again."),
 }  # fmt: skip
 NOT_CHECKED = "Error: the event couldn't be checked; nothing was done."
 REHEARSED = "Planned only (rehearsal): nothing was done."
@@ -40,13 +43,18 @@ EMPTY = IntegrationOutcome(events=None, reminders=None, contacts=None, more=None
 MORE_PEOPLE = "Several people match: ask the user which one they mean (ask_user) before going on."
 
 
+Facts = tuple[IntegrationEvent | None, IntegrationReminder | None]
+
+
 async def _step(runner: Any, cu: CuAction, toolset: str | None, shot_id: str, op: str,
-                event: IntegrationEvent | None) -> IntegrationOutcome | CuResult | None:  # fmt: skip
+                facts: Facts = (None, None),
+                ) -> IntegrationOutcome | CuResult | None:  # fmt: skip
     """One gated, ticketed `integration` input; its outcome, the halting result, or None (rehearsal)."""
     assert cu.integration is not None
+    deletes = int(getattr(runner.state, "integration_deletes", 0))
     action, view = integration_step.build(
-        cu.integration, op, event, shot_id=shot_id, agent=runner.session.agent, app=runner._front(),
-        turn=runner.turn, line_no=runner._line())  # fmt: skip
+        cu.integration, op, facts[0], shot_id=shot_id, agent=runner.session.agent, app=runner._front(),
+        turn=runner.turn, line_no=runner._line(), todo=facts[1], deletes=deletes)  # fmt: skip
     halted = await runner.submit_step(cu, toolset, action, view, wait_s=WAIT_S)
     sent = runner.last_sent
     if halted is not None:
@@ -58,29 +66,48 @@ async def _step(runner: Any, cu: CuAction, toolset: str | None, shot_id: str, op
     return got if got is not None else EMPTY
 
 
+async def _stat(runner: Any, cu: CuAction, toolset: str | None, shot_id: str) -> Facts | CuResult:
+    """The read-only check before a move, delete or complete: the item the id names, or the halting result."""
+    req = cu.integration
+    assert req is not None
+    checked = await _step(runner, cu, toolset, shot_id, "stat")
+    if isinstance(checked, CuResult):
+        return checked
+    if checked is None:
+        return CuResult(cu.tool_id, toolset, text=REHEARSED)
+    if req.capability == "reminders":
+        todos = checked.reminders or []
+        if len(todos) != 1 or todos[0].id != req.id:
+            return CuResult(cu.tool_id, toolset, text=NOT_CHECKED, is_error=True)
+        return None, todos[0]
+    if checked.item is None or checked.item.id != req.id:
+        return CuResult(cu.tool_id, toolset, text=NOT_CHECKED, is_error=True)
+    return checked.item, None
+
+
 async def run(runner: Any, cu: CuAction, toolset: str | None, shot_id: str) -> CuResult:
     req = cu.integration
     assert req is not None
-    event: IntegrationEvent | None = None
-    if req.capability == "calendar" and req.op in NEEDS_STAT:
-        checked = await _step(runner, cu, toolset, shot_id, "stat", None)
-        if isinstance(checked, CuResult):
-            return checked
-        if checked is None:
-            return CuResult(cu.tool_id, toolset, text=REHEARSED)
-        if checked.item is None or checked.item.id != req.id:
-            return CuResult(cu.tool_id, toolset, text=NOT_CHECKED, is_error=True)
-        event = checked.item
-    got = await _step(runner, cu, toolset, shot_id, req.op, event)
+    facts: Facts = (None, None)
+    if (req.capability, req.op) in NEEDS_STAT:
+        stated = await _stat(runner, cu, toolset, shot_id)
+        if isinstance(stated, CuResult):
+            return stated
+        facts = stated
+    got = await _step(runner, cu, toolset, shot_id, req.op, facts)
     if isinstance(got, CuResult):
         return got
     if got is None:
         return CuResult(cu.tool_id, toolset, text=REHEARSED)
-    if got.undo is not None:  # the session's, so a later task's "undo that" can put it back
+    if req.op == "delete":  # security pass: the task's deletes past DELETES_FREE ask
+        runner.state.integration_deletes = int(getattr(runner.state, "integration_deletes", 0)) + 1
+    if got.undo is not None:  # the session's, so a later "undo that" can use it (not built yet)
         undo = runner.session.integration_undo
         undo.append(got.undo)
         del undo[:-UNDO_MAX]
-    return CuResult(cu.tool_id, toolset, text=answer(req.capability, req.op, got, event, runner.session.tag))
+    return CuResult(
+        cu.tool_id, toolset, text=answer(req.capability, req.op, got, facts[0], runner.session.tag)
+    )
 
 
 def _t(text: str | None) -> str:
@@ -95,6 +122,8 @@ def _event_line(e: IntegrationEvent) -> str:
     parts += [p for p in (_t(e.calendar), _t(e.location)) if p]
     if e.has_attendees:
         parts.append("others invited")
+    if e.repeats:
+        parts.append("repeats")
     if e.join_link:
         parts.append(f"join: {_t(e.join_link)}")
     return " | ".join(parts)
@@ -132,8 +161,10 @@ def answer(
     item = got.item or event
     said = "\n" + fence("integration", _event_line(item), tag=tag) if item is not None else ""
     told = " Its attendees may be notified." if event is not None and event.has_attendees else ""
+    if item is not None and item.repeats and op in ("move", "delete"):
+        told = " Only this occurrence of the repeating event changed." + told
     if op == "create":
-        return "Added the event (it can be removed):" + said
+        return "Added the event:" + said
     if op == "move":
         return "Moved the event:" + said + told
-    return "Deleted the event (it can be put back):" + said + told
+    return "Deleted the event:" + said + told

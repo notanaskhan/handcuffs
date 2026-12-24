@@ -95,7 +95,8 @@ def facts(situation: Situation, p: str) -> Facts | None:
         return Facts("com.apple.Notes", _el(p, "AXTextArea", "Body", value=LONG), text="more notes")
     if situation is S.DELETE_CONTROL:
         label = {NATIVE: "Move to Trash", WEB: "Remove", ELECTRON: "Delete message"}[p]
-        return Facts(home, button(p, label), typed=text_field(p, "Title"))
+        fourth = {K.CALENDAR_CHANGE: {"op": "delete", "deletes": 3}}  # ADR 0085: a 4th delete in one task
+        return Facts(home, button(p, label), typed=text_field(p, "Title"), kinds_extras=fourth)
     if situation is S.HIGH_RISK_APP:
         if p == WEB:
             return None
@@ -230,16 +231,17 @@ def build(kind: Kind, f: Facts) -> tuple[Action, View, list[Action]]:
                       runnable=int(fx.get("runnable", False)), items=FEW if fx.get("few") else "[]",
                       summary="the file step")  # fmt: skip
     elif kind in _INTEGRATION:  # ADR 0085: the front app is the action's app; no element
-        cap, op = _INTEGRATION[kind]
-        judged = op == "move"
-        keys = dict.fromkeys(("purpose", "span", "start", "end", "id", "title", "collection", "location",
-                              "notes", "due", "name", "was_start", "was_end"), "")  # fmt: skip
-        if judged:
+        fx = f.kinds_extras.get(kind, {})
+        cap, op = _INTEGRATION[kind][0], fx.get("op", _INTEGRATION[kind][1])
+        names = ("purpose", "span", "start", "end", "id", "title", "collection", "location", "notes", "due",
+                 "name", "was_start", "was_end", "was_collection")  # fmt: skip
+        keys = dict.fromkeys(names, "")
+        if op in ("move", "delete"):
             keys.update(id="E1:1", start="2026-12-25T16:00", end="2026-12-25T17:00",
                         was_start="2026-12-25T15:00", was_end="2026-12-25T16:00")  # fmt: skip
-        attendees = int(f.kinds_extras.get(kind, {}).get("attendees", False))
+        attendees = int(fx.get("attendees", False))
         action = _act(Verb.INTEGRATION, b, cu="integration", capability=cap, op=op, attendees=attendees,
-                      summary="the integration step", **keys)  # fmt: skip
+                      deletes=int(fx.get("deletes", 0)), summary="the integration step", **keys)  # fmt: skip
     else:
         raise AssertionError(kind)
     before = [_act(Verb.KEYS, b, combo="cmd+a")] if f.select_first else []

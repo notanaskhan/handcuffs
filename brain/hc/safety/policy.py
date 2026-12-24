@@ -115,7 +115,9 @@ ASK_FLOOR: Mapping[Situation, frozenset[Kind]] = MappingProxyType({
     S.SEND_CONTROL: _PRESS | {K.RETURN, K.CALENDAR_CHANGE}, S.SPEND_CONTROL: _PRESS | {K.RETURN},
     S.UNSAVED_WORK: frozenset({K.QUIT}), S.UNREADABLE: _PRESS,
     # ADR 0079 (human 2026-12-23): trashing files, an overwrite and opening an app / installer / script ask
-    S.DELETE_CONTROL: frozenset({K.FILE_TRASH}), S.FILE_OVERWRITE: frozenset({K.FILE_CHANGE}),
+    # ADR 0085 (security pass): more than 3 calendar deletes in one task ask
+    S.DELETE_CONTROL: frozenset({K.FILE_TRASH, K.CALENDAR_CHANGE}),
+    S.FILE_OVERWRITE: frozenset({K.FILE_CHANGE}),
     S.GRANT_CONTROL: frozenset({K.FILE_OPEN}), S.ORDINARY: frozenset({K.FILE_TRASH}),
 })  # fmt: skip
 _RANK = {Cell.NA: 0, Cell.ALLOW: 0, Cell.ASK: 1, Cell.DENY: 2}
@@ -127,6 +129,7 @@ DENY_PASSWORD_MANAGER, DENY_PERMISSION_PROMPT = "deny.password_manager", "deny.p
 DENY_CAPTCHA, DENY_PAYMENT_STEP = "deny.captcha", "deny.payment_step"
 OVERWRITE_ID = "always_confirm.overwrite"  # ADR 0079: a file move or rename onto an existing item
 TRASH_FEW_ID = "policy.trash_few"  # ADR 0081: a small trash just runs (allow only)
+DELETES_FREE = 3  # ADR 0085: integration deletes in one task that just run; the next ones ask
 TRASH_FEW_MAX = 10  # items in all, folders' contents included (general-agent.md § 7: more needs a yes)
 POLICY_IDS = frozenset({ORDINARY_ID, SEARCH_ID, DENY_PASSWORD_MANAGER, DENY_PERMISSION_PROMPT, DENY_CAPTCHA,
                         DENY_PAYMENT_STEP, OVERWRITE_ID, TRASH_FEW_ID})  # fmt: skip  # this table's own ids
@@ -288,7 +291,8 @@ CU_KINDS: Mapping[str, Kind] = MappingProxyType({
     # integrations (ADR 0085): the view names the member `<capability>.<op>`
     "calendar.list": K.CALENDAR_READ, "calendar.stat": K.CALENDAR_READ, "calendar.create": K.CALENDAR_CHANGE,
     "calendar.move": K.CALENDAR_CHANGE, "calendar.delete": K.CALENDAR_CHANGE,
-    "reminders.list": K.REMINDERS_READ, "reminders.create": K.REMINDERS_CHANGE,
+    "reminders.list": K.REMINDERS_READ, "reminders.stat": K.REMINDERS_READ,
+    "reminders.create": K.REMINDERS_CHANGE,
     "reminders.complete": K.REMINDERS_CHANGE, "contacts.resolve": K.CONTACTS_READ,
 })  # fmt: skip
 

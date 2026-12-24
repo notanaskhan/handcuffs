@@ -27,15 +27,16 @@ class IntegrationJudged(Wire):
     """The read-only stat's facts the gate judged for an event move or delete; the client re-reads the event
     right before the change and refuses `stale` when any differs."""
 
-    has_attendees: bool
-    start: Minute
-    end: Minute
+    has_attendees: bool  # others are notified: attendees, or an organizer who isn't the user
+    start: Minute | None  # an event's times; a to-do's due (end None)
+    end: Minute | None
+    collection: Annotated[Text200 | None, Field(repr=False)]  # the calendar or reminders list it is in
 
 
 class IntegrationArgs(Wire):
     capability: Capability
     op: IntegrationOp
-    purpose: Literal["move", "delete"] | None  # a stat's: the change it checks for
+    purpose: Literal["move", "delete", "complete"] | None  # a stat's: the change it checks for
     span: Span | None  # list: today | tomorrow | this_week (calendar); today | overdue | all (reminders)
     start: Minute | None  # list span `range`, create, move: the new start
     end: Minute | None
@@ -58,9 +59,8 @@ class IntegrationEvent(Wire):
     location: Annotated[Text200 | None, Field(repr=False)]
     calendar: Annotated[Text200 | None, Field(repr=False)]
     has_attendees: bool
-    join_link: Annotated[
-        JoinLink | None, Field(repr=False)
-    ]  # an https URL found in the url, location or notes
+    join_link: Annotated[JoinLink | None, Field(repr=False)]  # an https URL in the url, location or notes
+    repeats: bool  # one occurrence of a repeating event (a change touches this occurrence only)
 
 
 class IntegrationReminder(Wire):

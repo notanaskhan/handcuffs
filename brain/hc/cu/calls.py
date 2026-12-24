@@ -84,6 +84,7 @@ class State:
     first_action_ms: int | None = None
     started: float = field(default_factory=time.monotonic)
     paused: bool = False
+    integration_deletes: int = 0  # ADR 0085 security pass: calendar deletes done in this task
     stopped: bool = False
     last: str | None = None  # the last member the client did (a launch's activation can land late)
     refusal: str | None = None  # the last screen refusal's closed reason (private_window, ...)

@@ -10,7 +10,13 @@ from typing import Any
 import pytest
 
 from hc.cu import integration_run, send_hold
-from hc.wire.integration import IntegrationContact, IntegrationEvent, IntegrationOutcome, IntegrationUndo
+from hc.wire.integration import (
+    IntegrationContact,
+    IntegrationEvent,
+    IntegrationOutcome,
+    IntegrationReminder,
+    IntegrationUndo,
+)
 from unit.cu.cu_support import FakeCu, play, rig
 from unit.cu.test_cu_files import Card
 
@@ -31,7 +37,7 @@ def event(
 ) -> IntegrationEvent:
     return IntegrationEvent(id=ID, title=title, start="2026-12-25T15:00", end="2026-12-25T16:00",
                             all_day=False, location=None, calendar="Work", has_attendees=attendees,
-                            join_link=link)  # fmt: skip
+                            join_link=link, repeats=False)  # fmt: skip
 
 
 def sent(run: Any) -> list[dict[str, Any]]:
@@ -83,7 +89,8 @@ def test_moving_an_own_event_stats_first_then_runs_with_the_facts_bound() -> Non
     asyncio.run(play(run, "move my 3pm to 4pm", confirm=card))
     stat, move = sent(run)
     assert (stat["op"], stat["purpose"], stat["id"], stat["judged"]) == ("stat", "move", ID, None)
-    assert move["judged"] == {"has_attendees": False, "start": "2026-12-25T15:00", "end": "2026-12-25T16:00"}
+    assert move["judged"] == {"has_attendees": False, "start": "2026-12-25T15:00", "end": "2026-12-25T16:00",
+                              "collection": "Work"}  # fmt: skip
     assert (move["start"], move["end"]) == ("2026-12-25T16:00", "2026-12-25T17:00") and card.asked == 0
     (result,) = results(run)
     assert result.text.startswith("Moved the event:") and run.session.integration_undo == [undo]
@@ -121,7 +128,7 @@ def test_a_delete_is_one_event_and_keeps_its_undo_record() -> None:
     asyncio.run(play(run, "delete my 3pm"))
     assert [a["op"] for a in sent(run)] == ["stat", "delete"]
     (result,) = results(run)
-    assert result.text.startswith("Deleted the event (it can be put back):")
+    assert result.text.startswith("Deleted the event:") and "put back" not in result.text
     assert run.session.integration_undo == [undo]
 
 
@@ -185,3 +192,37 @@ def test_nothing_personal_is_printed() -> None:
     asyncio.run(play(run, "add therapy tomorrow at 9"))
     printed = "\n".join(run.printed + run.out + run.err)
     assert "Therapy" not in printed and "Secret Lane" not in printed and "2026-12-26" not in printed
+
+
+def test_completing_a_to_do_stats_first_and_binds_its_list() -> None:
+    todo = IntegrationReminder(id="R1", title="Buy milk", due="2026-12-25T18:00", list="Home", done=False)
+    undo = IntegrationUndo(op="completed", id="R1", start=None, end=None, event=None)
+    run = rig(FakeCu((tool("reminders", action="complete", id="R1"),)),
+              inputs=[("done", None, out(reminders=[todo])), ("done", None, out(undo=undo))])  # fmt: skip
+    asyncio.run(play(run, "tick off buy milk"))
+    stat, done = sent(run)
+    assert (stat["op"], stat["purpose"], stat["judged"]) == ("stat", "complete", None)
+    assert done["judged"] == {"has_attendees": False, "start": "2026-12-25T18:00", "end": None,
+                              "collection": "Home"}  # fmt: skip
+
+
+def test_the_fourth_delete_in_a_task_asks() -> None:
+    calls = tuple(tool("calendar", n, action="delete", event_id=ID) for n in range(1, 5))
+    inputs: list[Any] = []
+    for _ in range(4):
+        inputs += [("done", None, out(item=event())), ("done", None, out())]
+    run = rig(FakeCu(calls), inputs=inputs)
+    card = Card(run.session, b"n\n")
+    asyncio.run(play(run, "clear my afternoon", confirm=card))
+    assert [a["op"] for a in sent(run)] == ["stat", "delete"] * 3 + ["stat"] and card.asked == 1
+
+
+def test_a_repeating_event_says_this_occurrence_only_and_never_promises_an_undo() -> None:
+    weekly = event().model_copy(update={"repeats": True, "has_attendees": True})
+    run = rig(
+        FakeCu((tool("calendar", action="delete", event_id=ID),)), inputs=[("done", None, out(item=weekly))]
+    )
+    card = Card(run.session, b"n\n")
+    asyncio.run(play(run, "delete my 3pm", confirm=card))
+    shown = "\n".join(card.prompter.shown).replace("\n│ ", "")
+    assert "This occurrence only (it repeats)." in shown and "put back" not in shown

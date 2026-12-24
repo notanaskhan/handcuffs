@@ -18,7 +18,7 @@ from hc.core.action import Action, Verb
 from hc.safety import policy_facts as facts
 from hc.safety.confirm_rules import SEND_RULE
 from hc.safety.gate import GateContext, Outcome, StageResult
-from hc.safety.policy import CU_KINDS, TRASH_FEW_MAX, Kind, Situation, decide, kinds_of
+from hc.safety.policy import CU_KINDS, DELETES_FREE, TRASH_FEW_MAX, Kind, Situation, decide, kinds_of
 
 S = Situation
 _TOUCHES_NOTHING = frozenset({Verb.SAY, Verb.ASK, Verb.DONE, Verb.FAIL, Verb.WAIT})  # hard_deny.EXEMPT
@@ -102,14 +102,16 @@ def integration_situations(action: Action, kinds: tuple[Kind, ...]) -> set[Situa
     """ADR 0085: moving or deleting an event that has other attendees notifies them: the send row. The fact is
     the client's read-only stat (`attendees`, bound into the ticket's `judged` and re-checked before the
     change); anything but a plain 0 reads as attendees (fail closed). A create carries no invitees (the tool
-    refuses them), so it is the ordinary row."""
-    if (
-        Kind.CALENDAR_CHANGE in kinds
-        and action.args.get("op") != "create"
-        and action.args.get("attendees") != 0
-    ):
-        return {S.SEND_CONTROL}
-    return set()
+    refuses them), so it is the ordinary row. Security pass 2026-12-25: a delete after DELETES_FREE others in
+    the same task is the delete row (asks)."""
+    args = action.args
+    found: set[Situation] = set()
+    if Kind.CALENDAR_CHANGE in kinds and args.get("op") != "create" and args.get("attendees") != 0:
+        found.add(S.SEND_CONTROL)
+    deletes = args.get("deletes")
+    if args.get("op") == "delete" and (type(deletes) is not int or deletes >= DELETES_FREE):
+        found.add(S.DELETE_CONTROL)  # security pass: more than DELETES_FREE deletes in one task ask
+    return found
 
 
 def kinds_for(action: Action, ctx: GateContext) -> tuple[Kind, ...]:

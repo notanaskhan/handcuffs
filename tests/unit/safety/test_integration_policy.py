@@ -34,7 +34,7 @@ VAULT = AppRef(bundle_id="com.1password.1password", pid=77, name="1Password")
 SHOT = "shot_0123456789abcdef"
 EVENT = IntegrationEvent(id="E1:1", title="Design review", start="2026-12-25T15:00", end="2026-12-25T16:00",
                          all_day=False, location=None, calendar="Work", has_attendees=True,
-                         join_link=None)  # fmt: skip
+                         join_link=None, repeats=False)  # fmt: skip
 MOVE = IntegrationReq("calendar", "move", start="2026-12-25T16:00", end="2026-12-25T17:00", id="E1:1")
 
 
@@ -113,8 +113,10 @@ def test_the_body_is_rebuilt_from_the_action_and_binds_the_judged_facts() -> Non
     body = input_body(decision, action, SimpleNamespace(resolver=view))
     assert body is not None and body["member"] == "integration"
     assert body["app"] == {"bundle_id": "integration.calendar", "pid": None}
-    assert body["args"]["integration"]["judged"] == {"has_attendees": True, "start": "2026-12-25T15:00",
-                                                     "end": "2026-12-25T16:00"}  # fmt: skip
+    judged = body["args"]["integration"]["judged"]
+    assert judged == {"has_attendees": True, "start": "2026-12-25T15:00", "end": "2026-12-25T16:00",
+                      "collection": "Work"}  # fmt: skip
+    assert "deletes" not in body["args"]["integration"]
     assert all(v is None for k, v in body["args"].items() if k != "integration")
     # the step's args must equal the Action's: a changed time, or a lost fact, mints nothing
     other, _ = step(replace(MOVE, start="2026-12-25T18:00"), "move", EVENT)
@@ -132,3 +134,26 @@ def test_the_args_shape_is_exact() -> None:
     assert integration_args(replace(action, args={**action.args, "op": "stat"})) is None  # no purpose
     assert integration_args(replace(action, args={**action.args, "attendees": 1})) is None  # not judged
     assert integration_args(replace(action, verb=Verb.FILE)) is None
+
+
+def test_more_than_three_deletes_in_a_task_ask_and_an_unreadable_count_asks() -> None:
+    own = EVENT.model_copy(update={"has_attendees": False})
+    delete = IntegrationReq("calendar", "delete", id="E1:1")
+    third, view = step(delete, "delete", own)
+    assert judge(replace(third, args={**third.args, "deletes": 2}), view).outcome is Outcome.ALLOW
+    for count in (3, 9, "x"):
+        d = judge(replace(third, args={**third.args, "deletes": count}), view, never_ask=True)
+        assert d.outcome is Outcome.CONFIRM_MUST and "always_confirm.delete" in d.rule_ids, count
+
+
+def test_a_reminder_complete_binds_its_list_and_needs_it() -> None:
+    from hc.wire.integration import IntegrationReminder
+
+    todo = IntegrationReminder(id="R1", title="Milk", due=None, list="Home", done=False)
+    req = IntegrationReq("reminders", "complete", id="R1")
+    action, view = build(req, "complete", None, shot_id=SHOT, agent=AGENT, app=FRONT, turn=TurnId("trn_i"),
+                         line_no=1, todo=todo)  # fmt: skip
+    assert integration_args(action)["judged"] == {"has_attendees": False, "start": None, "end": None,  # type: ignore[index]
+                                                  "collection": "Home"}  # fmt: skip
+    assert judge(action, view).outcome is Outcome.ALLOW
+    assert integration_args(replace(action, args={**action.args, "was_collection": ""})) is None
