@@ -32,7 +32,8 @@ extension CuInput {
             return focus?.fingerprint(owner: front.bundleID) == want ? nil : .stale
         }
         guard judged.pid == pid, judged.owner == front.bundleID else { return .stale }
-        let (same, now) = CuIdentity.focusMatches(judged.element, pid: pid, world: world)
+        let keys = passed.body.member == .key || passed.body.member == .holdKey
+        let (same, now) = CuIdentity.focusMatches(judged.element, pid: pid, keys: keys, world: world)
         guard same else { return .stale }
         // the focus read last is the one typed into: never a secure one, never with Secure Input on
         if world.secureInputOn() || (text && now?.secure == true) { return .secureField }
@@ -49,8 +50,13 @@ extension CuInput {
         guard let owner = world.appAt(point), owner.pid == pid else { return .failure(.stale) }
         // security pass MEDIUM 4: a drag must also end on the judged app (never the Dock or another app)
         if let to = passed.to, world.appAt(to)?.pid != pid { return .failure(.stale) }
-        // a move or a scroll acts on the place, not on an element: the app under it is all that is judged
-        if passed.body.member == .mouseMove || passed.body.member == .scroll { return .success(passed) }
+        // a move or a scroll acts on the place, not on an element: the app under it is all that is judged;
+        // security pass MEDIUM: a scroll judged on a value-bearing control (it changes a value) keeps identity
+        if passed.body.member == .mouseMove { return .success(passed) }
+        if passed.body.member == .scroll {
+            let role = passed.body.fingerprint.flatMap { checks.shots.judged.get($0) }?.element.role
+            if !Self.valued.contains(role ?? "") { return .success(passed) }
+        }
         guard let want = passed.body.fingerprint else { return .success(passed) }
         // an input whose fingerprint no hit-test of this client judged keeps the exact rule
         guard let judged = checks.shots.judged.get(want) else {
@@ -75,5 +81,8 @@ extension CuInput {
 
     /// The members whose point may follow the judged element to its current centre (a drag acts on the place,
     /// so it never moves; a move or scroll needs no element at all).
+    /// Roles a scroll changes the value of (a slider, a stepper, a volume or value indicator).
+    static let valued: Set<String> = ["AXSlider", "AXIncrementor", "AXValueIndicator"]
+
     static let follows: Set<CuMember> = [.leftClick, .rightClick, .middleClick, .doubleClick, .tripleClick]
 }

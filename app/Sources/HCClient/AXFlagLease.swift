@@ -45,6 +45,9 @@ public final class AXFlagLease: @unchecked Sendable {
     private let identity: @Sendable (Int32) -> AppIdentity?
     private let now: @Sendable () -> Duration
     private let isStopped: @Sendable () -> Bool
+    /// Security pass MEDIUM: an assistive technology (VoiceOver) is on: Chromium's flag is left on (it needs
+    /// it too); our `false` is skipped and the entry dropped.
+    private let assistiveOn: @Sendable () -> Bool
     private let lock = NSLock()
     private var held: [LaunchKey: Held] = [:]
     private var kept: Set<LaunchKey> = []
@@ -63,8 +66,9 @@ public final class AXFlagLease: @unchecked Sendable {
     public init(
         backend: any AXFlagBackend, records: any AXFlagRecords,
         identity: @escaping @Sendable (Int32) -> AppIdentity?, now: @escaping @Sendable () -> Duration,
-        isStopped: @escaping @Sendable () -> Bool
+        isStopped: @escaping @Sendable () -> Bool, assistiveOn: @escaping @Sendable () -> Bool = { false }
     ) {
+        self.assistiveOn = assistiveOn
         self.backend = backend
         self.records = records
         self.identity = identity
@@ -215,6 +219,7 @@ public final class AXFlagLease: @unchecked Sendable {
     private func falseLocked(_ key: LaunchKey) {
         defer { writeLocked() }
         guard key.matches(identity(key.pid)) else { return }
+        if key.flag == .enhancedUserInterface, assistiveOn() { return }
         switch backend.set(key.flag, pid: key.pid, on: false) {
         case .ok, .maybeApplied, .unsupported: break
         case .untrusted, .failed: kept.insert(key)

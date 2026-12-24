@@ -37,13 +37,16 @@ public struct CuElement: Sendable, Equatable {
     /// unread. Never sent anywhere: the pre-post check finds the judged element again with them.
     public var node: AXNode?
     public var window: AXNode?
+    /// Security pass HIGH 2/3: the element's `AXParent` (its row, its pane): a twin must share it.
+    public var parent: AXNode?
 
     public init(
         role: String?, subrole: String?, label: String?, near: String? = nil, value: String? = nil,
         inWeb: Bool?,
         frame: AXRect?, ancestry: HitAncestryFacts? = nil, site: String? = nil, node: AXNode? = nil,
-        window: AXNode? = nil
+        window: AXNode? = nil, parent: AXNode? = nil
     ) {
+        self.parent = parent
         self.site = site
         self.node = node
         self.window = window
@@ -98,7 +101,7 @@ public struct CuWorld: Sendable {
     /// Phase A: one of handcuffs' own windows over the point, and whether it lets a click through (OwnWindows).
     public var ownCover: @Sendable (InputPoint) -> OwnWindows.Cover = { _ in .none }
     /// click-identity (ADR 0082): the element of the pid at the point and its ancestors (nearest first).
-    public var chain: @Sendable (Int32, InputPoint) -> [AXNode] = { _, _ in [] }
+    public var chain: @Sendable (Int32, InputPoint) -> [CuLink] = { _, _ in [] }
     /// click-identity: the judged element re-read (if it still exists) and the elements of its window with its
     /// role and label near its frame, each with fresh facts (bounded walk). Filtered again by `CuIdentity`.
     public var candidates: @Sendable (Int32, CuElement) -> [CuElement] = { _, _ in [] }

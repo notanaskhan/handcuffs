@@ -50,13 +50,14 @@ extension CuRig {
         let judged = CuElement(
             role: c.role, subrole: nil, label: c.label, inWeb: c.site != nil,
             frame: AXRect(x: p.x - 20, y: p.y - 10, width: 40, height: 20), site: c.site, node: axn(1),
-            window: axn(100))
+            window: axn(100), parent: axn(50))
         let fp = judged.fingerprint(owner: c.bundle)
         rig.shots.judged.add(fp, CuJudged.Entry(pid: CuRig.pid, owner: c.bundle, element: judged))
         // the hit now: an inner span of the control after a hover effect: the exact fingerprint no longer matches
         rig.element = CuElement(
             role: "AXStaticText", subrole: nil, label: nil, inWeb: c.site != nil,
             frame: AXRect(x: p.x - 18, y: p.y - 8, width: 30, height: 14), site: c.site, node: axn(7))
+        rig.linkRoles[axn(7)] = "AXStaticText"
         return (rig, judged, fp)
     }
 
@@ -170,7 +171,7 @@ struct CuIdentityTests {
     /// suffix, is still the judged control (same window, site, role, frame within 20 pt).
     @Test(arguments: IdentityCase.all)
     func aButtonThatGainedAShortSuffixWhenEnabledStillMatches(_ c: IdentityCase) throws {
-        for (was, now) in [("Send", "Send message"), ("Send message", "Send"), ("Send", "send")] {
+        for (was, now) in [("Send", "Send message"), ("Send", "send"), ("Reply", "Reply email")] {
             let (rig, judged0, _) = CuRig.judged(c)
             var judged = judged0
             judged.label = was
@@ -195,8 +196,15 @@ struct CuIdentityTests {
     func aLabelThatNowNamesAnotherActionNeverMatches(_ c: IdentityCase) throws {
         let cases = [
             ("Send", "Delete"), ("Send", "Send and delete"), ("Reply", "Reply all"), ("Send", "Sending"),
-            ("Send", "Unsend"), ("Send", "Send — this is a much longer label now"),
-            ("Save", "Save, then close"),
+            ("Send", "Unsend"), ("Save", "Save, then close"),
+            // security pass HIGH 4: money, audiences, other languages, prices, and losing a word
+            ("Send", "Send $5"), ("Send", "Send 1,000 USD"), ("Send", "Send to everyone"),
+            ("Send", "Send anyway"),
+            ("Senden", "Senden und löschen"), ("Envoyer", "Envoyer à tous"), ("Enviar", "Enviar a todos"),
+            ("Continue", "Continue to payment"), ("Continue", "Continue — $1,249"),
+            ("Delete", "Delete forever"),
+            ("Reply", "Reply to everyone"), ("Select", "Select — $412"), ("Send test email", "Send"),
+            ("Send later", "Send"), ("Save draft", "Save"), ("Send message", "Send"),
         ]
         for (was, now) in cases {
             let (rig, judged0, _) = CuRig.judged(c)

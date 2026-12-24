@@ -63,3 +63,49 @@ def test_the_answer_names_the_step() -> None:
     assert unchanged.answer("key") == "I pressed the key but nothing changed."
     assert unchanged.answer("other") == "I did that but nothing changed."
     assert finish.NOT_DONE != unchanged.NOT_ENDED
+
+
+# Security pass MEDIUM (ADR 0082): a send, spend or delete that changed nothing is never retried.
+
+
+class _Decision:
+    def __init__(self, rule_ids: tuple[str, ...] = (), reasons: tuple[str, ...] = ()) -> None:
+        self.rule_ids, self.reasons = rule_ids, reasons
+
+
+class _State:
+    unchanged: str | None = None
+
+
+@pytest.mark.parametrize(
+    "decision",
+    [
+        _Decision(("always_confirm.send",)),
+        _Decision((), ("note:always_confirm.send_asked",)),
+        _Decision(("always_confirm.spend",)),
+        _Decision(("name_floor.delete",)),
+        _Decision(("name_floor.submit",)),
+    ],
+)
+def test_an_effectful_step_that_changed_nothing_halts_with_the_unsure_answer(decision: Any) -> None:
+    state = _State()
+    assert unchanged.after(state, "left_click", decision, False) == unchanged.UNSURE
+    assert state.unchanged == "left_click"
+    assert unchanged.after(state, "left_click", decision, True) is None and state.unchanged is None
+    assert unchanged.after(state, "left_click", decision, None) is None
+
+
+def test_a_plain_step_that_changed_nothing_does_not_halt() -> None:
+    assert unchanged.after(_State(), "scroll", _Decision(("allow.default",)), False) is None
+    assert unchanged.after(_State(), "scroll", None, False) is None
+
+
+@pytest.mark.asyncio
+async def test_the_loop_stops_without_retrying_an_unconfirmed_send(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(unchanged, "effectful", lambda decision: True)
+    retry = call("left_click", 2, coordinate=[5, 5])
+    provider = FakeCu((call("left_click", coordinate=[5, 5]), retry, done()), (retry, done(n=2)))
+    run = await play(rig(provider, inputs=[("done", None, None, False), ("done", None, None, True)]))
+    assert len(run.link.of("input")) == 1  # the second click in the batch, and any later retry, never ran
+    assert len(provider.sent) == 1  # no model turn after it
+    assert any(unchanged.UNSURE in line for line in run.out + run.printed)

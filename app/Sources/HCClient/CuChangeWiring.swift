@@ -2,26 +2,50 @@ import Foundation
 import HCAccess
 
 /// ADR 0082: the real change snapshot behind `CuWorld.snapshot`. Built only by `CuWiring`; compiled, never run
-/// by tests. Read-only: the app's focused window and focused element, then the window's first
-/// `CuChange.nodes` elements breadth first, one batched read each (`RealAXBatchRead`, never a value).
+/// by tests. Read-only: the app's focused window and focused element, the window's first `CuChange.nodes`
+/// elements breadth first, and (security pass MEDIUM) when a web area is among them, the first
+/// `CuChange.nodes` elements of the page itself, so an in-page change is seen past the browser's chrome. One
+/// batched read each (`RealAXBatchRead`, never a value). The whole read is bounded by `budgetMs`: past it the
+/// snapshot is unreadable (nil), never a partial one that would read as a change.
 enum CuChangeWiring {
-    static let timeout = 0.1
+    static let timeout = 0.05
+    static let budgetMs = 150
 
     static func snapshot(pid: Int32, front: Int32?, ax: RealAXPressBackend) -> CuSnapshot? {
-        let batch = CuIdentityWiring.batch
+        let start = DispatchTime.now().uptimeNanoseconds
+        let late = { Int((DispatchTime.now().uptimeNanoseconds - start) / 1_000_000) > budgetMs }
         let app = ax.application(pid: pid)
         try? ax.setTimeout(app, seconds: timeout)
         guard let window = (try? ax.linked(app, .focusedWindow)).flatMap({ $0 }) else { return nil }
         let focus = (try? ax.focusedElement(of: app)).flatMap { $0 }
         var hasher = Hasher()
-        var queue = [window]
+        guard let outer = walk(window, &hasher, late) else { return nil }
+        var count = outer.count
+        if let page = outer.page {
+            guard let inner = walk(page, &hasher, late) else { return nil }
+            count += inner.count
+        }
+        return CuSnapshot(
+            front: front, title: outer.title, focus: focus?.hashValue, count: count, digest: hasher.finalize()
+        )
+    }
+
+    /// Hashes the first `CuChange.nodes` elements under `root`; nil when over budget or nothing was read.
+    static func walk(_ root: AXNode, _ hasher: inout Hasher, _ late: () -> Bool)
+        -> (count: Int, title: String?, page: AXNode?)?
+    {
+        let batch = CuIdentityWiring.batch
+        var queue = [root]
         var head = 0
         var title: String?
+        var page: AXNode?
         while head < queue.count, head < CuChange.nodes {
+            if late() { return nil }
             let at = queue[head]
             head += 1
             guard let facts = batch.read(at, maxChildren: 64, timeout: timeout) else { continue }
             if head == 1 { title = facts.label }
+            if page == nil, at != root, facts.role == "AXWebArea" { page = at }
             hasher.combine(facts.role)
             hasher.combine(facts.label)
             hasher.combine(facts.characters)
@@ -34,8 +58,6 @@ enum CuChangeWiring {
             }
             queue.append(contentsOf: facts.children.prefix(max(0, CuChange.nodes - queue.count)))
         }
-        guard head > 0 else { return nil }
-        return CuSnapshot(
-            front: front, title: title, focus: focus?.hashValue, count: head, digest: hasher.finalize())
+        return head > 0 ? (head, title, page) : nil
     }
 }

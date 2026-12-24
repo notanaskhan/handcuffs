@@ -21,6 +21,7 @@ final class WebFlagRig: @unchecked Sendable {
     var trees: [CuWebFlag.Tree] = []
     var slept = 0
     var privateMode = false
+    let voiceOver = Flag()
 
     init(bundle: String) {
         self.bundle = bundle
@@ -34,7 +35,7 @@ final class WebFlagRig: @unchecked Sendable {
         }
         lease = AXFlagLease(
             backend: flags, records: journal, identity: identity, now: clock.now,
-            isStopped: { latch.isStopped })
+            isStopped: { latch.isStopped }, assistiveOn: { [voiceOver] in voiceOver.on })
     }
 
     var key: LaunchKey {
@@ -213,5 +214,44 @@ extension HCClientTests {
         ]
         _ = AXFlagReplay.run(replayContext(store2, flags2, apps: swapped), enabled: true, privateMode: false)
         #expect(flags2.writes.isEmpty)
+    }
+
+    /// Security pass MEDIUM: VoiceOver turned on while we held the flag: it needs the flag too, so our
+    /// release and the crash replay never turn it off.
+    @Test func voiceOverKeepsTheFlagOnAtReleaseAndAtReplay() throws {
+        let rig = WebFlagRig(bundle: "com.google.Chrome")
+        rig.trees = [.init(hasPage: true, count: 1), .init(hasPage: true, count: 1)]
+        _ = rig.web().prepare(agent: "agt_cli", pid: WebFlagRig.pid)
+        rig.voiceOver.on = true
+        rig.lease.releaseAll(.doubleEsc)
+        #expect(rig.flags.falses() == 0 && rig.recorded.isEmpty)
+        let dir = TempDir()
+        let store = HeldInputStore(directory: dir.path)
+        let launch = Date(timeIntervalSince1970: 1_700_000_200)
+        let chrome = LaunchKey(
+            pid: 4343, bundleID: "com.google.Chrome", launchMs: ProcessFacts.millis(launch),
+            flag: .enhancedUserInterface)
+        try AXFlagJournal(store: store, writer: .init(pid: 999_999, startMs: 5)).write([chrome, editorKey])
+        let flags = FakeAXFlagBackend()
+        let apps = [
+            RunningApp(pid: 4343, bundleID: "com.google.Chrome", name: "C", launchDate: launch),
+            RunningApp(
+                pid: editorPID, bundleID: editorID, name: "E", launchDate: editorLaunch,
+                bundlePath: editorPath),
+        ]
+        _ = AXFlagReplay.run(
+            replayContext(store, flags, apps: apps), enabled: true, privateMode: false, assistiveOn: { true })
+        // Electron's flag is still released
+        #expect(flags.writes == [.init(pid: editorPID, on: false, flag: .manualAccessibility)])
+        #expect(dir.names.isEmpty)
+    }
+}
+
+final class Flag: @unchecked Sendable {
+    private let lock = NSLock()
+    private var value = false
+    var on: Bool {
+        get { lock.withLock { value } }
+        set { lock.withLock { value = newValue } }
     }
 }

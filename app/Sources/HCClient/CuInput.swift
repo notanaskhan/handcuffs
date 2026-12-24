@@ -29,7 +29,7 @@ public struct CuInput: Sendable {
         self.ledger = ledger
     }
 
-    /// `before`: called once the target was found again, right before the first effect (ADR 0082's snapshot).
+    /// `before`: called once before the target check (ADR 0082's change snapshot, bounded to 150 ms).
     public func execute(_ passed0: CuChecks.Passed, before: ((Int32) -> Void)? = nil) -> Outcome {
         let body = passed0.body
         if let refusal = held(passed0) { return .failure(refusal) }
@@ -45,13 +45,14 @@ public struct CuInput: Sendable {
         default: break
         }
         guard let pid = passed0.pid else { return .failure(.wrongApp) }
+        // security pass MEDIUM: the change snapshot first (bounded), so it never widens the check-to-post gap
+        before?(pid)
         // click-identity (ADR 0082): the judged element found again; a click follows it to where it is now
         let passed: CuChecks.Passed
         switch guardTarget(passed0, pid: pid) {
         case .failure(let refusal): return .failure(refusal)
         case .success(let moved): passed = moved
         }
-        before?(pid)
         if movesFocus(passed, pid: pid), let refusal = waitForTypingPause(passed) { return .failure(refusal) }
         let mods = modifiers(body.args.mods)
         switch body.member {

@@ -16,7 +16,7 @@ struct CuIdentityFocusTests {
         let field = CuElement(
             role: "AXTextArea", subrole: nil, label: "Write a message", inWeb: c.site != nil,
             frame: AXRect(x: 100, y: 600, width: 500, height: 40), site: c.site, node: axn(1),
-            window: axn(100))
+            window: axn(100), parent: axn(50))
         let fp = field.fingerprint(owner: c.bundle)
         rig.shots.judged.add(fp, CuJudged.Entry(pid: CuRig.pid, owner: c.bundle, element: field))
         rig.focusSet = true
@@ -39,10 +39,25 @@ struct CuIdentityFocusTests {
     }
 
     @Test(arguments: IdentityCase.all)
-    func aReRenderedFieldWithTheSameLabelTakesTheKeys(_ c: IdentityCase) throws {
+    func aReRenderedFieldWithTheSameLabelTakesText(_ c: IdentityCase) throws {
         let (rig, field, fp) = Self.rig(c)
         rig.focus = moved(field, dy: 3, node: 2)
+        #expect((try? type(rig, fp, c).get()) != nil)
+    }
+
+    /// Security pass HIGH 3: keys need the very element; a field of another pane (another parent) never takes
+    /// text.
+    @Test(arguments: IdentityCase.all)
+    func keysNeedTheSameElementAndAnotherPaneRefuses(_ c: IdentityCase) throws {
+        let (rig, field, fp) = Self.rig(c)
+        rig.focus = moved(field, dy: 3, node: 2)
+        #expect(try type(rig, fp, c, member: "key", text: "cmd+l").failureValue == .stale)
+        rig.focus = moved(field, dy: 300)
         #expect((try? type(rig, fp, c, member: "key", text: "cmd+l").get()) != nil)
+        var paneB = moved(field, node: 2)
+        paneB.parent = axn(51)
+        rig.focus = paneB
+        #expect(try type(rig, fp, c).failureValue == .stale)
     }
 
     @Test(arguments: IdentityCase.all)

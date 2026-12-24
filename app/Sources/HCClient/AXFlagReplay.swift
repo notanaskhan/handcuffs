@@ -48,6 +48,8 @@ public enum AXFlagReplay {
         public var own: OwnApps
         public var log: @Sendable (String) -> Void
         public var record: @Sendable (AXFlagReplayReport) -> Void
+        /// Security pass MEDIUM: VoiceOver is on: Chromium's flag is left on (dropped with no call).
+        public var assistiveOn: @Sendable () -> Bool = { false }
 
         public init(
             store: HeldInputStore, processStart: @escaping @Sendable (Int32) -> ProcessStart,
@@ -68,7 +70,11 @@ public enum AXFlagReplay {
     }
 
     @discardableResult
-    public static func run(_ context: Context, enabled: Bool, privateMode: Bool) -> AXFlagReplayReport {
+    public static func run(
+        _ context: Context, enabled: Bool, privateMode: Bool, assistiveOn: (@Sendable () -> Bool)? = nil
+    ) -> AXFlagReplayReport {
+        var context = context
+        if let assistiveOn { context.assistiveOn = assistiveOn }
         var report = AXFlagReplayReport()
         guard enabled, !privateMode, context.backend.isTrusted() else {
             report.leftAlone = context.store.rawNames(matching: AXFlagJournal.isName).count
@@ -106,7 +112,8 @@ public enum AXFlagReplay {
         }
         var kept: [LaunchKey] = []
         for key in decoded.keys {
-            guard isSameFlaggedLaunch(key, context) else {
+            let assistive = key.flag == .enhancedUserInterface && context.assistiveOn()
+            guard !assistive, isSameFlaggedLaunch(key, context) else {
                 report.skipped += 1
                 continue
             }
