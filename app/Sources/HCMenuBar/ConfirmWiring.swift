@@ -32,9 +32,14 @@ final class ConfirmWiring {
     func connectVoice(ask: @escaping (VoiceConfirm.Ask) -> Void, gone: @escaping () -> Void) {
         driver.onVoiceCard = ask
         driver.onCardGone = gone
+        driver.appName = { id in  // MEDIUM: the bundle's own name, not window text
+            NSWorkspace.shared.urlForApplication(withBundleIdentifier: id).map {
+                FileManager.default.displayName(atPath: $0.path).replacingOccurrences(of: ".app", with: "")
+            }
+        }
     }
 
     var voiceAsk: VoiceConfirm.Ask? { driver.voiceAsk }
 
-    func answerSpoken(_ yes: Bool) -> Bool { driver.spoken(yes) }
+    func answerSpoken(card: String, _ yes: Bool) -> Bool { driver.spoken(card: card, yes) }
 }

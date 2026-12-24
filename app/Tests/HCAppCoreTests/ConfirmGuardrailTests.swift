@@ -49,12 +49,17 @@ import Testing
             if file.code.contains(".clicked(") && file.path != "HCMenuBar/ConfirmWiring.swift" {
                 hits.append("\(file.path) clicks the card")
             }
-            // ADR 0083: a spoken answer reaches the card model only through the driver, called only by the
-            // pop-up's wiring (which the app delegate joins to the voice model's closures)
-            if file.code.contains("model.spoken(") && file.path != "HCAppCore/ConfirmDriver.swift" {
+            // ADR 0083 (security pass MEDIUM): a spoken answer reaches the card model only through the driver
+            // (`.spoken(` on any receiver: only the driver and the pop-up's wiring), and the wiring's
+            // `answerSpoken(` only from the app delegate's voice join
+            let spokenAllowed: Set<String> = [
+                "HCAppCore/ConfirmDriver.swift", "HCMenuBar/ConfirmWiring.swift",
+            ]
+            if file.code.contains(".spoken(") && !spokenAllowed.contains(file.path) {
                 hits.append("\(file.path) answers the card by voice")
             }
-            if file.code.contains("driver.spoken(") && file.path != "HCMenuBar/ConfirmWiring.swift" {
+            let answerAllowed: Set<String> = ["HCMenuBar/ConfirmWiring.swift", "HCMenuBar/AppDelegate.swift"]
+            if file.code.contains("answerSpoken(") && !answerAllowed.contains(file.path) {
                 hits.append("\(file.path) answers the card by voice")
             }
             let voiceOrBar = ["PTT", "Voice", "TaskBar", "Hotkey", "PushToTalk", "Mic"].contains {
@@ -79,8 +84,14 @@ import Testing
             path: "HCAppCore/TaskBarModel.swift",
             code: "send(.confirmReply(card: c, actionID: a, decisionID: d, answer: .yes))")
         #expect(!Self.replyHits([built]).isEmpty)
-        let spoken = AppSources.File(path: "HCAppCore/PTTCard.swift", code: "driver.model.spoken(true)")
-        #expect(Self.replyHits([spoken]).contains("HCAppCore/PTTCard.swift answers the card by voice"))
+        for (path, code) in [
+            ("HCAppCore/PTTCard.swift", "driver.model.spoken(card: c, true)"),
+            ("HCAppCore/PTTModel.swift", "x.spoken(card: c, true)"),
+            ("HCMenuBar/PTTWiring.swift", "confirm?.answerSpoken(card: c, true)"),
+        ] {
+            let planted = AppSources.File(path: path, code: code)
+            #expect(Self.replyHits([planted]).contains("\(path) answers the card by voice"), "\(path)")
+        }
     }
 
     // --- G-C8 ---------------------------------------------------------------------------------------------

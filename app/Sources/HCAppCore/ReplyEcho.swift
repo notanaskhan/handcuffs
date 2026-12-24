@@ -19,6 +19,9 @@ public struct ReplyEcho: Sendable, Equatable {
     public static let cutIns: Set<String> = ["stop", "cancel", "wait", "pause"]
     /// Words that aren't in the reply needed before the user counts (one stray word is too easily noise).
     public static let minNewWords = 2
+    /// Security pass MEDIUM: and at least this many words in all (a short exclamation from a video or a call
+    /// doesn't cut Atlas off; a stop word always does).
+    public static let minWords = 3
     /// Up to this many words are echo only as a run of the reply in order; longer stretches by overlap.
     static let shortRun = 3
     /// The share of heard words found in the reply above which a longer stretch is echo.
@@ -59,7 +62,8 @@ public struct ReplyEcho: Sendable, Equatable {
             return .echo
         }
         let spoken = Set(words)
-        return real.filter { !spoken.contains($0) }.count >= Self.minNewWords ? .user : .nothing
+        let new = real.filter { !spoken.contains($0) }.count
+        return new >= Self.minNewWords && real.count >= Self.minWords ? .user : .nothing
     }
 
     /// The words appear in the reply, in order, next to each other.

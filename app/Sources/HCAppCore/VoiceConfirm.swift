@@ -20,36 +20,50 @@ public enum VoiceConfirm {
         case nothing
     }
 
-    /// A card voice may answer, as the voice side sees it: its id and the two ways of asking.
+    /// A card voice may answer, as the voice side sees it: its id, its kind, the spoken question and re-ask,
+    /// and the caption that says the answer words. The spoken lines never contain an answer phrase (security
+    /// pass B1): Atlas's own voice can't answer its own question.
     public struct Ask: Sendable, Equatable {
         public let card: String
+        public let kind: Kind
         public let question: String
         public let again: String
+        public let caption: String
     }
 
-    public static func ask(_ show: AppChannelCodec.ConfirmShow) -> Ask? {
-        guard let first = question(show), let second = question(show, again: true) else { return nil }
-        return Ask(card: show.card, question: first, again: second)
-    }
-
-    /// The gate's send row (its rule and name-floor ids).
-    public static let sendRules: Set<String> = [
-        "always_confirm.send", "name_floor.send", "name_floor.submit",
-    ]
-    /// The gate's delete row (a delete control, a files trash of more than 10 items).
+    /// The gate's send row. Not `name_floor.submit` (security pass MEDIUM: a generic Submit can be a checkout).
+    public static let sendRules: Set<String> = ["always_confirm.send", "name_floor.send"]
+    /// The gate's delete row; voice only for a files trash, whose trusted action line has the count.
     public static let deleteRules: Set<String> = ["always_confirm.delete", "name_floor.delete"]
 
-    /// Spoken yes (whole utterance, normalised: lowercase, no punctuation; a leading name dropped).
-    public static let yesPhrases: Set<String> = [
-        "yes", "yeah", "yep", "yup", "sure", "ok", "okay", "go ahead", "go", "do it", "send", "send it",
-        "yes send it", "yes please", "yes go ahead", "confirm", "delete", "delete it", "yes delete it",
-        "si", "sí", "oui", "ja", "sim", "sì", "да", "はい", "是", "نعم", "हाँ", "haan",
+    /// Security pass B2: only deliberate phrases that name the action, whole utterance, folded like
+    /// `ReplyEcho.words` (case, punctuation, diacritics); never a bare "yes" / "ok" / "sure" (a room, a video or
+    /// a call says those). English, Spanish, French, German, Italian, Portuguese, Dutch.
+    public static let sendPhrases: Set<String> = [
+        "send it", "yes send it", "yes send", "send it please", "yes please send it",
+        "envialo", "si envialo", "envoie le", "envoiele", "oui envoie le", "oui envoie",
+        "schick es", "ja schick es", "ja senden", "invialo", "si invialo", "envia", "sim envia",
+        "pode enviar",
+        "verstuur het", "ja verstuur het", "ja versturen",
     ]
-    /// Spoken no.
+    public static let deletePhrases: Set<String> = [
+        "delete it", "yes delete it", "yes delete", "delete them", "yes delete them", "trash them",
+        "borralo", "si borralo", "borralos", "supprime le", "supprimele", "oui supprime", "losch es",
+        "ja loschen",
+        "eliminalo", "si eliminalo", "apaga", "sim apaga", "verwijder het", "ja verwijderen",
+    ]
+    /// Spoken no (safe whatever said it: it only cancels).
     public static let noPhrases: Set<String> = [
-        "no", "nope", "cancel", "stop", "dont", "don't", "do not", "no thanks", "no cancel", "wait",
-        "not now",
-        "non", "nein", "não", "nao", "нет", "いいえ", "不", "لا", "नहीं", "nahi",
+        "no", "nope", "cancel", "stop", "dont", "do not", "no thanks", "no cancel", "wait", "not now",
+        "non", "nein", "nao", "nee", "annulla", "cancela", "annuler", "abbrechen",
+    ]
+    /// Targets that name a control, not a person or conversation: no voice answer (B3, click only).
+    static let genericTargets: Set<String> = [
+        "send", "submit", "post", "reply", "all", "message", "messages", "body", "ok", "done", "return",
+        "enter",
+        "button", "compose", "new", "chat", "text", "type", "a", "write", "input", "field", "box", "here",
+        "to",
+        "the", "now", "comment", "tweet", "your", "an", "conversation",
     ]
 
     /// What this card asks, or nil when voice may not answer it.
@@ -60,26 +74,62 @@ public enum VoiceConfirm {
         return rules.isDisjoint(with: sendRules) ? .delete : .send
     }
 
-    /// The spoken question. The app name is the card's escaped untrusted field, capped.
-    public static func question(_ show: AppChannelCodec.ConfirmShow, again: Bool = false) -> String? {
-        guard let kind = kind(show) else { return nil }
-        let app = AppText.sanitise(show.appName, max: 40)
-        let place = app.isEmpty ? "" : " in \(app)"
-        let ask =
-            switch kind {
-            case .send: "Send this\(place)? Say yes or no."
-            case .delete: "Delete this\(place)? Say yes or no."
-            }
-        return again ? "Sorry, I didn't catch that. \(ask)" : ask
+    /// The items a files trash moves, from the card's trusted action line (`file trash 14`).
+    static func trashCount(_ action: String) -> Int? {
+        let words = action.split(separator: " ")
+        guard words.count == 3, words[0] == "file", words[1] == "trash", let n = Int(words[2]), n > 0 else {
+            return nil
+        }
+        return n
     }
 
-    public static func answer(_ transcript: String, name: String = AgentName.current) -> Answer {
-        var words = HandsFreeCommand.normalisedWords(TaskInput.clean(transcript))
-            .filter { !HandsFreeCommand.fillers.contains($0) }
+    /// A card field as it may be spoken: escaped by the brain, sanitised and capped; nil when empty.
+    static func spoken(_ field: String, max: Int) -> String? {
+        let trimmed = field.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+        let text = AppText.sanitise(trimmed, max: max)
+        return text == "?" ? nil : text
+    }
+
+    /// The recipient: the card's target, unless it only names a control (B3).
+    static func recipient(_ show: AppChannelCodec.ConfirmShow) -> String? {
+        guard let target = spoken(show.target, max: 40) else { return nil }
+        let words = ReplyEcho.words(target).filter { !$0.isEmpty }
+        guard !words.isEmpty, !words.allSatisfy({ genericTargets.contains($0) }) else { return nil }
+        return target
+    }
+
+    /// The card asked by voice, or nil (click only). `appName` is the name read from the app's bundle (preferred
+    /// over the card's field, MEDIUM).
+    public static func ask(_ show: AppChannelCodec.ConfirmShow, appName: String? = nil) -> Ask? {
+        guard let kind = kind(show) else { return nil }
+        let question: String
+        switch kind {
+        case .send:
+            guard let who = recipient(show) else { return nil }
+            let app = (appName.flatMap { spoken($0, max: 30) } ?? spoken(show.appName, max: 30)).map {
+                " in \($0)"
+            }
+            let what = spoken(show.text, max: 30).map { "\u{2018}\($0)\u{2019}" } ?? "this"
+            question = "Send \(what) to \(who)\(app ?? "")?"
+        case .delete:
+            guard let n = trashCount(show.action) else { return nil }
+            question = "Move \(n) items to the Trash?"
+        }
+        let caption = kind == .send ? AppText.cardSaySend : AppText.cardSayDelete
+        return Ask(
+            card: show.card, kind: kind, question: question,
+            again: "Sorry, I didn\u{2019}t catch that. \(question)", caption: caption)
+    }
+
+    public static func answer(_ transcript: String, kind: Kind, name: String = AgentName.current) -> Answer {
+        var words = ReplyEcho.words(TaskInput.clean(transcript)).filter {
+            !$0.isEmpty && !HandsFreeCommand.fillers.contains($0)
+        }
         _ = HandsFreeCommand.stripName(&words, name: name)
         guard !words.isEmpty else { return .nothing }
         let phrase = words.joined(separator: " ")
-        if yesPhrases.contains(phrase) { return .yes }
+        if (kind == .send ? sendPhrases : deletePhrases).contains(phrase) { return .yes }
         if noPhrases.contains(phrase) { return .no }
         return .unclear
     }

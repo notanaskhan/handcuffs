@@ -18,7 +18,8 @@ extension PTTModel {
         guard let id = activeID, mic.id == id else { return [] }
         switch mic.state {
         case .listening:
-            echoReported(mic)  // ADR 0083: does this mic cancel echo
+            let fellBack = echoReported(mic)  // ADR 0083: does this mic cancel echo
+            if !fellBack.isEmpty { return fellBack }
             watch(PTTWatchdog.listeningWindow)
             if case .finishing = phase {
                 // The client's start raced the key-up (or a bar close): say it again, so the mic closes.
