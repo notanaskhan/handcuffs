@@ -119,3 +119,35 @@ async def test_cu_end_names_the_role_and_the_recovery_share() -> None:
     assert counts["recovery_turns"] == 1 and counts["model_ms"] == 12
     assert counts["cost_micro_usd"] == counts["recovery_cost_micro_usd"] + task.spend.micro_usd()
     assert counts["recovery_cost_micro_usd"] == 2 * task.spend.micro_usd()  # Opus 5.6 costs twice Sonnet 5.6
+
+
+@pytest.mark.asyncio
+async def test_a_task_that_already_sent_is_never_handed_to_the_recovery_model(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Security pass M3: a second model never takes over after a send went out (it could send again)."""
+    from hc.cu import send_hold
+
+    monkeypatch.setattr(send_hold, "posted", lambda session: 1)
+    recovery = FakeCu("never asked")
+    planner = roles(FakeCu(click(1), click(2), "Done."), recovery)
+    await play(rig(planner, hits=["refused", "refused"]))
+    assert recovery.sent == []
+
+
+def test_posted_sends_are_counted_per_session() -> None:
+    from types import SimpleNamespace
+
+    from hc.cu import send_hold
+
+    class S:
+        pass
+
+    session = S()
+    send = SimpleNamespace(decision=SimpleNamespace(rule_ids=("always_confirm.send",), reasons=()))
+    other = SimpleNamespace(decision=SimpleNamespace(rule_ids=(), reasons=("note:return.search",)))
+    send_hold.spend(session, other, "done")  # type: ignore[arg-type]
+    send_hold.spend(session, send, "not_sent")  # type: ignore[arg-type]
+    assert send_hold.posted(session) == 0
+    send_hold.spend(session, send, "failed")  # type: ignore[arg-type]
+    assert send_hold.posted(session) == 1 and send_hold.is_send(send)  # type: ignore[arg-type]

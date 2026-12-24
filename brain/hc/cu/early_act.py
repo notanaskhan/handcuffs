@@ -15,6 +15,8 @@ the batch isn't run again, and `early_ms` is how long before the task started th
 (first_action_ms is then 0: the action came before the end of speech).
 """
 
+import contextlib
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any, Final
 
@@ -42,6 +44,35 @@ class EarlyRan:
     first_at: float | None = None
 
 
+class Cancel:
+    """Security pass M1/M5: an early run's cancel (an Esc, a new press, other words, a mismatched final, Atlas
+    starting to speak). No further step runs once set; hooks (the session scope's cancel) run at once."""
+
+    def __init__(self) -> None:
+        self.acting = False  # steps are running: the asyncio task is never cancelled mid-step
+        self.cancelled = False
+        self._hooks: list[Callable[[], object]] = []
+
+    def on_cancel(self, hook: Callable[[], object]) -> None:
+        if self.cancelled:
+            _call(hook)
+        else:
+            self._hooks.append(hook)
+
+    def cancel(self) -> None:
+        if self.cancelled:
+            return
+        self.cancelled = True
+        hooks, self._hooks = self._hooks, []
+        for hook in hooks:
+            _call(hook)
+
+
+def _call(hook: Callable[[], object]) -> None:
+    with contextlib.suppress(Exception):
+        hook()
+
+
 @dataclass
 class EarlyIO:
     inbox: Any
@@ -58,10 +89,11 @@ class EarlyRunner(Runner):
         return NOT_EARLY
 
 
-async def run(session: Any, inbox: Any, client: Any, state: State,
-              batch: tuple[dict[str, Any], ...]) -> EarlyRan | None:  # fmt: skip
+async def run(session: Any, inbox: Any, client: Any, state: State, batch: tuple[dict[str, Any], ...],
+              cancel: Cancel | None = None) -> EarlyRan | None:  # fmt: skip
     """Run `batch` on `session` (claimed and begun here; claims released and the turn ended after). None when
-    nothing was posted: the task then runs the batch itself, through its own session."""
+    nothing was posted: the task then runs the batch itself, through its own session. `cancel` is checked
+    before every step; an exception after a post still reports what ran (security pass M6: never re-run)."""
     from hc.cu.loop import _begin  # the loop's own turn start (Live only when armed)
 
     if session.claim_target() is not None:
@@ -74,10 +106,13 @@ async def run(session: Any, inbox: Any, client: Any, state: State,
         results: list[CuResult] = []
         failed = False
         for call in batch:
-            if failed or session.stopped:
+            if failed or session.stopped or (cancel is not None and cancel.cancelled):
                 results.append(_halt(call))
                 continue
-            got = await runner.run(call)
+            try:
+                got = await runner.run(call)
+            except Exception:  # M6: whatever landed before stays landed; the rest is halted
+                got = _halt(call)
             results.append(got)
             failed = got.is_error
         first = state.first_action_ms

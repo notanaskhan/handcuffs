@@ -28,7 +28,7 @@ from typing import Any
 
 from hc.core.action import Verb
 from hc.core.ids import TurnId
-from hc.cu import ask, calls, early_act, escalate, finish, labels, unchanged, yield_wait
+from hc.cu import ask, calls, early_act, escalate, finish, labels, send_hold, unchanged, yield_wait
 from hc.cu import settled as batch_kinds
 from hc.cu.actions import TOOLSET
 from hc.cu.calls import HALT, Runner, State, capture, image_of
@@ -131,7 +131,7 @@ class CuTask:
         runner = Runner(session, io, client, self.state, TurnId.new(), cap=settings.max_steps,
                         diag=getattr(progress, "diag", None), run=getattr(progress, "run", ""))  # fmt: skip
         runner.spoke = lambda: self._more(session, settings)  # ADR 0081: speech cancels a send countdown
-        steps_before = self.state.steps
+        steps_before = self.state.steps - self.early_steps if early is not None else self.state.steps  # M7
         if early is not None and early.ran is not None:  # ADR 0086: ran early; never run twice
             results = list(early.ran.results)
             runner.kinds, runner.posted = list(early.ran.kinds), early.ran.posted
@@ -166,7 +166,8 @@ class CuTask:
                 and batch_kinds.ends(runner.kinds) and not session.ctx.asked.needs_look):  # fmt: skip
             self.done_auto = 1  # ADR 0081 item 7: deterministic steps that all ran need no look
             return self._said(settings, Finish(Verb.DONE, finish.summary({}, said)))
-        if looping and self.roles.after_batch(results, unchanged=still):  # ADR 0086: stuck: recovery role
+        sent = send_hold.posted(session) > 0  # security pass M3: a task that sent is never handed over
+        if looping and not sent and self.roles.after_batch(results, unchanged=still):  # ADR 0086: recovery
             self.provider, self.history, self.pending = self.roles.provider, None, ()
             _progressed(progress)  # the recovery model gets its own no-progress budget
             return Again(ran=len(reply.calls))

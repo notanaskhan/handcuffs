@@ -5,7 +5,8 @@ has finished speaking.
 is complete." The early opening's reply (hc.cu.prewarm) may be executed early only when its batch (a trailing
 `task_done` aside, which is not an action) consists solely of these custom tools:
 - `launch` {app}: open or switch to an app;
-- `open_url` {url, app?}: a web address in the browser (a new tab or page);
+- `open_url` {url, app?}: a site's front page in the browser (security pass M2: no path beyond `/`, no query
+  and no fragment, so never a search or a page the model built before the request is complete);
 - `space_left` / `space_right`: switch Spaces;
 - `window` {action: full_screen | exit_full_screen}: the app's window full screen (not minimise or tile).
 
@@ -15,6 +16,7 @@ and only a plain allow is posted early (hc.cu.early_act); anything else stops th
 """
 
 from typing import Any, Final
+from urllib.parse import urlsplit
 
 from hc.cu import finish
 
@@ -39,7 +41,25 @@ def _opener(call: Any) -> bool:
     name = call.get("name")
     if name not in OPENERS:
         return False
+    data = call.get("input")
     if name == "window":
-        data = call.get("input")
         return isinstance(data, dict) and data.get("action") in WINDOW_ACTIONS
+    if name == "open_url":
+        return isinstance(data, dict) and _front_page(data.get("url"))
     return True
+
+
+def _front_page(url: Any) -> bool:
+    if not isinstance(url, str):
+        return False
+    try:
+        parts = urlsplit(url)
+    except ValueError:
+        return False
+    return (
+        bool(parts.hostname)
+        and parts.path in ("", "/")
+        and not parts.query
+        and not parts.fragment
+        and ("?" not in url and "#" not in url)
+    )

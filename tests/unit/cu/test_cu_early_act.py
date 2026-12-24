@@ -4,6 +4,7 @@ through the gate; the task that claims it never runs them twice. Anything else w
 different final starts fresh from a new screenshot (what was opened stays)."""
 
 import asyncio
+import contextlib
 from dataclasses import replace
 from typing import Any
 
@@ -25,7 +26,7 @@ def extra(name: str, n: int = 1, **data: Any) -> dict[str, Any]:
 
 
 LAUNCH = extra("launch", app="Safari")
-URL = extra("open_url", url="https://www.youtube.com/results?search_query=lofi")
+URL = extra("open_url", url="https://www.youtube.com/")
 
 
 def client(run: CuRun) -> CuClient:
@@ -36,13 +37,13 @@ def actor(run: CuRun) -> Any:
     """The tree's actor on the rig: a second (early) session on the same link, keys and stop switch."""
     made: list[Session] = []
 
-    async def act(state: State, cu: Any, batch: tuple[dict[str, Any], ...]) -> Any:
+    async def act(state: State, cu: Any, batch: tuple[dict[str, Any], ...], cancel: Any = None) -> Any:
         session = Session(target=SAFARI, self_bundle_ids=frozenset(), emit=lambda _: None,
                           tickets=run.keys.issuer(), clock=FakeClock(), ui_language="en",
                           stop=run.session.stop_switch, live=lambda: True, acts=run.link.sender)  # fmt: skip
         session.ctx = replace(session.ctx, labels=SENDS_ON)
         made.append(session)
-        return await early_act.run(session, run.link.inbox, cu, state, batch)
+        return await early_act.run(session, run.link.inbox, cu, state, batch, cancel)
 
     act.made = made  # type: ignore[attr-defined]
     return act
@@ -158,7 +159,7 @@ async def test_the_tree_acts_early_only_live_idle_and_with_a_front_app(
     state = SimpleNamespace(shot=SimpleNamespace(result=SimpleNamespace(body=SimpleNamespace(context=ctx))))
     monkeypatch.setattr(early_session, "build_session", lambda **kw: built.append(kw))
     act = early_session.actor(tree, None, None, frozenset(), None)
-    assert await act(state, None, (LAUNCH,)) is None and built == []
+    assert await act(state, None, (LAUNCH,), early_act.Cancel()) is None and built == []
 
 
 async def test_a_drop_while_acting_lets_the_step_finish_and_the_next_claim_waits_for_it() -> None:
@@ -166,7 +167,7 @@ async def test_a_drop_while_acting_lets_the_step_finish_and_the_next_claim_waits
     provider = FakeCu((LAUNCH,), "Done.")
     run = rig(provider)
 
-    async def slow(state: State, cu: Any, batch: Any) -> Any:
+    async def slow(state: State, cu: Any, batch: Any, cancel: Any) -> Any:
         await gate.wait()
         return None
 
@@ -174,11 +175,129 @@ async def test_a_drop_while_acting_lets_the_step_finish_and_the_next_claim_waits
     prewarm.begin("open safari", provider, client(run), act=slow)
     await asyncio.sleep(0.02)
     task = prewarm._slot[1]  # type: ignore[index]
+    phase = prewarm._phase
     prewarm.drop()  # the user kept talking with other words
     await asyncio.sleep(0)
     assert not task.cancelled() and not task.done()
+    assert phase.cancelled and prewarm._settling == [task]  # M5: cancelled (no further step), then awaited
     claim = asyncio.ensure_future(prewarm.claim("something else"))
     await asyncio.sleep(0.02)
     assert not claim.done()  # waits for the opening step to land before a fresh start
     gate.set()
     assert await claim is None and task.done() and not task.cancelled()
+
+
+@pytest.mark.parametrize("url", [
+    "https://www.youtube.com/results?search_query=lofi", "https://example.com/#x", "https://example.com/a/b",
+    "https://example.com/?", "https://example.com/search", 42,
+])  # fmt: skip
+def test_early_open_url_is_a_front_page_only(url: Any) -> None:
+    """Security pass M2: never a model-built query, path or fragment before the request is complete."""
+    assert early_gate.opening_batch((extra("open_url", url=url),)) is None
+    assert early_gate.opening_batch((extra("open_url", url="https://example.com"),)) is not None
+
+
+async def test_a_cancel_between_steps_halts_the_rest() -> None:
+    """Security pass M1: an Esc mid-batch: the step in flight lands, nothing after it runs."""
+    provider = FakeCu()
+    run = rig(provider)
+    cancel = early_act.Cancel()
+    act = actor(run)
+    shot_state = State()
+    from hc.cu.calls import capture
+
+    await capture(client(run), shot_state)
+    sent_before = len(run.link.of("input"))
+    orig = run.link.send
+
+    async def send(message: Any) -> None:
+        await orig(message)
+        if message.type == "input":
+            cancel.cancel()  # the Esc arrives while the first step lands
+
+    run.link.send = send  # type: ignore[method-assign]
+    run.link.sender._send = send  # type: ignore[union-attr]
+    got = await act(shot_state, client(run), (LAUNCH, URL), cancel)
+    assert len(run.link.of("input")) - sent_before == 1
+    assert got is not None and got.results[1].text.startswith("Not executed")
+
+
+async def test_an_error_after_a_post_still_reports_what_ran() -> None:
+    """Security pass M6: a step that raises after an earlier one landed: the batch counts as ran."""
+    provider = FakeCu()
+    run = rig(provider)
+    state = State()
+    from hc.cu.calls import capture
+
+    await capture(client(run), state)
+    calls_seen: list[str] = []
+    real = early_act.EarlyRunner.run
+
+    async def flaky(self: Any, call: dict[str, Any]) -> Any:
+        calls_seen.append(call["name"])
+        if len(calls_seen) == 2:
+            raise RuntimeError("boom")
+        return await real(self, call)
+
+    early_act.EarlyRunner.run = flaky  # type: ignore[method-assign]
+    try:
+        got = await actor(run)(state, client(run), (LAUNCH, URL), early_act.Cancel())
+    finally:
+        early_act.EarlyRunner.run = real  # type: ignore[method-assign]
+    assert got is not None and got.posted == 1 and got.results[1].is_error
+
+
+async def test_early_steps_count_toward_the_run_step_cap() -> None:
+    """Security pass M7: with max_steps 1 the early launch uses the only step; the next one is capped."""
+    provider = FakeCu((LAUNCH,), (call("left_click", coordinate=[5, 5]),), "Done.")
+    run = rig(provider)
+    prewarm = await early(run, "open safari and")
+    await play(run, "open Safari and", prewarm=prewarm, max_steps=1)
+    assert inputs(run) == ["launch"]
+
+
+async def test_the_early_session_takes_the_decisions_job_and_a_cancel_halts_it(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Security pass M4: built like a task's session (the route's decisions job) and halted by a cancel."""
+    from types import SimpleNamespace
+
+    from hc.session import early_session
+
+    class Fake:
+        replaced = False
+        halted = 0
+        apps = None
+
+        def halt(self) -> None:
+            self.halted += 1
+
+        async def aclose(self) -> None:
+            return None
+
+    fake, seen = Fake(), {}
+    cancel = early_act.Cancel()
+
+    def build(**kw: Any) -> Any:
+        seen.update(kw)
+        return fake
+
+    async def run_early(*args: Any) -> Any:
+        cancel.cancel()  # an Esc while the step runs
+        return None
+
+    monkeypatch.setattr(early_session, "build_session", build)
+    monkeypatch.setattr(early_session.early_act, "run", run_early)
+    monkeypatch.setattr(early_session.task_apps, "for_session", lambda *a, **k: None)
+    monkeypatch.setattr(early_session.task_apps, "bound", lambda router, apps: contextlib.nullcontext())
+    tree = SimpleNamespace(live=lambda: True, tasks=SimpleNamespace(busy=False, task_seq=3),
+                           switch=SimpleNamespace(stopped=False), cfg=SimpleNamespace(clock=FakeClock()),
+                           act_sender=lambda link: "sender")  # fmt: skip
+    link = SimpleNamespace(issuer="keys", timing=None, authed=SimpleNamespace(result=lambda: None))
+    ctx = SimpleNamespace(bundle_id="com.apple.Safari", app="Safari")
+    state = SimpleNamespace(shot=SimpleNamespace(result=SimpleNamespace(body=SimpleNamespace(context=ctx))))
+    decisions = object()
+    act = early_session.actor(tree, link, SimpleNamespace(inbox=None), frozenset(), None)
+    await act(state, None, (LAUNCH,), cancel, decisions)
+    assert seen["decisions"] is decisions and seen["task_seq"] == 4 and seen["acts"] == "sender"
+    assert fake.halted == 1 and fake.replaced

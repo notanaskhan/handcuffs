@@ -83,18 +83,13 @@ class Opening:
     ran: early_act.EarlyRan | None = None  # ADR 0086: the batch already ran early (opening steps only)
 
 
-@dataclass
-class _Phase:
-    acting: bool = False  # the early opening is running steps: never cancelled mid-step
-
-
 class Prewarm:
     """One per app tree; at most one early opening at a time."""
 
     def __init__(self) -> None:
         self._slot: tuple[str, asyncio.Task[Opening | None], float] | None = None
-        self._phase = _Phase()
-        self._settling: asyncio.Task[Opening | None] | None = None  # a dropped opening still acting
+        self._phase = early_act.Cancel()
+        self._settling: list[asyncio.Task[Opening | None]] = []  # dropped openings still acting
         self.hits = 0
         self.misses = 0
 
@@ -107,7 +102,7 @@ class Prewarm:
         if self.running(wanted):
             return True
         self.drop()
-        self._phase = _Phase()
+        self._phase = early_act.Cancel()
         task = asyncio.ensure_future(_open(task_text(text), provider, client, act, self._phase))
         self._slot = (wanted, task, time.monotonic())
         return True
@@ -153,26 +148,35 @@ class Prewarm:
         got.head_start_ms = head_start
         return got
 
+    def cancel_acts(self) -> None:
+        """Atlas started speaking: an early run takes no further step (its opening stays usable)."""
+        self._phase.cancel()
+
     def drop(self) -> None:
         slot, self._slot = self._slot, None
         if slot is not None:
             self._cancel(slot[1])
+        self._phase.cancel()  # security pass M1: an Esc or a new press stops an early run between steps
 
     def _cancel(self, task: asyncio.Task[Opening | None]) -> None:
-        if self._phase.acting and not task.done():
-            self._settling = task  # never cancelled mid-step: it finishes, the next claim waits for it
+        """Security pass M1/M5: an acting opening is cancelled (no further step; its session halted) but its
+        asyncio task is never cancelled mid-step: it is kept so the next claim waits for it to land."""
+        acting = self._phase.acting and not task.done()
+        self._phase.cancel()
+        if acting:
+            self._settling.append(task)
         else:
             task.cancel()
 
     async def _settle(self) -> None:
-        settling, self._settling = self._settling, None
-        if settling is not None:
+        settling, self._settling = self._settling, []
+        for task in settling:
             with contextlib.suppress(Exception):
-                await asyncio.wait_for(asyncio.shield(settling), SETTLE_S)
+                await asyncio.wait_for(asyncio.shield(task), SETTLE_S)
 
 
 async def _open(text: str, provider: Any, client: Any, act: Any = None,
-                phase: _Phase | None = None) -> Opening | None:  # fmt: skip
+                phase: early_act.Cancel | None = None) -> Opening | None:  # fmt: skip
     state = State()
     with contextlib.suppress(Exception):
         shot, _ = await capture(client, state)
@@ -186,8 +190,10 @@ async def _open(text: str, provider: Any, client: Any, act: Any = None,
         opening_ = Opening(history=history, state=state, reply=reply, tag=tag, head_start_ms=0)
         batch = early_gate.opening_batch(reply.calls) if act is not None else None
         if batch is not None and reply.stop_reason != "refusal":
-            if phase is not None:
-                phase.acting = True
-            opening_.ran = await act(state, client, batch)  # ADR 0086: each step gated (hc.cu.early_act)
+            phase = phase if phase is not None else early_act.Cancel()
+            if phase.cancelled:
+                return opening_
+            phase.acting = True
+            opening_.ran = await act(state, client, batch, phase)  # ADR 0086: each step gated (early_act)
         return opening_
     return None

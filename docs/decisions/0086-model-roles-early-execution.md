@@ -54,6 +54,26 @@ Baseline on this Mac before this change (264 vision tasks, 2026-12-23..25): firs
   the same steps" after 3 continuation turns. A batch whose steps all ran and moved the screen now resets it
   (and an escalation gives the recovery model its own budget).
 
+## Security pass 2026-12-25
+- HIGH (raw partials): the relay's partials skip the app's filters (Atlas's own voice, room audio, stop words),
+  so the early ACTION (the read-only opening is unchanged) now starts only from the settle timer, never from
+  `warmed` (the speech pause), only on a partial `early_plan.act_ok` accepts (settled, at least 3 real words,
+  no hold or stop word: stop, cancel, wait, pause, don't, no, not, never mind, undo, listening), and never
+  while Atlas is speaking or within 1.5 s after. The app tells the brain: **app channel 1.15** `speaking{on}`
+  (exact bool), sent by PTTModel's `speaking` (PTTWiring forwards it; no refusal shown when no tree). Atlas
+  starting to speak cancels an early run between steps. The guard is re-checked when the reply arrives.
+- M1: an Esc, a new press or other words cancel an early run before its next step (`early_act.Cancel`).
+- M2: an early `open_url` is a site's front page only (no path beyond `/`, no query, no fragment).
+- M3: a task that posted a send-class step (a send rule fired or noted) never escalates
+  (`send_hold.posted`).
+- M4: the early session gets the route's decisions job; a cancel marks it replaced and halts it, as a task
+  scope does (only hc/cli/app_tasks.py builds TaskScopes, guardrail G-R5, so it does those two steps itself).
+- M5: a mismatch or drop cancels a still-acting early run, then waits for every such run (`_settling` list)
+  before the task's fresh screenshot.
+- M6: an exception after a post halts the rest and still reports the batch as ran (never re-run); a failing
+  session close never loses the result.
+- M7: early steps count toward the run's step cap.
+
 ## Needs a live measurement
 Early-opening hit rate and `early_ms` on real speech; whether opening steps land before the end of speech
 (p50 target < 1 s end of speech -> first action); escalation rate, recovery pass rate and cost; whether the

@@ -5,8 +5,10 @@ One JSON object per line: `{"v": 1, "type": ..., "body": {...}}`, no other keys,
   `follows`, the running task's id, when the speech continues it: hc.session.follow_ups), `stop{}`, `bye{}`,
   (v1.2,
   F102) `listen{id, op, app}` for push-to-talk (`app` on `start` only), and (v1.4, F153) `confirm_view` /
-  `confirm_reply` for the confirmation pop-up (hc.app.confirm_messages). There is no live, arm or consent
-  field (F101 I5); F120 (1.5) adds none: Live comes only from the spawn (session_cmd.LIVE_ENV).
+  `confirm_reply` for the confirmation pop-up (hc.app.confirm_messages), and (1.15, ADR 0086)
+  `speaking{on}`: Atlas's own voice started (true) or ended (false), so nothing acts on partial speech then.
+  There is no live, arm or consent field (F101 I5); F120 (1.5) adds none: Live comes only from the spawn
+  (session_cmd.LIVE_ENV).
 - brain → app: `state{seq, phase, mode, agent{id, name}, app{bundle_id, name} | null[, live_block]}` (a full
   snapshot each time; F120 1.5: `live_block` only when something keeps Live off; F188 1.6: `labels{sends,
   spends}`, the Sends and Spends labels the session's gate uses, exact bools), `ended{reason}` (F120:
@@ -78,7 +80,14 @@ class Listen:
     app: str | None  # the target bundle id on `start`; None otherwise
 
 
-AppMessage = Task | Stop | Bye | Listen | ConfirmView | ConfirmReply
+@dataclass(frozen=True, slots=True)
+class Speaking:
+    """1.15 (ADR 0086): Atlas's spoken answer or question started (`on`) or ended. Exact bool."""
+
+    on: bool
+
+
+AppMessage = Task | Stop | Bye | Listen | ConfirmView | ConfirmReply | Speaking
 
 
 @dataclass(frozen=True, slots=True)
@@ -170,6 +179,11 @@ def decode(line: bytes) -> AppMessage:
     if kind == "confirm_reply":
         body = _exact(top["body"], {"card", "action_id", "decision_id", "answer"}, "confirm_reply")
         return decode_reply(body, ChannelError)
+    if kind == "speaking":
+        on = _exact(top["body"], {"on"}, "speaking")["on"]
+        if type(on) is not bool:
+            raise ChannelError("speaking.on: not a bool")
+        return Speaking(on=on)
     if kind == "stop":
         _exact(top["body"], set(), "stop")
         return Stop()

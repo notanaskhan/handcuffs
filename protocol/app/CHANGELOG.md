@@ -145,3 +145,10 @@ bundle, so a version mismatch is refused (the brain ends the tree with `ended{er
   back to the raw mic). Closed values, never text. The app lets speech through while Atlas talks (spoken
   barge-in) only while it is `cancelled`. Fixtures: valid `mic_listening_echo_{cancelled,raw}`, invalid
   `mic_echo_unknown`; every `mic` fixture carries `echo`.
+
+## 1.15 (model roles / act on partial speech, ADR 0086, 2026-12-25)
+- app → brain: `speaking{on}` (exact bool): Atlas's own voice (a spoken answer or a card's question) started
+  (`true`) or ended (`false`, also when cut off by the user's voice or a press). The brain runs no early opening
+  step (act on partial speech) while Atlas talks or within 1.5 s after, so its own words or the room can't open
+  anything. Closed value, never text. Fixtures: valid `speaking_on`, `speaking_off`; invalid
+  `speaking_not_bool`, `speaking_extra_key`.

@@ -28,11 +28,10 @@ are the Live tree's LiveState and act sender (guardrails G-L1/G-L2 replace F153'
 events carry screen text) is discarded here, never written anywhere (S-14); only the F180 progress feed's
 fields and the pop-up's own card reach the app.
 
-Push-to-talk (F102, ADR 0043): the app's `listen` goes to the tree's VoiceRelay (hc.app.voice), which relays
-it to the client and the client's statuses and transcripts back as `mic` / `heard`. The [stt] route is read
-once, here, when the tree starts. A press warms a route that WarmRoute holds for the next task for the same
-app; `Tree.route` is the one place an app tree gets its planner route. A transcript never becomes a task
-here: only the app's `task` does.
+Push-to-talk (F102, ADR 0043): `listen` goes to the VoiceRelay (hc.app.voice), which relays it to the client
+and statuses and transcripts back as `mic` / `heard`; [stt] is read once, at start. A press warms a route
+WarmRoute holds for the next task for that app; `Tree.route` is the one place a tree gets its planner route;
+only the app's `task` becomes a task (never a transcript). 1.15 `speaking` goes to EarlyPlan (ADR 0086).
 """
 
 import asyncio
@@ -241,6 +240,8 @@ class Tree:
         if isinstance(message, channel.Listen):
             self.early.listen(message.op)
             self.voice.listen(message)  # the relay refuses a start after a stop or a bye itself
+        elif isinstance(message, channel.Speaking):
+            self.early.spoke(message.on)  # app channel 1.15 (ADR 0086): no early action while Atlas talks
         elif isinstance(message, channel.Stop):
             self.switch.stop("button")
         elif isinstance(message, channel.Bye):
