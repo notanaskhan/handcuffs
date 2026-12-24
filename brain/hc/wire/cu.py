@@ -17,6 +17,7 @@ from typing import Annotated, Literal, Self
 
 from pydantic import Field, StringConstraints, model_validator
 
+from hc.wire.integration import IntegrationArgs, IntegrationOutcome
 from hc.wire.common import (
     ActionId,
     AppTarget,
@@ -40,11 +41,11 @@ Mods = Annotated[str, StringConstraints(pattern=r"^(cmd|ctrl|alt|shift)(\+(cmd|c
 Member = Literal["left_click", "right_click", "middle_click", "double_click", "triple_click", "mouse_move",
                  "left_click_drag", "left_mouse_down", "left_mouse_up", "scroll", "type", "key", "hold_key",
                  "launch", "paste", "open_url", "spotlight", "space_left", "space_right", "media",
-                 "window", "files"]  # fmt: skip
+                 "window", "files", "integration"]  # fmt: skip
 InputReason = Literal["stopped", "not_armed", "bad_ticket", "expired", "replayed", "replaced", "busy",
                       "private_mode", "wrong_app", "stale", "out_of_range", "secure_field", "user_active",
                       "unsupported", "failed", "gone", "private_window", "not_running", "off_limits",
-                      "not_found", "exists"]  # fmt: skip
+                      "not_found", "exists", "no_access"]  # fmt: skip
 ScreenReason = Literal["private_mode", "denied_app", "no_permission", "failed", "stopped", "private_window"]
 HitReason = Literal["stale", "out_of_range", "private_mode", "denied_app", "stopped", "private_window"]
 Container = Literal["none", "sheet", "dialog", "popover"]
@@ -249,6 +250,7 @@ class InputArgs(Wire):
     duration_ms: Annotated[int, Field(ge=0, le=10000)] | None
     mods: Mods | None
     files: FileArgs | None  # v1.18 (ADR 0079): member `files` only
+    integration: IntegrationArgs | None  # v1.22 (ADR 0085): member `integration` only
 
 
 class InputBody(Wire):
@@ -271,6 +273,7 @@ class InputResultBody(Wire):
     reason: InputReason | None
     ms: Annotated[int, Field(ge=0, le=600000)] | None
     files: FileOutcome | None  # v1.18 (ADR 0079): a `files` step's answer
+    integration: IntegrationOutcome | None  # v1.22 (ADR 0085): an `integration` step's answer
     # v1.20 (ADR 0082): whether the front window's accessibility snapshot changed after a done pointer or key
     # step (null: unknown, not measured, or not done)
     changed: bool | None

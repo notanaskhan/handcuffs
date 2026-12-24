@@ -2906,7 +2906,8 @@
         "repeat",
         "duration_ms",
         "mods",
-        "files"
+        "files",
+        "integration"
       ],
       "properties": {
         "point": {
@@ -3012,6 +3013,16 @@
               "type": "null"
             }
           ]
+        },
+        "integration": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/integration_args"
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       }
     },
@@ -3077,7 +3088,8 @@
             "space_right",
             "media",
             "window",
-            "files"
+            "files",
+            "integration"
           ]
         },
         "args": {
@@ -3107,7 +3119,8 @@
         "reason",
         "ms",
         "files",
-        "changed"
+        "changed",
+        "integration"
       ],
       "properties": {
         "action_id": {
@@ -3146,7 +3159,8 @@
                 "not_running",
                 "off_limits",
                 "not_found",
-                "exists"
+                "exists",
+                "no_access"
               ]
             },
             {
@@ -3180,6 +3194,16 @@
           "anyOf": [
             {
               "$ref": "#/$defs/file_outcome"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "integration": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/integration_outcome"
             },
             {
               "type": "null"
@@ -3587,6 +3611,504 @@
         "id": {
           "type": "string",
           "pattern": "^[0-9]{1,20}:[0-9]{1,20}(?!\\n)$"
+        }
+      }
+    },
+    "integration_minute": {
+      "type": "string",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}(?!\\n)$"
+    },
+    "integration_id": {
+      "type": "string",
+      "pattern": "^[!-~]{1,300}(?!\\n)$"
+    },
+    "integration_line": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200,
+      "pattern": "^[^\\u0000-\\u001f\\u007f]+(?!\\n)$"
+    },
+    "integration_judged": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "has_attendees",
+        "start",
+        "end"
+      ],
+      "properties": {
+        "has_attendees": {
+          "type": "boolean"
+        },
+        "start": {
+          "$ref": "#/$defs/integration_minute"
+        },
+        "end": {
+          "$ref": "#/$defs/integration_minute"
+        }
+      }
+    },
+    "integration_args": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "capability",
+        "op",
+        "purpose",
+        "span",
+        "start",
+        "end",
+        "id",
+        "title",
+        "collection",
+        "location",
+        "notes",
+        "due",
+        "name",
+        "judged"
+      ],
+      "properties": {
+        "capability": {
+          "type": "string",
+          "enum": [
+            "calendar",
+            "reminders",
+            "contacts"
+          ]
+        },
+        "op": {
+          "type": "string",
+          "enum": [
+            "stat",
+            "list",
+            "create",
+            "move",
+            "delete",
+            "complete",
+            "resolve"
+          ]
+        },
+        "purpose": {
+          "anyOf": [
+            {
+              "type": "string",
+              "enum": [
+                "move",
+                "delete"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "span": {
+          "anyOf": [
+            {
+              "type": "string",
+              "enum": [
+                "today",
+                "tomorrow",
+                "this_week",
+                "overdue",
+                "all",
+                "range"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "start": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/integration_minute"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "end": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/integration_minute"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "id": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/integration_id"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "title": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/integration_line"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "collection": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/integration_line"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "location": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/integration_line"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "notes": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2000
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "due": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/integration_minute"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "name": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/integration_line"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "judged": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/integration_judged"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "integration_event": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "title",
+        "start",
+        "end",
+        "all_day",
+        "location",
+        "calendar",
+        "has_attendees",
+        "join_link"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/integration_id"
+        },
+        "title": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "start": {
+          "$ref": "#/$defs/integration_minute"
+        },
+        "end": {
+          "$ref": "#/$defs/integration_minute"
+        },
+        "all_day": {
+          "type": "boolean"
+        },
+        "location": {
+          "anyOf": [
+            {
+              "type": "string",
+              "maxLength": 200
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "calendar": {
+          "anyOf": [
+            {
+              "type": "string",
+              "maxLength": 200
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "has_attendees": {
+          "type": "boolean"
+        },
+        "join_link": {
+          "anyOf": [
+            {
+              "type": "string",
+              "maxLength": 500,
+              "pattern": "^https://[!-~]+(?!\\n)$"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "integration_reminder": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "title",
+        "due",
+        "list",
+        "done"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/integration_id"
+        },
+        "title": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "due": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/integration_minute"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "list": {
+          "anyOf": [
+            {
+              "type": "string",
+              "maxLength": 200
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "done": {
+          "type": "boolean"
+        }
+      }
+    },
+    "integration_contact": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "emails",
+        "phones"
+      ],
+      "properties": {
+        "name": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "emails": {
+          "type": "array",
+          "maxItems": 5,
+          "items": {
+            "type": "string",
+            "maxLength": 254
+          }
+        },
+        "phones": {
+          "type": "array",
+          "maxItems": 5,
+          "items": {
+            "type": "string",
+            "maxLength": 40
+          }
+        }
+      }
+    },
+    "integration_undo": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "op",
+        "id",
+        "start",
+        "end",
+        "event"
+      ],
+      "properties": {
+        "op": {
+          "type": "string",
+          "enum": [
+            "created",
+            "moved",
+            "deleted",
+            "completed"
+          ]
+        },
+        "id": {
+          "$ref": "#/$defs/integration_id"
+        },
+        "start": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/integration_minute"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "end": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/integration_minute"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "event": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/integration_event"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "integration_outcome": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "events",
+        "reminders",
+        "contacts",
+        "more",
+        "item",
+        "undo"
+      ],
+      "properties": {
+        "events": {
+          "anyOf": [
+            {
+              "type": "array",
+              "maxItems": 50,
+              "items": {
+                "$ref": "#/$defs/integration_event"
+              }
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "reminders": {
+          "anyOf": [
+            {
+              "type": "array",
+              "maxItems": 100,
+              "items": {
+                "$ref": "#/$defs/integration_reminder"
+              }
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "contacts": {
+          "anyOf": [
+            {
+              "type": "array",
+              "maxItems": 5,
+              "items": {
+                "$ref": "#/$defs/integration_contact"
+              }
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "more": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 100000
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "item": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/integration_event"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "undo": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/integration_undo"
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       }
     }
