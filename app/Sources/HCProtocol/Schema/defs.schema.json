@@ -588,7 +588,8 @@
       "required": [
         "utterance_id",
         "state",
-        "reason"
+        "reason",
+        "echo"
       ],
       "properties": {
         "utterance_id": {
@@ -601,6 +602,19 @@
           "anyOf": [
             {
               "$ref": "#/$defs/listen_refusal"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "echo": {
+          "anyOf": [
+            {
+              "enum": [
+                "cancelled",
+                "raw"
+              ]
             },
             {
               "type": "null"

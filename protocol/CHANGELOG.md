@@ -147,3 +147,12 @@ Major version `v` lives in every message envelope (plan.md section 3). Additive 
   `[a-z0-9.-]{1,253}`), read by the client at hit time from the nearest AXWebArea's AXURL; null outside web
   content or unread. The gate's assistant-site rule (hc.safety.assistants) reads it.
 - Security pass 2026-12-24 (same minor, before merge): `files.facts` and `files.judged` gain a required `items` (≤ 100 `{path, name ≤ 255, kind: folder | file | app | alias | link | other, inside: 0–10,000 | null, id: "dev:inode"}`): each item as the client resolved it (a symbolic link's own place for trash / move / rename, an alias's target for open), how many items a folder holds (nested, capped), and its identity. The brain binds them into `judged`; the client recomputes them right before the effect and refuses `stale` on any difference. `judged.items` is `[]` for operations without a stat step.
+
+## v1.20 (voice barge-in, ADR 0083; minor bumped at the integration merge)
+- `listen_status.echo` (required, nullable): `"cancelled" | "raw" | null`. The client sets it on `listening`:
+  `cancelled` when Apple voice processing runs on its input node (the Mac's own output is taken out of the
+  mic), `raw` for the plain microphone; null on every other state. A second `listening` for the same utterance
+  says the mode changed (voice processing gave 2 s of digital silence and the raw mic took over). Never text.
+  The brain passes it to the app as `mic.echo` (app channel 1.14).
+- Fixtures: valid `listen_status--listening-echo-{cancelled,raw}`; invalid `listen_status--echo-{unknown,missing}`;
+  every `listen_status` fixture carries `echo`.

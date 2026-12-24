@@ -50,8 +50,14 @@ public final class PTTModel: @unchecked Sendable {
     /// v0.2 spoken answers (PTTSpeak.swift): Atlas is speaking; every transcript is dropped meanwhile.
     public internal(set) var speaking = false
     /// Security pass MEDIUM: transcripts are still dropped until this time after speech ends (speaker latency,
-    /// room echo; there is no echo cancellation on the input).
+    /// room echo) while the mic has no echo cancellation.
     var quietUntil: Double = 0
+    /// ADR 0083 spoken barge-in (PTTBargeIn.swift).
+    var echo = EchoGuard()
+    /// ADR 0083: stops Atlas's speech now (the wiring's AnswerSpeaker); called when the user's voice cuts in.
+    public var stopSpeech: (() -> Void)?
+    /// ADR 0083: the client's mic cancels echo (its latest `listening` said so); spoken barge-in is on.
+    public var echoCancelled: Bool { echo.cancelled }
     private var watchdog: Cancellable?
     private var watchGeneration = 0
     var settle: Cancellable?  // PTTSettle: ends the utterance once its words stop changing

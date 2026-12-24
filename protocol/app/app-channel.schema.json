@@ -143,9 +143,10 @@
         "v": {"const": 1},
         "type": {"const": "mic"},
         "body": {
-          "type": "object", "additionalProperties": false, "required": ["id", "state", "reason"],
+          "type": "object", "additionalProperties": false, "required": ["id", "state", "reason", "echo"],
           "properties": {
             "id": {"$ref": "#/$defs/utterance_id"},
+            "echo": {"enum": [null, "cancelled", "raw"]},
             "state": {"enum": ["listening", "finishing", "max_duration", "finished", "cancelled", "stopped",
                                "timed_out", "speech_failed", "audio_failed", "refused"]},
             "reason": {"enum": [null, "stopped", "private_mode_invalid", "busy", "microphone_denied",

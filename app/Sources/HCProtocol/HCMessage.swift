@@ -108,9 +108,9 @@ extension HCMessage {
     /// Client → brain push-to-talk status (F102, v1.7): session-level; a reason iff refused.
     public static func listenStatus(
         id: String = makeID(), tsNs: Int64, utteranceId: String, state: ListenState,
-        reason: ListenRefusalReason?
+        reason: ListenRefusalReason?, echo: ListenEcho? = nil
     ) -> HCMessage {
-        let body = ListenStatusBody(utteranceId: utteranceId, state: state, reason: reason)
+        let body = ListenStatusBody(utteranceId: utteranceId, state: state, reason: reason, echo: echo)
         return HCMessage(id: id, agent: sessionAgent, tsNs: tsNs, body: .listenStatus(body))
     }
 

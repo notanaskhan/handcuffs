@@ -1,0 +1,78 @@
+import Foundation
+
+/// ADR 0083: spoken barge-in. While the client's mic cancels echo (`mic.echo == cancelled`), what is heard while
+/// Atlas speaks is no longer blanket-dropped: each transcript's words beyond those already judged Atlas's own
+/// (`ReplyEcho`) are judged; the user's words stop the speech at once (on the first such partial), listening goes
+/// on, and the utterance is the next input under the usual rules (a follow-up, a new request, an answer). Atlas's
+/// own words are never shown and are cut out of the final. With the raw mic (no echo cancellation, or it fell
+/// back) PTTSpeak's guard stays: every transcript dropped while speaking, then a 1 s grace; a press still cuts in.
+struct EchoGuard {
+    /// The active mic's latest `listening` said echo cancellation is on.
+    var cancelled = false
+    /// The words Atlas is (or was last) speaking.
+    var reply: ReplyEcho?
+    /// Transcripts are still judged until then (the room's tail, output latency).
+    var tailUntil: Double = 0
+    /// The utterance whose first `spanUpTo` words were judged Atlas's own.
+    var spanID: String?
+    var spanUpTo = 0
+    /// The utterance whose words stopped Atlas talking.
+    var bargedID: String?
+}
+
+extension PTTModel {
+    /// How long after Atlas stops (on its own) its words are still recognised as its own.
+    public static let echoTail = 0.5
+
+    enum EchoGate: Equatable {
+        case drop
+        case pass(String)
+        case barge(String)
+    }
+
+    /// The client's `listening` report for the active id says whether its mic cancels echo.
+    func echoReported(_ mic: AppChannelCodec.Mic) {
+        guard mic.state == .listening else { return }
+        echo.cancelled = mic.echo == .cancelled
+    }
+
+    /// What to do with a transcript for the active utterance before any of the usual rules.
+    func echoGate(_ heard: AppChannelCodec.Heard) -> EchoGate {
+        if speaking && !echo.cancelled { return .drop }  // the raw mic hears Atlas: PTTSpeak's guard
+        if now() < quietUntil { return .drop }
+        guard echo.cancelled, let reply = echo.reply else { return .pass(heard.text) }
+        let tokens = ReplyEcho.words(heard.text)
+        var upTo = echo.spanID == heard.id ? echo.spanUpTo : 0
+        if upTo > tokens.count { upTo = tokens.count }  // the recognizer revised the start
+        let kept = ReplyEcho.strip(heard.text, from: 0, upTo: upTo)
+        let judging = speaking || now() < echo.tailUntil
+        guard judging, echo.bargedID != heard.id else { return .pass(kept) }
+        switch reply.judge(Array(tokens.dropFirst(upTo))) {
+        case .nothing:
+            return .drop
+        case .echo:
+            echo.spanID = heard.id
+            echo.spanUpTo = tokens.count
+            return .drop
+        case .user:
+            return speaking ? .barge(kept) : .pass(kept)
+        }
+    }
+
+    /// The user's voice cut in: Atlas stops talking now; listening and this utterance go on (no grace: the
+    /// user's words count).
+    func voiceBargeIn(_ id: String) {
+        speaking = false
+        quietUntil = now()
+        echo.tailUntil = now() + Self.echoTail
+        echo.bargedID = id
+        stopSpeech?()
+    }
+
+    /// The utterance whose words cut Atlas off was only "stop" / "cancel": that stopped the speech, nothing more.
+    func onlyStoppedSpeech(_ id: String) -> Bool {
+        guard echo.bargedID == id else { return false }
+        hint(AppText.stoppedTalking)
+        return true
+    }
+}

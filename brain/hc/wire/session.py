@@ -106,6 +106,7 @@ ListenState = Literal[
     "listening", "finishing", "max_duration", "finished", "cancelled", "stopped", "timed_out",
     "speech_failed", "audio_failed", "refused",
 ]  # fmt: skip
+EchoMode = Literal["cancelled", "raw"]  # ADR 0083: voice processing on, or the raw microphone
 ListenRefusal = Literal[
     "stopped", "private_mode_invalid", "busy", "microphone_denied", "microphone_not_determined",
     "stt_assets_not_installed", "stt_assets_downloading", "stt_locale_unsupported", "stt_device_unsupported",
@@ -126,6 +127,7 @@ class ListenStatusBody(Wire):
     utterance_id: UtteranceId
     state: ListenState
     reason: ListenRefusal | None
+    echo: EchoMode | None  # ADR 0083 (v1.20): the mic's echo cancellation, or null when not said
 
     @model_validator(mode="after")
     def _reason_only_when_refused(self) -> Self:

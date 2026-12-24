@@ -12,4 +12,7 @@ LISTEN_EXPECTED: dict[str, tuple[tuple[str, str], tuple[str | int, ...]]] = {
     "listen_status--free-text-reason": (("enum", "body/reason"), ("body", "reason")),
     "listen_status--agent-scoped": (("const", "agent"), ()),
     "listen_status--text-field": (("additionalProperties", "body"), ("body", "text")),
+    # ADR 0083 (v1.20): the mic's echo mode is a closed value or null, and always present
+    "listen_status--echo-unknown": (("enum", "body/echo"), ("body", "echo")),
+    "listen_status--echo-missing": (("required", "body"), ("body", "echo")),
 }

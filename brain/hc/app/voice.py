@@ -109,7 +109,7 @@ class VoiceRelay:
 
     # --- from the client ------------------------------------------------------------------------------------
 
-    def client_status(self, utt: str, state: Any, reason: Any) -> None:
+    def client_status(self, utt: str, state: Any, reason: Any, echo: Any = None) -> None:
         if utt != self.active or self._stopped():
             return
         if state in TERMINAL:
@@ -121,7 +121,8 @@ class VoiceRelay:
                     with contextlib.suppress(Exception):  # a warm problem never touches the utterance
                         self._warm(self._app)
                 self._finishing = True
-            self._mic(Mic(id=utt, state=state, reason=None))
+            # ADR 0083: a `listening` carries the mic's echo mode (the app's speaking guard follows it)
+            self._mic(Mic(id=utt, state=state, reason=None, echo=echo if state == "listening" else None))
 
     def blocks_task(self) -> bool:
         """An utterance is open and the client hasn't reported finishing: a `task` now is refused as busy."""

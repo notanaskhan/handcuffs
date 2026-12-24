@@ -28,6 +28,7 @@ final class PTTWiring {
                 }
             })
         bar.driver.voice = model
+        model.stopSpeech = { [speaker] in MainActor.assumeIsolated { speaker.cutOff() } }  // ADR 0083 barge-in
     }
 
     /// After the task bar's own (Rev 2 R12: on a conflict the task bar keeps its key and this gets none).
@@ -43,7 +44,12 @@ final class PTTWiring {
     /// v0.2: a task result with an answer, while hands-free is on, is spoken; the mic drops what it hears.
     func result(_ r: AppChannelCodec.TaskResult) {
         guard let text = model.answerToSpeak(r) else { return }
-        model.speakingStarted()
+        speak(text)
+    }
+
+    /// Speaks `text`; with echo cancellation the user's voice can cut it off (ADR 0083, PTTBargeIn).
+    func speak(_ text: String) {
+        apply(model.speakingStarted(text))
         speaker.speak(text) { [weak self] in
             guard let self else { return }
             self.apply(self.model.speakingEnded())
