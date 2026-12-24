@@ -25,6 +25,7 @@ recipients, nobody named) will be asked by voice there; in Phase A it returns No
 import asyncio
 import json
 import time
+import weakref
 from typing import Any, Final
 
 from hc.act.dispatcher import Dispatched
@@ -34,6 +35,8 @@ from hc.safety.asked import NOTE_RULE
 from hc.safety.gate import NOTE
 from hc.session import heard
 
+SEND_RULES: Final = ("always_confirm.send", "name_floor.send", "label.sends")
+_POSTED: weakref.WeakKeyDictionary[Any, int] = weakref.WeakKeyDictionary()
 HOLD_S: Final = 3.0
 TICK_S: Final = 0.05
 ASKED: Final = f"{NOTE}{NOTE_RULE}"
@@ -65,9 +68,27 @@ def wants_note(done: Dispatched) -> bool:
 
 def spend(session: Any, done: Dispatched, status: str) -> None:
     """Re-check MEDIUM: every posted asked send spends its budget, whatever the client answered (a send that
-    went out but answered "failed" or "no_answer" can't be retried for free)."""
+    went out but answered "failed" or "no_answer" can't be retried for free). ADR 0086 security pass M3: every
+    posted send-class step is counted per session (`posted`), so the loop never hands a task that already
+    sent to another model."""
     if wants_note(done) and status != "not_sent":
         heard.spent(session)
+    if status != "not_sent" and is_send(done):
+        _POSTED[session] = _POSTED.get(session, 0) + 1
+
+
+def is_send(done: Dispatched) -> bool:
+    """A send-class decision: a send rule fired or noted (asked, flipped, a card's rule, a send floor)."""
+    decision = done.decision
+    if decision is None:
+        return False
+    marks = (*decision.rule_ids, *decision.reasons)
+    return any(rule in mark for mark in marks for rule in SEND_RULES)
+
+
+def posted(session: Any) -> int:
+    """Send-class steps this session posted."""
+    return _POSTED.get(session, 0)
 
 
 def record(agent: str, app: str, ms: int) -> str:

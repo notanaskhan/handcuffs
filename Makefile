@@ -1,7 +1,7 @@
 # handcuffs dev commands. All tests run offline with fakes (CLAUDE.md).
 .PHONY: relaunch test test-serial test-brain test-brain-serial test-client lint lint-brain lint-client bench hygiene fixture \
 	fixture-electron-like demo demo-clean app-dev sign-identity sign-check \
-	app-release dmg
+	app-release dmg speed-report
 
 # pytest-xdist worker count for test-brain (ADR 0029). Override: `make test PYTEST_WORKERS=4`.
 PYTEST_WORKERS ?= auto
@@ -52,6 +52,11 @@ lint-client:
 # committed record is docs/benchmarks.md. The full harness (1 and 2 agents, profiles) stays F099.
 bench:
 	uv run --locked python bench/launch.py
+
+# ADR 0086: p50/p90 end of speech -> first action per model role and per-step time by route, from the local
+# steps log (~/Library/Logs/handcuffs/steps-*.jsonl; read-only, no network). `make speed-report DIR=...`.
+speed-report:
+	uv run --locked python -m hc.cu.speed_report $(DIR)
 
 # F174 pre-publication scan (docs/sprints/F174.md, ADR 0028): every commit on --all, tags, refs and the working
 # tree, for secrets, personal data and local paths. Reports file and commit, never the value. Exit 1 means

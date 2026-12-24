@@ -83,9 +83,11 @@ def test_the_summary_is_bounded_and_falls_back_to_the_reply_text() -> None:
 class Diag:
     def __init__(self) -> None:
         self.rows: list[dict[str, int]] = []
+        self.roles: list[str | None] = []
 
-    def cu_end(self, *, agent: Any, run: str, counts: dict[str, int]) -> None:
+    def cu_end(self, *, agent: Any, run: str, counts: dict[str, int], role: str | None = None) -> None:
         self.rows.append(counts)
+        self.roles.append(role)
 
     def cu_step(self, **_: Any) -> None:
         return None

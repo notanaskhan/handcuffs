@@ -150,6 +150,7 @@ class CuRun:
     out: list[str] = field(default_factory=list)
     err: list[str] = field(default_factory=list)
     code: int = -1
+    keys: Any = None  # the session's TicketKeys (ADR 0086 tests build a second, early session on them)
 
     def records(self) -> list[dict[str, Any]]:
         return [json.loads(line) for line in self.printed + self.out if line.startswith("{")]
@@ -175,7 +176,7 @@ def rig(provider: FakeCu, *, hits: list[Any] | None = None, inputs: list[Any] | 
                       live=(lambda: True) if live else (lambda: False),
                       acts=sender, sends_never_ask=never_ask)  # fmt: skip
     session.ctx = replace(session.ctx, labels=SENDS_ON)
-    return CuRun(session, link, provider, printed)
+    return CuRun(session, link, provider, printed, keys=keys)
 
 
 async def play(run: CuRun, task: str = "Search YouTube for lo-fi music", *, max_steps: int = 30,

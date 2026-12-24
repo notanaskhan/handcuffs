@@ -19,6 +19,8 @@ File shape (one table per job; only `planner` is required):
                                     # default "ax" (the line grammar)
     # cu_model = "claude-sonnet-5-6"  # planner only: the computer-use model (default claude-sonnet-5-6)
 
+    [roles]                         # optional (ADR 0086, hc.providers.roles): fast / planner / recovery
+                                    # models and escalate_after; absent: the defaults
     [decisions]                     # optional: absent means heuristics only
     [stt]                           # optional: on_device (default, the client's Apple speech) | openai |
                                     # whisper_cpp; an HTTP route takes model, base_url, key_env,
@@ -62,6 +64,7 @@ from hc.providers.anthropic import AnthropicConfig
 from hc.providers.anthropic_thinking import check_combination, planner_defaults
 from hc.providers.gemini import GeminiConfig
 from hc.providers.openai_compat import OpenAICompatConfig
+from hc.providers.roles import ModelRoles, parse_roles
 from hc.providers.routing_file import RoutingError
 from hc.providers.stt import STT_DEFAULT_URLS, STT_LOCAL_PROVIDERS, STT_PATHS, stt_usual_host
 from hc.providers.stt_openai import MAX_TOTAL_S, SttConfig, language_ok
@@ -94,7 +97,8 @@ COMMON = frozenset(
 )  # vision-core: [planner] acting = "ax" | "vision", cu_model; human 2026-12-25: sends = "ask" | "never_ask"
 _SET_BY_ROUTING = frozenset({"base_url", "key_env", "name"})
 
-UNKNOWN_JOB = "routing config has an unknown job (known: planner, decisions, stt)"
+TABLES = (*JOBS, "roles")  # ADR 0086: [roles] is a table, not a job (no adapter of its own)
+UNKNOWN_JOB = "routing config has an unknown job (known: planner, decisions, stt, roles)"
 NO_PLANNER = "routing config needs a [planner] job"
 MODEL_PROVIDERS = ", ".join(sorted(CONFIG_CLASSES))
 BAD_URL = "must be https://, or http:// to a local host, with no credentials, query or fragment"
@@ -158,6 +162,7 @@ class RoutingConfig:
     """Job -> route, read once. `planner` and `stt` are always present; `decisions` may be absent."""
 
     routes: Mapping[str, JobRoute]
+    roles: ModelRoles = dataclasses.field(default_factory=ModelRoles)  # ADR 0086: role -> model
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "routes", types.MappingProxyType(dict(self.routes)))
@@ -167,13 +172,13 @@ class RoutingConfig:
 
 
 def parse_routing(data: Mapping[str, Any]) -> RoutingConfig:
-    if any(name not in JOBS for name in data):
+    if any(name not in TABLES for name in data):
         raise RoutingError(UNKNOWN_JOB)
     if "planner" not in data:
         raise RoutingError(NO_PLANNER)
     routes = {name: _model_route(name, data[name]) for name in MODEL_JOBS if name in data}
     routes["stt"] = _stt_route(data.get("stt", {"provider": ON_DEVICE}))
-    return RoutingConfig(routes)
+    return RoutingConfig(routes, parse_roles(data.get("roles"), routes["planner"].cu_model))
 
 
 def _table(job: str, value: object) -> dict[str, Any]:

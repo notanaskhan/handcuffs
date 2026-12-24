@@ -3252,3 +3252,15 @@ evaluator, no mutants; one security-reviewer pass (launch running-check).
   prompt (`expired`), organizer-not-me notifies, reminders read-only refusal + complete via a bound stat,
   4th delete in a task asks, no "can be put back" text, repeating events say "this occurrence only", store
   re-check+save in one lock, calendars/addressbook entitlements for the app and hc-client (sign.sh checks).
+- 2026-12-25 model roles + act on partial speech (ADR 0086, branch model-roles): routing.toml [roles] fast /
+  planner / recovery (Haiku 5.5, Sonnet 5.6, Opus 5.6 defaults; cu_model still sets planner); vision loop
+  escalates to recovery after 2 failed batches (once per task, fresh history); cost lines and cu_end per role.
+  Early opening executes opening-only replies (launch, open_url, Spaces, full screen) while the user speaks,
+  gated per step, Live + idle only; cu_end early_ms. `make speed-report`. Fixed: vision tasks crashed after two
+  stepless batches, and ended "no progress" after 3 continuation turns. Needs live: early hit rate, early_ms,
+  escalation pass rate/cost. Proposed backlog: brain-side fast-role addressed-to-Atlas check (needs a channel
+  message); cu_step lines for early steps (they run with no steps log today).
+- 2026-12-25 ADR 0086 security pass (model-roles): HIGH raw partials fixed (settle timer only, >=3 words, no
+  hold words, never while Atlas speaks or 1.5 s after: app channel 1.15 `speaking{on}`, app + brain), M1-M7
+  fixed (Esc cancels between steps, front-page open_url only, no escalation after a send, decisions job,
+  never re-run after an error, step cap). App and brain must ship together (strict decoder).

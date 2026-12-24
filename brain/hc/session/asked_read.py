@@ -17,9 +17,10 @@ from hc.core.ids import AgentId, TurnId
 from hc.core.refs import AppRef
 from hc.prompts.asked import MAX_OUTPUT_TOKENS, build_asked_prompt
 from hc.providers.base import ProviderError, ProviderRequest
+from hc.providers.roles import FAST
 from hc.providers.run import stream_turn
 
-MODEL: Final = "claude-haiku-5-5"  # the Fast role (platform.claude.com models overview, checked 2026-12-24)
+MODEL: Final = FAST  # the Fast role's default (hc.providers.roles; routing.toml [roles] fast overrides it)
 TIMEOUT_S: Final = 1.5
 MAX_CHARS: Final = 4000
 CACHE_MAX: Final = 64

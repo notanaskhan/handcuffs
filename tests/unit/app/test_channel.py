@@ -17,7 +17,7 @@ def test_fixture_sets_are_not_empty() -> None:
     assert len(VALID) >= 6 and len(INVALID) >= 12
 
 
-APP_TYPES = ("task", "stop", "bye", "listen", "confirm_view", "confirm_reply")  # F153: the pop-up's two (1.3)
+APP_TYPES = ("task", "stop", "bye", "listen", "confirm_view", "confirm_reply", "speaking")  # F153 (1.3); 1.15
 APP_TO_BRAIN = [p for p in VALID if json.loads(p.read_text())["type"] in APP_TYPES]
 
 

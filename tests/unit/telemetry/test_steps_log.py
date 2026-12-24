@@ -118,3 +118,16 @@ async def test_a_live_run_with_hostile_screen_and_task_text_logs_none_of_it(
     assert kinds.count("step") >= 3 and kinds[-1] == "end"
     assert canary not in written
     assert "Bold" not in written
+
+
+@pytest.mark.parametrize("role", ["fast", "planner", "recovery"])
+def test_cu_end_names_the_model_role_from_its_closed_set(tmp_path: Path, role: str) -> None:
+    """ADR 0086: the role a task ended on; anything else writes nothing."""
+    log = StepsLog(tmp_path, FakeClock())
+    log.cu_end(agent=AGENT, run=RUN, counts={"turns": 2, "early_ms": 300}, role=role)
+    for text in FREE_TEXT:
+        log.cu_end(agent=AGENT, run=RUN, counts={"turns": 1}, role=text)
+    log.cu_end(agent=AGENT, run=RUN, counts={"turns": 1})
+    log.close()
+    [named, plain] = lines(tmp_path)
+    assert named["role"] == role and named["early_ms"] == 300 and "role" not in plain

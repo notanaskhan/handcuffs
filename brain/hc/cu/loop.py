@@ -17,7 +17,9 @@
 7. task-stream (human 2026-12-24): what the user said after the task started (`settings.follow_ups`,
   hc.session.follow_ups) joins at the next turn boundary as a user text block ("The user added: ..."); a task
   that would end (no tool calls, or `task_done`) while some is queued goes on instead. Live only;
-8. Rehearsal runs one turn (the actions are gated and printed as planned, nothing is posted). Spend and timing
+8. model roles (ADR 0086, hc.cu.escalate): after repeated failed batches the recovery role's model takes
+  over for the rest of the task, from a fresh screenshot (at most once per task);
+9. Rehearsal runs one turn (the actions are gated and printed as planned, nothing is posted). Spend and timing
   go to the steps log (`cu_end`, integers only) and one cost line per task.
 """
 
@@ -26,12 +28,11 @@ from typing import Any
 
 from hc.core.action import Verb
 from hc.core.ids import TurnId
-from hc.cu import ask, calls, finish, labels, unchanged, yield_wait
+from hc.cu import ask, calls, early_act, escalate, finish, labels, send_hold, unchanged, yield_wait
 from hc.cu import settled as batch_kinds
 from hc.cu.actions import TOOLSET
 from hc.cu.calls import HALT, Runner, State, capture, image_of
 from hc.cu.client import CuClient
-from hc.cu.cost import Spend
 from hc.cu.prompt import SYSTEM, context_block, opening
 from hc.observe.table import ElementTable
 from hc.providers.base import ProviderError
@@ -59,11 +60,14 @@ class CuTask:
         self.history: Any = None
         self.state = State()
         self.pending: tuple[CuResult, ...] = ()
-        self.spend = Spend(getattr(provider, "model", ""))
+        self.roles = escalate.Escalation(provider)  # ADR 0086: planner, then recovery after repeated failure
+        self.spend = self.roles.spends["planner"]
         self.prewarm_ms = 0  # ADR 0076: how long the early opening had run when the task claimed it
         self.settle_ms = 0  # ADR 0077: time spent on the after-batch screenshots
         self.done_early = 0  # ADR 0077: 1 when a trailing task_done ended the task (no extra turn)
         self.done_auto = 0  # ADR 0081: 1 when the loop ended a deterministic batch itself (no extra turn)
+        self.early_ms = 0  # ADR 0086: how long before the task started its first (early) action landed
+        self.early_steps = 0
 
     async def turn(self, session: Any, task: str, io: Any, settings: Any, *, notes: tuple[str, ...] = (),
                    progress: Any = None) -> Any:  # fmt: skip
@@ -72,13 +76,16 @@ class CuTask:
         client = CuClient(io.send, io.inbox.cu, str(session.agent.id), io.clock, lambda: session.stopped)
         _begin(session)
         early = None
-        if self.history is None and settings.cu_prewarm is not None:
+        if self.history is None and not self.roles.escalated and settings.cu_prewarm is not None:
             early = await settings.cu_prewarm.claim(task)  # ADR 0076: done on the early transcript
         if early is not None:
             self.history, reply = early.history, early.reply
             self.state.shot, self.state.pointer = early.state.shot, early.state.pointer
             self.state.fence_tags = early.state.fence_tags
             self.prewarm_ms = max(1, early.head_start_ms)
+            if early.ran is not None:  # ADR 0086: the opening steps already ran while the user spoke
+                self.early_ms = early_act.adopt(self.state, early.state, early.ran)
+                self.early_steps = self.state.steps
         elif self.history is None:
             shot, _ = await capture(client, self.state)
             if session.stopped:
@@ -90,6 +97,8 @@ class CuTask:
             ctx = shot.result.body.context
             added = self._added(session, settings)
             first = opening(task, ctx, session.tag)
+            if self.roles.escalated:
+                first = f"{escalate.RECOVERY_NOTE}\n\n{first}"
             content = CuContent(text=f"{first}\n\n{added}" if added else first, image=image_of(shot.result))
         else:
             content = CuContent(results=self.pending, text=self._added(session, settings))
@@ -100,7 +109,7 @@ class CuTask:
                 reply = await self.provider.step(self.history, content)
             except ProviderError:
                 return Outcome(text.EXIT_TURN, stderr=f"{tag} {PROVIDER_FAILED}")
-        self.spend.add(reply.usage, reply.model_ms)
+        self.roles.spend().add(reply.usage, reply.model_ms)
         if session.stopped:
             return stopped_outcome(session.stop_switch.source)
         if reply.stop_reason == "refusal":
@@ -122,9 +131,14 @@ class CuTask:
         runner = Runner(session, io, client, self.state, TurnId.new(), cap=settings.max_steps,
                         diag=getattr(progress, "diag", None), run=getattr(progress, "run", ""))  # fmt: skip
         runner.spoke = lambda: self._more(session, settings)  # ADR 0081: speech cancels a send countdown
-        results = await self._batch(runner, batch)
-        if progress is not None:
-            progress.steps = self.state.steps
+        steps_before = self.state.steps - self.early_steps if early is not None else self.state.steps  # M7
+        if early is not None and early.ran is not None:  # ADR 0086: ran early; never run twice
+            results = list(early.ran.results)
+            runner.kinds, runner.posted = list(early.ran.kinds), early.ran.posted
+        else:
+            results = await self._batch(runner, batch)
+        if progress is not None:  # the batch's own steps (a turn with none counts as one in run_loop: the
+            progress.steps += self.state.steps - steps_before  # old `= state.steps` went negative after two)
         if session.stopped or self.state.stopped:
             return stopped_outcome(session.stop_switch.source)
         if any(r.text == unchanged.UNSURE for r in results):  # ADR 0082: an unconfirmed send ends the task
@@ -152,9 +166,18 @@ class CuTask:
                 and batch_kinds.ends(runner.kinds) and not session.ctx.asked.needs_look):  # fmt: skip
             self.done_auto = 1  # ADR 0081 item 7: deterministic steps that all ran need no look
             return self._said(settings, Finish(Verb.DONE, finish.summary({}, said)))
+        sent = send_hold.posted(session) > 0  # security pass M3: a task that sent is never handed over
+        if looping and not sent and self.roles.after_batch(results, unchanged=still):  # ADR 0086: recovery
+            self.provider, self.history, self.pending = self.roles.provider, None, ()
+            _progressed(progress)  # the recovery model gets its own no-progress budget
+            return Again(ran=len(reply.calls))
         began = time.monotonic()
         settled = list(await self._settle(client, session, batch, results, posted=runner.posted))
         self.settle_ms += int((time.monotonic() - began) * 1000)
+        if runner.posted and not any(r.is_error for r in results) and self.state.unchanged is None:
+            _progressed(
+                progress
+            )  # ADR 0086: every step ran and the screen moved: progress (run_loop's trail)
         if done is not None:
             why = finish.MORE if more else unchanged.NOT_ENDED if still else finish.NOT_DONE
             settled.append(finish.refused(done, why))
@@ -257,20 +280,29 @@ class CuTask:
     def finish(self, session: Any, io: Any, progress: Any) -> None:
         """The task's cost line and the steps log's `cu_end` (integers only)."""
         tag = text.who(session.agent.name, session.target.name)
-        if self.spend.turns:
-            io.out(f"{tag} {self.spend.line()}")
+        for line in self.roles.lines():
+            io.out(f"{tag} {line}")
         log = getattr(progress, "diag", None)
         if log is None:
             return
-        counts = {"turns": self.spend.turns, "steps": self.state.steps, "model_ms": self.spend.model_ms,
-                  "first_action_ms": self.state.first_action_ms or 0, "in_tokens": self.spend.input_tokens,
-                  "cached_tokens": self.spend.cache_read, "cache_write_tokens": self.spend.cache_write,
-                  "out_tokens": self.spend.output_tokens, "cost_micro_usd": self.spend.micro_usd(),
+        counts = {**self.roles.counts(), "steps": self.state.steps,
+                  "first_action_ms": self.state.first_action_ms or 0,
                   "task_ms": int((time.monotonic() - self.state.started) * 1000),
                   "prewarm_ms": self.prewarm_ms, "screen_ms": self.state.screen_ms,
                   "screens": self.state.screens, "settle_ms": self.settle_ms, "gate_ms": self.state.gate_ms,
-                  "done_early": self.done_early, "done_auto": self.done_auto}  # fmt: skip
-        log.cu_end(agent=session.agent.id, run=getattr(progress, "run", ""), counts=counts)
+                  "done_early": self.done_early, "done_auto": self.done_auto, "early_ms": self.early_ms,
+                  "early_steps": self.early_steps}  # fmt: skip
+        log.cu_end(
+            agent=session.agent.id, run=getattr(progress, "run", ""), counts=counts, role=self.roles.role
+        )
+
+
+def _progressed(progress: Any) -> None:
+    """The run loop's no-progress trail never sees computer-use steps (no line verbs, never `verified`), so
+    it ended every task after 3 continuation turns; a batch that moved the screen resets it."""
+    trail = getattr(progress, "trail", None)
+    if trail is not None:
+        trail.moved()
 
 
 def _begin(session: Any) -> None:

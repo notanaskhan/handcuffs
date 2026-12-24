@@ -102,6 +102,8 @@ public final class TaskBarDriver {
                 }
                 if case .listen = message {
                     perform(voice?.sendFailed(message) ?? [])
+                } else if case .speaking = message {
+                    continue  // 1.15: no tree to tell; nothing for the user to see
                 } else {
                     model.sendRefused()
                 }
