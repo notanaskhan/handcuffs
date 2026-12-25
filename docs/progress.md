@@ -3268,3 +3268,12 @@ evaluator, no mutants; one security-reviewer pass (launch running-check).
   entitlements for the app and hc-client) and model-roles (ADR 0086; 1 HIGH + 7 MEDIUMs fixed; app channel 1.15
   speaking{on}). Python and Swift suites green in chunks; lint green. Browser bridge (ADR 0087) held back: 7
   HIGHs from its security pass being fixed.
+- 2026-12-25 cloud-stt (ADR 0088, branch `cloud-stt`, not merged): Deepgram Flux streaming speech behind a
+  provider interface (`hc.providers.stt_stream`; AssemblyAI can plug in). `[stt] provider = "deepgram"`,
+  `mode = "on_device" | "cloud"` (default on_device). `mip_opt_out=true` always; keyterms = app names + first
+  names only with Contacts granted (≤ 50). Protocol v1.23 (`listen.stream`; `audio_begin` / `audio_frame` /
+  `audio_end`), app channel 1.16 (`mic.speech`). Client streams only after on-device VAD hears speech (300 ms
+  pre-roll, 80 ms frames), bounded drop-oldest queue that holds off on a socket backlog; the brain merges cloud
+  and on-device transcripts (cloud final wins, cloud end of turn ends the utterance, silent fallback), closes
+  the socket 12 s after the last audio; refused in Private mode. New dependency websockets==17.4. Menu privacy
+  line. Needs live: the human's key in `handcuffs-deepgram`, latency, accents/names/noise, cost.

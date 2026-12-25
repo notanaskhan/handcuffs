@@ -43,6 +43,7 @@ import Testing
             ("lmstudio", "handcuffs-lmstudio", "HC_LMSTUDIO_KEY"),
             ("vllm", "handcuffs-vllm", "HC_VLLM_KEY"),
             ("whisper_cpp", "handcuffs-whisper_cpp", "HC_WHISPER_CPP_KEY"),
+            ("deepgram", "handcuffs-deepgram", "HC_DEEPGRAM_KEY"),  // ADR 0088
         ]
         #expect(
             KeyProvider.allCases.map { ($0.rawValue, $0.service, $0.envName) }.elementsEqual(expected) {
