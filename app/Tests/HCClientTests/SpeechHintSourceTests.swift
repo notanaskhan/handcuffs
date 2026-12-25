@@ -128,3 +128,35 @@ extension SpeechHintSourceTests {
         #expect(privateOn().isEmpty)
     }
 }
+
+extension SpeechHintSourceTests {
+    /// A client that starts and stops without listening writes no event log record (ClientProcessTests'
+    /// SIGTERM rule): the startup probe's locale facts are told only at the first `listen{start}`, once.
+    @Test func theLocaleFactsWaitForTheFirstListenStart() async {
+        let rig = VoiceWiringTests.Rig()
+        let told = Recorder<SpeechProbe>()
+        rig.wiring.observeProbe { told.add($0) }
+        rig.wiring.startProbe()
+        await VoiceWiringTests.until { rig.wiring.capabilities == [.onDeviceStt] }
+        try? await Task.sleep(for: .milliseconds(10))
+        #expect(told.all.isEmpty)
+        rig.listen(.start)
+        #expect(told.all.count == 1)
+        rig.listen(.cancel)
+        rig.listen(.start, "utt_second")
+        #expect(told.all.count == 1)
+        rig.wiring.close()
+    }
+
+    /// A start before the probe finishes: the facts are told when it does.
+    @Test func aStartBeforeTheProbeTellsTheFactsWhenItFinishes() async {
+        let rig = VoiceWiringTests.Rig()
+        let told = Recorder<SpeechProbe>()
+        rig.wiring.observeProbe { told.add($0) }
+        rig.listen(.start)
+        #expect(told.all.isEmpty)
+        rig.wiring.startProbe()
+        await VoiceWiringTests.until { told.all.count == 1 }
+        rig.wiring.close()
+    }
+}

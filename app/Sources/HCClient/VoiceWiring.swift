@@ -34,6 +34,11 @@ public final class VoiceWiring<C: Clock>: @unchecked Sendable where C.Duration =
     private var probed = false
     /// 2026-12-26: told the startup probe's facts (the locale log line); nil: nobody.
     private var probeObserver: (@Sendable (SpeechProbe) -> Void)?
+    /// The startup probe's facts, held until the first `listen{start}` (a client that never listens writes no
+    /// event log record), and whether that start has been seen and the facts told.
+    private var heldProbe: SpeechProbe?
+    private var listenSeen = false
+    private var probeTold = false
     private var tasks: [Task<Void, Never>] = []
     /// One per `listen{start}`, removed when its begin returns: hands-free starts an utterance per command, so
     /// finished begins must not pile up (ADR 0068 amendment 2026-12-23).
@@ -68,7 +73,11 @@ public final class VoiceWiring<C: Clock>: @unchecked Sendable where C.Duration =
         let stream = body.stream  // ADR 0088: also stream this utterance's audio for cloud speech
         switch body.op {
         case .start:
-            lock.withLock { if active == nil { active = id } }
+            lock.withLock {
+                if active == nil { active = id }
+                listenSeen = true
+            }
+            tellProbe()
             let controller = controller
             // Stored under the lock it removes itself with, so a begin that finishes at once is never kept.
             lock.withLock {
@@ -214,9 +223,21 @@ public final class VoiceWiring<C: Clock>: @unchecked Sendable where C.Duration =
     // --- the hello ------------------------------------------------------------------------------------------
 
     /// One engine probe in the background; the hello never waits for it (Rev 3 S8).
-    /// Set before `configure()`: the startup probe's facts go here too (closed values only are logged).
+    /// Set before `configure()`: the startup probe's facts go here once, at the first `listen{start}` (or when
+    /// the probe finishes, if a start came first). Closed values only are logged.
     public func observeProbe(_ observer: @escaping @Sendable (SpeechProbe) -> Void) {
         lock.withLock { probeObserver = observer }
+    }
+
+    private func tellProbe() {
+        let told: (@Sendable (SpeechProbe) -> Void, SpeechProbe)? = lock.withLock {
+            guard listenSeen, !probeTold, let probe = heldProbe, let observer = probeObserver else {
+                return nil
+            }
+            probeTold = true
+            return (observer, probe)
+        }
+        if let (observer, probe) = told { observer(probe) }
     }
 
     public func startProbe() {
@@ -225,7 +246,8 @@ public final class VoiceWiring<C: Clock>: @unchecked Sendable where C.Duration =
         track(
             Task { [weak self] in
                 let probe = await speech.probe(locale: locale)
-                if let observer = self?.lock.withLock({ self?.probeObserver }) { observer(probe) }
+                self?.lock.withLock { self?.heldProbe = probe }
+                self?.tellProbe()
                 guard !Task.isCancelled, Self.advertises(SpeechCapability.choose(probe)) else { return }
                 self?.lock.withLock { self?.probed = true }
             })
