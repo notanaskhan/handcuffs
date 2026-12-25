@@ -10,15 +10,16 @@ from typing import Any
 
 from hc.core.action import Verb
 from hc.core.refs import AppRef
-from hc.cu import settled, unchanged
+from hc.cu import settled, unchanged, yield_wait
 from hc.cu.actions import CuAction
 from hc.cu.map_view import build
+from hc.cu.parts import carries_fence
 from hc.observe.fence import fence
 from hc.providers.computer_use import CuResult
 from hc.providers.map_tools import EXPECT, NAMES
 from hc.wire.map import MapElement, MapResultBody
 
-__all__ = ["NAMES", "describe", "run"]
+__all__ = ["NAMES", "describe", "guarded", "run", "trace"]
 
 TEXT_MAX = 4000
 WAIT_S = 14.0  # the client's verify waits up to 10 s for a page
@@ -71,6 +72,38 @@ def describe(body: MapResultBody, tag: str) -> str:
     head = f"Map version {body.map_version}: {len(body.elements)} elements" + (
         " (more not shown)" if body.truncated else "") + ". Act with press or type_into by #id."  # fmt: skip
     return head + "\n" + fence("screen", "\n".join(_line(e) for e in body.elements), tag=tag)
+
+
+async def guarded(runner: Any, call: dict[str, Any], toolset: str | None, tool_id: str) -> CuResult:
+    """The loop's checks for a posting map tool (typed text never carries the fence tag; the user's own input
+    pauses), then `run`. `map` itself is a look."""
+    from hc.cu.calls import REASONS, _err
+
+    if call.get("name") != "map":
+        raw = call.get("input")
+        data: dict[str, Any] = raw if isinstance(raw, dict) else {}
+        typed = data.get("text") if isinstance(data.get("text"), str) else None
+        probe = CuAction(tool_id=tool_id, name="type", text=typed)
+        if typed and carries_fence(probe, (runner.session.tag, *runner.state.fence_tags)):
+            return _err(tool_id, toolset, "Not allowed here (deny.fence_text). Stop and tell the user.")
+        if yield_wait.active(runner.io.inbox.cu):
+            runner.state.paused = True
+            return _err(tool_id, toolset, REASONS["user_active"])
+    return await run(runner, call, toolset)
+
+
+def trace(runner: Any, ms: dict[str, int]) -> dict[str, str] | None:
+    """A map action's steps-log facts (plan § 7): kind, expected effect, target role, then the judged outcome,
+    effect and route; the client's timings go into `ms`. Never a label, a value or typed text."""
+    if runner.map_trace is None:
+        return None
+    facts = dict(runner.map_trace)
+    outcome = getattr(runner.last_sent, "map", None)
+    if outcome is not None:
+        facts |= {"outcome": outcome.outcome, "effect": outcome.effect_seen, "route": outcome.route_used}
+        t = outcome.timings
+        ms |= {"find": t.find_ms, "check": t.check_ms, "verify": t.verify_ms}
+    return facts
 
 
 async def run(runner: Any, call: dict[str, Any], toolset: str | None) -> CuResult:

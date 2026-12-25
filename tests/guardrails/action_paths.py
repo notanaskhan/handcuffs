@@ -81,6 +81,7 @@ SOURCES: dict[str, frozenset[str]] = {
     "brain/hc/cu/gate_action.py:build": frozenset({"Action"}),  # vision-core: a step's Action, runtime ids
     "brain/hc/cu/files_step.py:build": frozenset({"Action"}),  # ADR 0079: a `files` step's Action
     "brain/hc/cu/integration_step.py:build": frozenset({"Action"}),  # ADR 0085: an integration step's Action
+    "brain/hc/cu/map_view.py:build": frozenset({"Action"}),  # v1.25: a live map action's Action, runtime ids
     f"{CU_CALLS}:Runner._gate_read": frozenset({"Action"}),  # vision-core: a read-only member, gated too
 }
 

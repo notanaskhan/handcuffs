@@ -46,6 +46,11 @@ AGENT_SITES: dict[tuple[str, str], str] = {
     "session's own agent (as build_observe)",
     ("brain/hc/cu/client.py", "CuClient.hit"): "vision-core: the read-only `hit_test` request carries the "
     "session's own agent",
+    ("brain/hc/cu/client.py", "CuClient.map"): "v1.25: the read-only `map` request carries the session's own "
+    "agent",
+    ("brain/hc/cu/map_run.py", "_act"): "v1.25: a map action's Action takes the session's own agent",
+    ("brain/hc/cu/map_view.py", "build"): "v1.25: the map action's Action takes the agent its caller passed "
+    "(the session's own)",
     ("brain/hc/cu/gate_action.py", "build"): "vision-core: the step's Action takes the agent its caller "
     "passed "
     "(the session's own)",
