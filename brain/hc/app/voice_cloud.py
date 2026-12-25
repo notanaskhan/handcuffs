@@ -52,8 +52,8 @@ class CloudMerge:
         self._utts: dict[str, _Utterance] = {}
 
     def start(self, utt: str) -> None:
-        if len(self._utts) >= 16:  # finished ones are dropped at their terminal; this is a backstop
-            self._utts.clear()
+        while len(self._utts) >= 16:  # finished ones are dropped at their terminal; drop the oldest
+            self._drop(*next(iter(self._utts.items())))
         self._utts[utt] = _Utterance()
 
     def owns(self, utt: str) -> bool:

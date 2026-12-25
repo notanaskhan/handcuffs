@@ -7,6 +7,7 @@ from typing import Any
 
 import pytest
 
+from hc.app import channel
 from hc.app.voice import VoiceRelay
 from hc.core.clock import FakeClock
 from hc.providers.routing_config import parse_routing
@@ -38,6 +39,10 @@ def relay(heard: list[Any]) -> VoiceRelay:
                       warm=lambda _a: None)  # fmt: skip
 
 
+async def to_client(_utt: str, _op: str) -> bool:
+    return True
+
+
 def audio(kind: str, body: dict[str, Any]) -> Any:
     line = {"agent": "agt_session", "id": "msg_00000000audio", "ts_ns": 1, "type": kind, "v": 1, "body": body}
     return codec.parse(json.dumps(line))
@@ -51,6 +56,10 @@ async def test_attach_routes_audio_to_the_provider() -> None:
     voice = cloud_voice.attach(r, parse_routing(CLOUD).route("stt"), clock=FakeClock(), eager=lambda _t: None,
                                provider=provider)  # fmt: skip
     assert voice is not None and r.merge is not None
+    r.bind(to_client, client_voice=True)
+    r.listen(channel.Listen(id=UTT, op="start", app="x"))
+    await r.settle()
+    assert r.streams(UTT)
     pcm = b"\x01\x00" * 640
     handle = vs.client_voice(lambda *_a: None, lambda *_a: None, audio=voice.handle)
     handle(audio("audio_begin", {"utterance_id": UTT, "keyterms": ["Safari"]}))
@@ -78,3 +87,25 @@ def test_attach_does_nothing_unless_streaming() -> None:
     voice = cloud_voice.for_tree(r, loader(OFF), clock=FakeClock(), eager=lambda _t: None)
     voice.handle(object())  # a no-op
     assert voice.speech is None
+
+
+@pytest.mark.asyncio
+async def test_audio_only_for_the_open_streamed_utterance_and_recheck_per_press() -> None:  # security pass
+    r = relay([])
+    provider = FakeProvider()
+    streaming = [True]
+    voice = cloud_voice.attach(r, parse_routing(CLOUD).route("stt"), clock=FakeClock(), eager=lambda _t: None,
+                               provider=provider, recheck=lambda: streaming[0])  # fmt: skip
+    assert voice is not None
+    handle = vs.client_voice(lambda *_a: None, lambda *_a: None, audio=voice.handle)
+    handle(audio("audio_begin", {"utterance_id": UTT, "keyterms": []}))  # no open utterance: dropped
+    await settle()
+    assert provider.keyterms == []
+    r.bind(to_client, client_voice=True)
+    streaming[0] = False  # routing.toml switched to on_device
+    r.listen(channel.Listen(id=UTT, op="start", app="x"))
+    await r.settle()
+    assert not r.streams(UTT)
+    handle(audio("audio_begin", {"utterance_id": UTT, "keyterms": []}))
+    await settle()
+    assert provider.keyterms == []

@@ -38,13 +38,17 @@ def _later(delay: float, callback: Callable[[], None]) -> Any:
 
 
 class CloudVoice:
-    def __init__(self, speech: CloudSpeech | None) -> None:
+    def __init__(self, speech: CloudSpeech | None, relay: Any = None) -> None:
         self.speech = speech  # None: speech stays on this Mac; audio messages are dropped
+        self._relay = relay
 
     def handle(self, message: Any) -> None:
         if self.speech is None or not is_audio(message):
             return
         body = message.body
+        relay = self._relay  # security pass: only the open utterance the brain asked to stream
+        if relay is None or relay.active != body.utterance_id or not relay.streams(body.utterance_id):
+            return
         if isinstance(message, AudioBegin):
             self.speech.begin(body.utterance_id, body.keyterms)
         elif isinstance(message, AudioFrame):
@@ -63,14 +67,20 @@ class CloudVoice:
 
 def attach(relay: Any, route: JobRoute | None, *, clock: Clock, eager: Callable[[str], None],
            span: Callable[[str, float, str], None] | None = None,
-           provider: StreamingStt | None = None, later: Any = None) -> CloudVoice | None:  # fmt: skip
-    """`provider` and `later` are test seams; the app passes neither."""
+           provider: StreamingStt | None = None, later: Any = None,
+           recheck: Callable[[], bool] | None = None) -> CloudVoice | None:  # fmt: skip
+    """`provider` and `later` are test seams; the app passes neither. `recheck()` is asked at each press too
+    (security pass: routing.toml read again, so a switch to on_device stops streaming without a restart)."""
     if route is None or not route.streams or route.stream_config is None:
         return None
     adapter = provider if provider is not None else FluxProvider(route.stream_config)
     speech = CloudSpeech(adapter, route, private_app=None, sink=_Sink(relay), clock=clock, span=span)
-    relay.bind_cloud(speech.wanted, eager=eager, later=later or _later)
-    return CloudVoice(speech)
+
+    def wanted() -> bool:
+        return speech.wanted() and (recheck is None or recheck())
+
+    relay.bind_cloud(wanted, eager=eager, later=later or _later, abort=speech.abort)
+    return CloudVoice(speech, relay)
 
 
 def for_tree(relay: Any, loader: Callable[[], Any] | None, *, clock: Clock, eager: Callable[[str], None],
@@ -78,8 +88,16 @@ def for_tree(relay: Any, loader: Callable[[], Any] | None, *, clock: Clock, eage
     """The app tree's cloud speech, from routing.toml read once at tree start (the tree's own loader)."""
     from hc.session import voice_support
 
-    route = voice_support.stt_route(loader) if loader is not None else voice_support.stt_route()
-    return attach(relay, route, clock=clock, eager=eager, span=span) or CloudVoice(None)
+    def read() -> Any:
+        return voice_support.stt_route(loader) if loader is not None else voice_support.stt_route()
+
+    def still_streams() -> bool:
+        route = read()
+        return route is not None and route.streams
+
+    return attach(relay, read(), clock=clock, eager=eager, span=span, recheck=still_streams) or CloudVoice(
+        None
+    )
 
 
 class _Sink:

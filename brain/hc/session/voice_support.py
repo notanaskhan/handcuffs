@@ -3,7 +3,9 @@
 hc.app and hc.cli may not import wire or providers (plan § 2.1), so the pieces that need them live here:
 - `voice_route(load)`: the [stt] route, read once when the tree starts: `on_device`, `not_on_device` (a cloud
   or whisper.cpp route: the brain has no audio path), or `unavailable` (no routing.toml, or one that doesn't
-  parse: fail closed, never on-device). Nothing reads a file at press time.
+  parse: fail closed, never on-device). Nothing reads a file at press time, except
+  that a cloud speech tree re-reads [stt] at each press (ADR 0088 security) so a switch to on_device stops
+  streaming at once.
 - `listen_message(utt, op, ts_ns)`: the v1.7 `listen` for the client (session agent).
 - `client_voice(status, transcript)`: the Router's handler for `listen_status` / `transcript` from the session
   agent; every other message is not voice (`is_voice` False).

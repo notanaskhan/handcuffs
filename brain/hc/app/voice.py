@@ -60,17 +60,20 @@ class VoiceRelay:
         self._pending: set[asyncio.Task[None]] = set()
         self.merge: CloudMerge | None = None
         self._cloud_wanted: Callable[[], bool] | None = None
+        self._cloud_abort: Callable[[str], None] | None = None
 
     def bind(self, to_client: ToClient, *, client_voice: bool) -> None:
         """Once the client is connected: how to reach it, and whether its hello said it can listen."""
         self._to_client, self._client_voice = to_client, client_voice
 
     def bind_cloud(self, wanted: Callable[[], bool], *, eager: Callable[[str], None],
-                   later: Callable[[float, Callable[[], None]], Any]) -> None:  # fmt: skip
-        """ADR 0088: cloud speech for this tree; `wanted()` is asked at each press (Private mode, route)."""
+                   later: Callable[[float, Callable[[], None]], Any],
+                   abort: Callable[[str], None] | None = None) -> None:  # fmt: skip
+        """ADR 0088: cloud speech for this tree; `wanted()` is asked at each press (Private mode, route).
+        Security pass H1: `abort(utt)` drops a streamed utterance's audio when it ends without a commit."""
         self.merge = CloudMerge(heard=self._heard, close=self._close, end_client=self.end_client, eager=eager,
                                 later=later)  # fmt: skip
-        self._cloud_wanted = wanted
+        self._cloud_wanted, self._cloud_abort = wanted, abort
 
     def streams(self, utt: str) -> bool:
         """Whether this utterance's `listen{start}` asks the client to stream its audio."""
@@ -82,6 +85,8 @@ class VoiceRelay:
         if message.op == "start":
             self._start(message.id, message.app or "")
         elif message.id == self.active and self._to_client is not None and not self._stopped():
+            if message.op == "cancel":
+                self._abort_cloud(message.id)  # H1: an Esc sends no more of this utterance's audio
             self._track(self._send(message.id, message.op))
 
     def _start(self, utt: str, app: str) -> None:
@@ -139,6 +144,8 @@ class VoiceRelay:
             return
         if state in TERMINAL:
             self.active = None
+            if state != "finished":
+                self._abort_cloud(utt)  # H1: no commit, so none of its audio goes on
             if self.merge is not None and self.merge.client_terminal(utt, state, reason):
                 return  # held until the merged final is out
             self._close(utt, state, reason)
@@ -187,6 +194,11 @@ class VoiceRelay:
     def cloud_failed(self, utt: str) -> None:
         if self.merge is not None and not self._stopped():
             self.merge.cloud_failed(utt)
+
+    def _abort_cloud(self, utt: str) -> None:
+        if self._cloud_abort is not None and self.streams(utt):
+            with contextlib.suppress(Exception):
+                self._cloud_abort(utt)
 
     def end_client(self, utt: str) -> None:
         """The cloud ended the turn: end the client's utterance as a second press would."""

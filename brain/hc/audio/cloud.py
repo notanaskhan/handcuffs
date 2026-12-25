@@ -12,6 +12,11 @@ when the brain's `listen{start}` said `stream: true`, which `wanted()` decides: 
   partial: an early-start hint), `final`, and `failed` once on any provider error. On failure the stream is
   closed and the rest of that utterance's audio is dropped; the caller falls back to the client's on-device
   transcript, which keeps running in parallel. The next utterance tries again.
+- Security pass (2026-12-25) H2: events go to the utterance the stream was serving. A new utterance whose
+  predecessor has no final yet gets a fresh stream (the old one is detached first, so its late EndOfTurn
+  can't become the new utterance's final); a kept stream drops events from turns at or before the last final.
+- Security pass H1: `abort(utt)` (the client cancelled or stopped: no commit) drops that utterance's queued
+  audio and closes the stream; nothing more of it reaches the provider and no final is reported.
 - Nothing here logs or stores audio or text; spans carry outcomes and times only.
 """
 
@@ -56,6 +61,8 @@ class CloudSpeech:
         self._worker: asyncio.Task[None] | None = None
         self._reader: asyncio.Task[None] | None = None
         self._failing: set[asyncio.Future[None]] = set()
+        self._last_turn = -1  # the turn index of the last final on the current stream
+        self._min_turn = 0  # events from earlier turns belong to an earlier utterance: dropped
         self._closed = False
         self.dropped = 0  # frames dropped because the queue was full (a count only)
         self.terminal: set[str] = set()  # utterances that already had their final or failure
@@ -77,15 +84,28 @@ class CloudSpeech:
             return
         if self._utt != utt:
             self._queue.clear()
+            previous = self._utt
+            if self._stream is not None and previous is not None and previous not in self.terminal:
+                self._detach()  # H2: the previous utterance never got its final: a fresh stream
+            self._min_turn = self._last_turn + 1
         self._utt = utt
         self._keyterms = list(keyterms)
-        if self._worker is None or self._worker.done():
-            self._worker = asyncio.ensure_future(self._work())
+        self._ensure_worker()
         self._wake.set()
+
+    def abort(self, utt: str) -> None:
+        """H1: the utterance ended without a commit (cancel, stop, failure): drop its audio and stream."""
+        if utt != self._utt or utt in self._failed:
+            return
+        self._failed.add(utt)
+        self._mark(utt)
+        self._queue.clear()
+        self._detach()
 
     def frame(self, utt: str, pcm16: bytes) -> None:
         if utt != self._utt or utt in self._failed or self._worker is None:
             return
+        self._ensure_worker()  # the idle close may have just ended the worker
         if len(self._queue) == self._queue.maxlen:
             self.dropped += 1  # deque(maxlen) drops the oldest
         self._queue.append(pcm16)
@@ -96,6 +116,27 @@ class CloudSpeech:
             return
         self._queue.append(_END)
         self._wake.set()
+
+    def _ensure_worker(self) -> None:
+        if not self._closed and (self._worker is None or self._worker.done()):
+            self._worker = asyncio.ensure_future(self._work())
+
+    def _detach(self) -> None:
+        """Drop the stream now (its reader's later events are ignored) and close it in the background."""
+        stream, self._stream = self._stream, None
+        reader, self._reader = self._reader, None
+        if reader is not None and reader is not asyncio.current_task():
+            reader.cancel()
+        self._last_turn, self._min_turn = -1, 0
+        if stream is not None:
+            task = asyncio.ensure_future(self._close_quietly(stream))
+            self._failing.add(task)
+            task.add_done_callback(self._failing.discard)
+
+    @staticmethod
+    async def _close_quietly(stream: SpeechStream) -> None:
+        with contextlib.suppress(Exception):
+            await stream.close()
 
     async def close(self) -> None:
         self._closed = True
@@ -151,7 +192,11 @@ class CloudSpeech:
         if stream is None:
             await self._fail(utt)
             return False
+        if self._utt != utt or utt in self._failed:  # aborted or replaced while connecting
+            await self._close_quietly(stream)
+            return False
         self._stream = stream
+        self._last_turn, self._min_turn = -1, 0
         self._reader = asyncio.ensure_future(self._read(stream))
         return True
 
@@ -165,7 +210,7 @@ class CloudSpeech:
 
     def _deliver(self, event: StreamEvent) -> None:
         utt = self._utt
-        if utt is None or utt in self._failed:
+        if utt is None or utt in self._failed or event.turn < self._min_turn:
             return
         with contextlib.suppress(Exception):  # a sink problem never breaks the stream
             if event.kind == "error":
@@ -173,7 +218,8 @@ class CloudSpeech:
                 self._failing.add(task)
                 task.add_done_callback(self._failing.discard)
             elif event.kind == "final":
-                if event.text:
+                self._last_turn = max(self._last_turn, event.turn)
+                if event.text and utt not in self.terminal:
                     self._mark(utt)
                     self._sink.final(utt, event.text)
             elif event.kind == "eager":

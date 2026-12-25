@@ -139,3 +139,37 @@ async def test_on_device_route_never_streams() -> None:
     w.relay.bind_cloud(lambda: True, eager=lambda _t: None, later=Timers().later)
     await w.listen("start")
     assert not w.relay.streams(UTT)
+
+
+# --- security pass 2026-12-25 ---
+
+
+def aborting_world() -> tuple[World, list[str]]:
+    w = World(route="cloud")
+    aborted: list[str] = []
+    w.relay.bind_cloud(lambda: True, eager=lambda _t: None, later=Timers().later, abort=aborted.append)
+    return w, aborted
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("state", ["cancelled", "stopped", "timed_out", "speech_failed", "audio_failed"])
+async def test_a_non_commit_end_aborts_the_cloud_audio(state: str) -> None:  # H1
+    w, aborted = aborting_world()
+    await w.listen("start")
+    w.relay.client_status(UTT, "listening", None)
+    w.relay.client_status(UTT, state, None)
+    assert aborted == [UTT]
+
+
+@pytest.mark.asyncio
+async def test_an_esc_aborts_at_once_and_a_finish_does_not() -> None:  # H1
+    w, aborted = aborting_world()
+    await w.listen("start")
+    await w.listen("cancel")
+    assert aborted == [UTT]
+    w2, aborted2 = aborting_world()
+    await w2.listen("start")
+    w2.relay.client_status(UTT, "finishing", None)
+    w2.relay.client_transcript(UTT, True, "open notes")
+    w2.relay.client_status(UTT, "finished", None)
+    assert aborted2 == []

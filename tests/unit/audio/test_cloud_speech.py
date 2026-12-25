@@ -242,3 +242,92 @@ def test_check_stream_reasons(tmp_path: Path) -> None:
         with pytest.raises(SttRefused) as caught:
             check_stream(route, provider, private_app=private)
         assert caught.value.reason == reason
+
+
+# --- security pass 2026-12-25 ---
+
+
+@pytest.mark.asyncio
+async def test_abort_with_frames_queued_sends_nothing(tmp_path: Path) -> None:  # H1
+    speech, provider, sink = make(tmp_path)
+    speech.begin("utt_a", [])
+    for _ in range(5):
+        speech.frame("utt_a", b"\x01\x00")
+    speech.abort("utt_a")  # before the worker ran: the queue is dropped
+    speech.end("utt_a")
+    await settle()
+    assert all(not s.sent for s in provider.streams) and sink.seen == []
+
+
+@pytest.mark.asyncio
+async def test_abort_mid_stream_closes_it_and_drops_the_rest(tmp_path: Path) -> None:  # H1
+    speech, provider, sink = make(tmp_path)
+    speech.begin("utt_a", [])
+    speech.frame("utt_a", b"\x01\x00")
+    await settle()
+    stream = provider.streams[0]
+    for _ in range(5):
+        speech.frame("utt_a", b"\x02\x00")
+    speech.abort("utt_a")
+    speech.frame("utt_a", b"\x03\x00")
+    speech.end("utt_a")
+    await settle()
+    assert stream.sent == [b"\x01\x00"] and stream.closed
+    stream.events_in.put_nowait(StreamEvent("final", "late"))
+    await settle()
+    assert sink.seen == []  # no final, and no failure either
+
+
+@pytest.mark.asyncio
+async def test_a_new_utterance_before_the_old_final_gets_a_fresh_stream(tmp_path: Path) -> None:  # H2
+    speech, provider, sink = make(tmp_path)
+    speech.begin("utt_a", [])
+    speech.frame("utt_a", b"\x01\x00")
+    speech.end("utt_a")
+    await settle()
+    old = provider.streams[0]
+    speech.begin("utt_b", [])  # A's EndOfTurn hasn't come yet
+    await settle()
+    assert old.closed
+    old.events_in.put_nowait(StreamEvent("final", "send it to everyone", 0))  # A's late final
+    await settle()
+    assert sink.seen == []
+    speech.frame("utt_b", b"\x02\x00")
+    await settle()
+    assert len(provider.streams) == 2 and provider.streams[1].sent == [b"\x02\x00"]
+    provider.streams[1].events_in.put_nowait(StreamEvent("final", "open notes", 0))
+    await settle()
+    assert sink.seen == [("final", "utt_b", "open notes")]
+    await speech.close()
+
+
+@pytest.mark.asyncio
+async def test_a_kept_stream_drops_turns_from_before_the_new_utterance(tmp_path: Path) -> None:  # H2
+    speech, provider, sink = make(tmp_path)
+    speech.begin("utt_a", [])
+    speech.frame("utt_a", b"\x01\x00")
+    await settle()
+    stream = provider.streams[0]
+    stream.events_in.put_nowait(StreamEvent("final", "open safari", 0))
+    await settle()
+    speech.begin("utt_b", [])  # A had its final: the stream is kept
+    speech.frame("utt_b", b"\x02\x00")
+    stream.events_in.put_nowait(StreamEvent("partial", "open safari again", 0))  # still turn 0: A's
+    stream.events_in.put_nowait(StreamEvent("final", "play jazz", 1))
+    await settle()
+    assert len(provider.streams) == 1 and not stream.closed
+    assert sink.seen == [("final", "utt_a", "open safari"), ("final", "utt_b", "play jazz")]
+    await speech.close()
+
+
+@pytest.mark.asyncio
+async def test_a_frame_after_the_idle_close_restarts_the_worker(tmp_path: Path) -> None:
+    speech, provider, _sink = make(tmp_path, idle_s=0.01)
+    speech.begin("utt_a", [])
+    speech.frame("utt_a", b"\x01\x00")
+    await settle()
+    await asyncio.sleep(0.05)  # idle: the worker ended
+    speech.frame("utt_a", b"\x02\x00")
+    await settle()
+    assert provider.streams[-1].sent[-1] == b"\x02\x00"
+    await speech.close()
