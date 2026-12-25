@@ -107,6 +107,13 @@ public struct CuChecks: Sendable {
         // vision-p2 (ADR 0076): the user moved, clicked or typed just now: yield at once, no waiting.
         if world.userActive() { return .failure(.userActive) }
         if let refusal = waitForHands(message.agent, body) { return .failure(refusal) }
+        // v1.25: a map action names a map element, not a shot point (it may come with no fresh screenshot)
+        if (body.member == .mapAct) != (body.args.map != nil) { return .failure(.unsupported) }
+        if body.member == .mapAct {
+            guard body.args.point == nil, body.args.to == nil else { return .failure(.unsupported) }
+            let none = ShotFrame(displayID: 0, frame: CaptureRect(x: 0, y: 0, w: 0, h: 0), width: 0, height: 0)
+            return .success(Passed(body: body, agent: message.agent, pid: pid, shot: none, point: nil, to: nil))
+        }
         guard let shot = shots.get(body.shotId) else { return .failure(.stale) }
         var point: InputPoint?
         var to: InputPoint?

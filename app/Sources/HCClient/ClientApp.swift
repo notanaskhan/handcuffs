@@ -189,6 +189,7 @@ public enum ClientApp {
                 sleepMs: { Thread.sleep(forTimeInterval: Double($0) / 1000) },
                 privateMode: { privacyMirror.state != .off },
                 newSetsOff: ElectronProbe.offSwitch(environment: environment))
+            cu.map?.webFlag = cu.webFlag  // live map: pass C reads with the fuller tree
             // F185: a new task replaced the agent's running one (fence, release, hold, ack; never a stop).
             let taskCancel = TaskCancelHandler(
                 fence: fence, actQueue: acts.queue, ledger: ledger, bringQueue: bringForward.queue,

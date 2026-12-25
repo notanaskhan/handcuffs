@@ -30,6 +30,8 @@ public final class CuService: @unchecked Sendable {
     let integrations: IntegrationTools?
     /// ADR 0082: Chromium's fuller accessibility tree while the agent works on it; nil in tests (no flag).
     public var webFlag: CuWebFlag?
+    /// Live map (v1.25): `map` and `input` member `map_act`; nil refuses them.
+    var map: MapService?
     var world: CuWorld { checks.world }
     var shots: CuShots { checks.shots }
 
@@ -53,6 +55,17 @@ public final class CuService: @unchecked Sendable {
             Task { await self.reply(message, self.screen(message.id, body, agent: message.agent)) }
         case .hitTest(let body):
             queue.async { self.reply(message, .hitResult(self.hit(message.id, body, agent: message.agent))) }
+        case .map:
+            if let map { map.handle(message) } else {
+                reply(message, .mapResult(MapResultBody(replyTo: message.id, status: .refused, reason: .failed)))
+            }
+        case .input(let body) where body.member == .mapAct:
+            if let map { map.handle(message) } else {
+                reply(
+                    message,
+                    .inputResult(
+                        InputResultBody(actionId: body.actionId, status: .refused, reason: .unsupported, ms: nil)))
+            }
         case .input(let body) where body.member == .files:
             queue.async { self.runFiles(message, body) }
         case .input(let body) where body.member == .integration:

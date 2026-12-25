@@ -154,7 +154,7 @@ enum CuWiring {
         let checks = CuChecks(
             latch: parts.latch, arming: parts.arming, armTag: parts.armTag, replay: ReplayWindow(),
             fence: parts.fence, shots: CuShots(), world: world)
-        return CuService(
+        let service = CuService(
             checks: checks, input: CuInput(checks: checks, ledger: parts.ledger),
             capture: RealCaptureBackend(),
             files: FileWiring.tools(
@@ -162,6 +162,8 @@ enum CuWiring {
             ),
             // ADR 0085: no prompt here; IntegrationTools asks for a store's access the first time it's needed
             integrations: IntegrationTools(store: EventKitStore()), send: parts.send)
+        MapWiring.attach(service, hitTest: hitTest, presser: presser)  // live map (v1.25)
+        return service
     }
 
     /// Role, subrole, label (title > description > help), the frame, and the ancestry facts (vision-p2).

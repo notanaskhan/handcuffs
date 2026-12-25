@@ -3,6 +3,11 @@
 public struct AppTarget: Codable, Sendable, Equatable {
     public var bundleId: String
     @Nullable public var pid: Int?
+
+    public init(bundleId: String, pid: Int?) {
+        self.bundleId = bundleId
+        self.pid = pid
+    }
 }
 
 public struct AppRef: Codable, Sendable, Equatable {

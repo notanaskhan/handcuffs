@@ -27,6 +27,8 @@ final class FakeMapAX: MapAX, @unchecked Sendable {
     var awake = true
     var valueReads: [Int] = []
     var globalTimeout: Double?
+    /// Called with the node id before each read (outside the lock): a test moves or changes things there.
+    var readHook: (@Sendable (Int) -> Void)?
 
     init(areaFrame: AXRect = AXRect(x: 0, y: 100, width: 1200, height: 800)) {
         reads[2] = MapRead(role: "AXWindow", title: "Results", frame: AXRect(x: 0, y: 0, width: 1200, height: 900))
@@ -56,6 +58,8 @@ final class FakeMapAX: MapAX, @unchecked Sendable {
     func setFrame(_ id: Int, _ f: AXRect) { lock.withLock { reads[id]?.frame = f } }
     func setValue(_ id: Int, _ v: String?) { lock.withLock { values[id] = v } }
     func setURL(_ v: String) { lock.withLock { reads[3]?.url = v } }
+    func setFocus(_ id: Int?) { lock.withLock { focusedID = id } }
+    func frame(_ id: Int) -> AXRect? { lock.withLock { reads[id]?.frame } }
 
     static func id(_ node: AXNode) -> Int { node.handle(as: MapNode.self)?.id ?? -1 }
 
@@ -63,7 +67,10 @@ final class FakeMapAX: MapAX, @unchecked Sendable {
     func application(pid: Int32) -> AXNode { mn(1) }
     func wake(_ app: AXNode) -> Bool { lock.withLock { awake } }
     func focusedWindow(_ app: AXNode) -> AXNode? { lock.withLock { reads[2] == nil ? nil : mn(2) } }
-    func read(_ node: AXNode) -> MapRead { lock.withLock { reads[Self.id(node)] ?? .gone } }
+    func read(_ node: AXNode) -> MapRead {
+        readHook?(Self.id(node))
+        return lock.withLock { reads[Self.id(node)] ?? .gone }
+    }
     func value(_ node: AXNode, max: Int) -> String? {
         lock.withLock {
             valueReads.append(Self.id(node))
