@@ -331,3 +331,38 @@ async def test_a_frame_after_the_idle_close_restarts_the_worker(tmp_path: Path) 
     await settle()
     assert provider.streams[-1].sent[-1] == b"\x02\x00"
     await speech.close()
+
+
+@pytest.mark.asyncio
+async def test_nothing_of_an_utterance_goes_out_after_its_final(tmp_path: Path) -> None:  # re-check H2
+    speech, provider, sink = make(tmp_path)
+    speech.begin("utt_a", [])
+    speech.frame("utt_a", b"\x01\x00")
+    await settle()
+    stream = provider.streams[0]
+    stream.events_in.put_nowait(StreamEvent("final", "open safari", 0))
+    await settle()
+    sent = list(stream.sent)
+    speech.frame("utt_a", b"\x09\x00")  # the user's tail after the provider's end of turn
+    speech.end("utt_a")
+    await settle()
+    assert stream.sent == sent  # never opens a turn the next utterance could inherit
+    assert sink.seen == [("final", "utt_a", "open safari")]
+    await speech.close()
+
+
+@pytest.mark.asyncio
+async def test_an_error_on_a_kept_stream_is_never_filtered_by_turn(tmp_path: Path) -> None:  # re-check MEDIUM
+    speech, provider, sink = make(tmp_path)
+    speech.begin("utt_a", [])
+    speech.frame("utt_a", b"\x01\x00")
+    await settle()
+    stream = provider.streams[0]
+    stream.events_in.put_nowait(StreamEvent("final", "open safari", 0))
+    await settle()
+    speech.begin("utt_b", [])
+    speech.frame("utt_b", b"\x02\x00")
+    stream.events_in.put_nowait(StreamEvent("error", "", 0))
+    await settle()
+    assert ("failed", "utt_b", "") in sink.seen  # B falls back at once
+    await speech.close()

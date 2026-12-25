@@ -199,6 +199,9 @@ class VoiceRelay:
         if self._cloud_abort is not None and self.streams(utt):
             with contextlib.suppress(Exception):
                 self._cloud_abort(utt)
+            if self.merge is not None:  # re-check MEDIUM: a later `finished` never waits for it
+                with contextlib.suppress(Exception):
+                    self.merge.cloud_failed(utt)
 
     def end_client(self, utt: str) -> None:
         """The cloud ended the turn: end the client's utterance as a second press would."""

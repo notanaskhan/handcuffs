@@ -49,6 +49,11 @@ class CloudVoice:
         relay = self._relay  # security pass: only the open utterance the brain asked to stream
         if relay is None or relay.active != body.utterance_id or not relay.streams(body.utterance_id):
             return
+        stopped = getattr(relay, "_stopped", None)  # re-check MEDIUM: after a stop no audio goes out
+        if callable(stopped) and stopped():
+            with contextlib.suppress(Exception):
+                self.speech.abort(body.utterance_id)
+            return
         if isinstance(message, AudioBegin):
             self.speech.begin(body.utterance_id, body.keyterms)
         elif isinstance(message, AudioFrame):

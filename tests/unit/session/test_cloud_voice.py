@@ -109,3 +109,29 @@ async def test_audio_only_for_the_open_streamed_utterance_and_recheck_per_press(
     handle(audio("audio_begin", {"utterance_id": UTT, "keyterms": []}))
     await settle()
     assert provider.keyterms == []
+
+
+@pytest.mark.asyncio
+async def test_after_a_stop_no_more_audio_goes_out() -> None:  # re-check MEDIUM
+    stop = [False]
+    r = VoiceRelay(mic=lambda _m: None, heard=lambda _h: None, route="cloud", stopped=lambda: stop[0],
+                   warm=lambda _a: None)  # fmt: skip
+    provider = FakeProvider()
+    voice = cloud_voice.attach(r, parse_routing(CLOUD).route("stt"), clock=FakeClock(), eager=lambda _t: None,
+                               provider=provider)  # fmt: skip
+    assert voice is not None
+    r.bind(to_client, client_voice=True)
+    r.listen(channel.Listen(id=UTT, op="start", app="x"))
+    await r.settle()
+    pcm = b"\x01\x00" * 640
+    handle = vs.client_voice(lambda *_a: None, lambda *_a: None, audio=voice.handle)
+    handle(audio("audio_begin", {"utterance_id": UTT, "keyterms": []}))
+    handle(audio("audio_frame", {"utterance_id": UTT, "seq": 0, "pcm": base64.b64encode(pcm).decode()}))
+    await settle()
+    stop[0] = True
+    handle(audio("audio_frame", {"utterance_id": UTT, "seq": 1, "pcm": base64.b64encode(pcm).decode()}))
+    handle(audio("audio_end", {"utterance_id": UTT, "dropped": 0}))
+    await settle()
+    assert provider.streams[0].sent == [pcm]  # nothing after the stop, not even the end
+    await voice.close()
+    await asyncio.sleep(0)

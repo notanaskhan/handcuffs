@@ -103,7 +103,9 @@ class CloudSpeech:
         self._detach()
 
     def frame(self, utt: str, pcm16: bytes) -> None:
-        if utt != self._utt or utt in self._failed or self._worker is None:
+        # re-check H2: nothing more of an utterance goes out after its final (its tail would open a new turn
+        # that a kept stream could hand to the next utterance)
+        if utt != self._utt or utt in self._failed or utt in self.terminal or self._worker is None:
             return
         self._ensure_worker()  # the idle close may have just ended the worker
         if len(self._queue) == self._queue.maxlen:
@@ -112,7 +114,7 @@ class CloudSpeech:
         self._wake.set()
 
     def end(self, utt: str) -> None:
-        if utt != self._utt or utt in self._failed or self._worker is None:
+        if utt != self._utt or utt in self._failed or utt in self.terminal or self._worker is None:
             return
         self._queue.append(_END)
         self._wake.set()
@@ -210,7 +212,10 @@ class CloudSpeech:
 
     def _deliver(self, event: StreamEvent) -> None:
         utt = self._utt
-        if utt is None or utt in self._failed or event.turn < self._min_turn:
+        if utt is None or utt in self._failed:
+            return
+        # re-check MEDIUM: an error is never filtered by turn (it ends the stream; fall back at once)
+        if event.kind != "error" and event.turn < self._min_turn:
             return
         with contextlib.suppress(Exception):  # a sink problem never breaks the stream
             if event.kind == "error":
