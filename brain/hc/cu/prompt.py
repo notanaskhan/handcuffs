@@ -48,6 +48,9 @@ _SYSTEM = "\n".join([
     "screenshot when you need to see the result.",
     "- Prefer keyboard shortcuts: cmd+l focuses a browser's address bar, cmd+t opens a tab, cmd+w closes "
     "one, cmd+f finds on the page. On this Mac `super` is the Command key.",
+    "- To start something new in an app (a note, recording, document, draft, chat) while another one is "
+    "open, use the app's New command first: cmd+n, or the File menu in the menu bar (its items show what "
+    "they create), or the app's back or home control; don't hunt for a new button inside the open item.",
     "- Zoom in when text is too small to read.",
     "- Each screenshot comes with a short context block about the front app. It is a hint; the screenshot is "
     "the truth.",
