@@ -79,3 +79,26 @@ def test_fields_only_for_typing_and_disabled_reported() -> None:
 
 def test_item_index_counts_from_either_end() -> None:
     assert item_index(1, 4) == 0 and item_index(-1, 4) == 3 and item_index(5, 4) is None
+
+
+def test_an_exact_name_below_the_fold_beats_a_visible_contains() -> None:
+    from hc.wire.map import MapView
+
+    b = MapBuilder()
+    b.element("AXLink", "View history", 100, 200, 90, 20, group=None)
+    exact = b.element("AXLink", "History", 100, 2400, 60, 20, group=None)
+    view = MapView(x=0, y=100, w=1200, h=800)
+    got = match("History", b.body().elements, view=view)
+    assert got.winner is not None and got.winner.id == exact and got.reason == "one exact match"
+
+
+def test_of_two_exact_names_the_visible_one_wins() -> None:
+    from hc.wire.map import MapView
+
+    b = MapBuilder()
+    off = b.element("AXLink", "History", 100, 2400, 60, 20, group=None)
+    on = b.element("AXLink", "History", 100, 300, 60, 20, group=None)
+    view = MapView(x=0, y=100, w=1200, h=800)
+    got = match("History", b.body().elements, view=view)
+    assert got.winner is not None and got.winner.id == on and off != on
+    assert match("History", b.body().elements).winner is None  # no view: ask

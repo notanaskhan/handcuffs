@@ -13,6 +13,7 @@ class MapBuilder:
     groups: list[MapGroup] = field(default_factory=list)
     elements: list[MapElement] = field(default_factory=list)
     texts: list[MapText] = field(default_factory=list)
+    view: Any = None  # v1.27: the visible part (None: unknown, all visible)
 
     def group(self, x: int, y: int, w: int, h: int, *, parent: int | None = None, role: str = "AXGroup",
               subrole: str | None = None) -> int:  # fmt: skip
@@ -38,7 +39,8 @@ class MapBuilder:
                              fingerprint="mfp_0123456789abcdef",
                              app={"bundle_id": "com.example.browser", "pid": 4242},  # type: ignore[arg-type]
                              site="example.test", title=title, stale=False, truncated=False, ms=5,
-                             elements=self.elements, groups=self.groups, texts=self.texts)  # fmt: skip
+                             elements=self.elements, groups=self.groups, texts=self.texts,
+                             view=self.view)  # fmt: skip
 
 
 def nav(b: MapBuilder, labels: tuple[str, ...] = ("Home", "Flights", "Hotels", "Deals", "Help")) -> int:

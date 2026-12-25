@@ -92,6 +92,25 @@ async def test_the_first_result_on_an_article_hands_over() -> None:
     assert pressed(run) == [] and len(provider.sent) == 1
 
 
+async def test_click_next_below_the_fold_scrolls_down_to_it_then_presses() -> None:
+    before = page()
+    before.element("AXLink", "Next →", 600, 2600, 80, 24, group=None)  # found by the beyond search
+    after = page()
+    after.element("AXLink", "Next →", 600, 700, 80, 24, group=None)
+    provider = FakeCu("stop")
+    reflex_target._memory.clear()
+    run = rig(provider, inputs=[("done", None), ("done", None, outcome())])
+    run.link.map_queue = [(q.elements, q.groups, q.texts) for q in (before, after)]
+    await play(run, "click Next")
+    asked = run.link.map_maps[0]
+    assert asked.text == "Next" and asked.beyond is True and asked.lists is True
+    kinds = [m.body.member for m in run.link.of("input")]
+    assert kinds == ["scroll", "map_act"] and provider.sent == []
+    scroll = run.link.of("input")[0].body.args
+    assert scroll.direction == "down" and 1 <= scroll.amount <= 15
+    assert pressed(run) == ["Next →"]
+
+
 async def test_no_effect_hands_over_to_the_planner() -> None:
     run, provider = await go("click Continue", page(), inputs=[("done", None, outcome("no_effect", "none"))],
                              turns=("stop",))  # fmt: skip

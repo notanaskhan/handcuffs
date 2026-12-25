@@ -76,4 +76,6 @@ CU_EXPECTED: dict[str, tuple[tuple[str, str], tuple[str | int, ...]]] = {
     ),
     "map_result--text-group-zero": (("anyOf", "body/texts/0/group"), ("body", "texts", 0, "group")),
     "map_result--text-bidi": (("pattern", "body/texts/0/label"), ("body", "texts", 0, "label")),
+    # v1.27 view
+    "map_result--view-negative": (("anyOf", "body/view"), ("body", "view", "w")),
 }

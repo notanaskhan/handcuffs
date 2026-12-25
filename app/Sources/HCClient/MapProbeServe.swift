@@ -9,6 +9,7 @@ import HCStop
 /// verifier. Only for self-made test targets; never bundled, never run by tests. Requests:
 ///   {"op": "map", "lists": true, "text": null}            -> one `map_result` message line
 ///   {"op": "act", "version": 7, "id": 3, "kind": "click", "expect": "page"}  -> {"outcome": ..., timings}
+///   {"op": "scroll", "x": 600, "y": 500, "lines": -30}   -> {"scrolled": ...} (wheel lines, + is up)
 @_spi(MapProbe) extension MapProbe {
     public static func serve(
         latch: StopLatch, arming: LiveArming, armTag: ArmTag, ledger: HeldLedger, pid: Int32, boxes: Bool,
@@ -29,7 +30,8 @@ import HCStop
             if op == "map" {
                 let t0 = now()
                 let body = MapBody(
-                    text: json["text"] as? String, boxes: boxes, lists: json["lists"] as? Bool ?? true)
+                    text: json["text"] as? String, boxes: boxes, lists: json["lists"] as? Bool ?? true,
+                    beyond: json["beyond"] as? Bool ?? false)
                 let result = map.store.queue(pid).sync {
                     map.map("msg_mapprobe0003", body, app: app, agent: "agt_probe")
                 }
@@ -41,6 +43,14 @@ import HCStop
                 }
                 out(String(decoding: encoded, as: UTF8.self))
                 out(line(["map_ms": now() - t0]))
+                continue
+            }
+            if op == "scroll", let x = json["x"] as? Double, let y = json["y"] as? Double,
+                let lines = json["lines"] as? Int
+            {  // a wheel scroll at a point of the self-made target (positive: up)
+                let posted = ledger.motion(
+                    .scroll(dx: 0, dy: Int32(clamping: lines)), at: InputPoint(x: x, y: y), pid: pid)
+                out(line(["scrolled": "\(posted)"]))
                 continue
             }
             guard op == "act", let version = json["version"] as? Int, let id = json["id"] as? Int,

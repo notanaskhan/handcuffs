@@ -12,6 +12,7 @@ public struct MapReader: Sendable {
     static let findBudget = 400
     static let walkBudget = 1500
     static let passA: [MapSearchKey] = [.button, .link, .control, .textField]
+    static let beyondLimit = 40
 
     let ax: any MapAX
     let sleepMs: @Sendable (Int) -> Void
@@ -86,7 +87,8 @@ public struct MapReader: Sendable {
 
     /// One full map: wake, then pass A (+ B with `text`, + C with `boxes`). `previous` keeps ids and the version.
     public func build(
-        pid: Int32, text: String?, boxes: Bool, lists: Bool = false, previous: MapSnapshot?
+        pid: Int32, text: String?, boxes: Bool, lists: Bool = false, beyond: Bool = false,
+        previous: MapSnapshot?
     ) -> Built {
         let start = nowMs()
         guard let (readiness, page) = wake(pid: pid) else { return .busy }
@@ -96,6 +98,7 @@ public struct MapReader: Sendable {
             visible: Self.visible(page), area: page?.area, stale: false, truncated: false, ms: 0, text: text,
             boxes: boxes)
         snap.lists = lists
+        snap.beyond = beyond
         guard readiness == .ready, let area = page?.area else {
             snap.ms = nowMs() - start
             snap.version = (previous?.version ?? 0) + (previous?.readiness == readiness ? 0 : 1)
@@ -104,6 +107,7 @@ public struct MapReader: Sendable {
         guard let controls = controls(area, visible: snap.visible) else { return .busy }
         var nodes = controls
         if let text { nodes += named(area, text: text, have: Set(nodes)) }
+        if let text, beyond { nodes += namedBeyond(area, text: text, have: Set(nodes)) }
         if boxes { nodes += plainBoxes(area, have: Set(nodes)) }
         snap.truncated = nodes.count > Self.limit
         guard let read = elements(Array(nodes.prefix(Self.limit)), near: true) else { return .busy }
@@ -200,6 +204,25 @@ public struct MapReader: Sendable {
                 pick = hit
             }
             if let pick, seen.insert(pick).inserted { out.append(pick) }
+        }
+        return out
+    }
+
+    /// Pass B beyond (v1.27): controls (pass A's kinds) whose text contains `text`, also outside the visible
+    /// part, so an exact name below the fold is found and scrolled to. Never a field (its content is typed
+    /// text, never a name).
+    func namedBeyond(_ area: AXNode, text: String, have: Set<AXNode>) -> [AXNode] {
+        let found =
+            ax.search(area, keys: Self.passA, text: text, visibleOnly: false, limit: Self.beyondLimit) ?? []
+        var out: [AXNode] = []
+        var seen = have
+        for node in found where !seen.contains(node) {
+            let r = ax.read(node)
+            guard r.status == .ok, let role = r.role, !r.secure, !MapRoles.text.contains(role),
+                MapRoles.controls.contains(role) || role == "AXLink", !inField(node)
+            else { continue }
+            seen.insert(node)
+            out.append(node)
         }
         return out
     }

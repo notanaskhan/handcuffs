@@ -5,7 +5,9 @@ Reflexes: press(name) | press_item(index) | extreme(cheapest|...) | focus(name) 
 choose(value, control) | scroll(direction, amount) | back | forward | tab(next|previous|close|name) | that.
 Only a whole simple command parses (one verb, one target; "and" / "then" / commas never do): anything else is
 the planner's. Names match exact > starts with > contains > close spelling (>= 0.85); one clear winner needs a
-gap of 0.15 to the runner-up, otherwise the best 12 go to the fast model (hc.engine.pick).
+gap of 0.15 to the runner-up, otherwise the best 12 go to the fast model (hc.engine.pick). The map may hold
+named controls outside the visible part (v1.27 `beyond`): an exact name there still beats a visible
+"contains" (the caller scrolls to it first); among equally good names the one visible wins when it is alone.
 """
 
 import re
@@ -15,7 +17,7 @@ from difflib import SequenceMatcher
 from typing import Final
 
 from hc.engine.lists import FIELDS, norm
-from hc.wire.map import MapElement
+from hc.wire.map import MapElement, MapView
 
 GAP: Final = 0.15
 CLOSE: Final = 0.85
@@ -157,18 +159,31 @@ def typeable(e: MapElement) -> bool:
     return e.role in FIELDS and not e.sensitive
 
 
-def match(name: str, elements: Sequence[MapElement], *, fields: bool = False) -> Match:
+def shown(e: MapElement, view: MapView | None) -> bool:
+    """Whether the element's centre is inside the visible part (unknown view: assumed visible)."""
+    if view is None:
+        return True
+    cx, cy = e.x + e.w / 2, e.y + e.h / 2
+    return view.x <= cx <= view.x + view.w and view.y <= cy <= view.y + view.h
+
+
+def match(name: str, elements: Sequence[MapElement], *, fields: bool = False,
+          view: MapView | None = None) -> Match:  # fmt: skip
     """The element `name` names among the map's enabled elements (fields for focus / type)."""
     ok = typeable if fields else pressable
     pool = [e for e in elements if ok(e) and e.enabled and e.label]
     scored = [Scored(e, s, how) for e in pool if (got := score(name, e.label or "")) for s, how in [got]]
-    scored.sort(key=lambda s: -s.score)
+    scored.sort(key=lambda s: (-s.score, not shown(s.element, view)))
     top = tuple(scored[:TOP])
     if not top:
         disabled = [e for e in elements if ok(e) and not e.enabled and e.label and score(name, e.label)]
         return Match(None, (), "disabled" if disabled else "no element has that name")
     if len(top) == 1 or top[0].score - top[1].score >= GAP:
         return Match(top[0].element, top, f"one {top[0].how} match")
+    best = [s for s in top if top[0].score - s.score < GAP]
+    visible = [s for s in best if shown(s.element, view)]
+    if view is not None and len(visible) == 1 and len(best) > 1 and best[0].how == "exact":
+        return Match(visible[0].element, top, "one visible exact match")
     return Match(None, top, "several elements match")
 
 

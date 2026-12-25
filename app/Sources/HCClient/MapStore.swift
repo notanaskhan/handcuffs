@@ -55,9 +55,13 @@ public final class MapStore: @unchecked Sendable {
 
     /// Builds the map now. Call on `queue(pid)`. A busy app keeps the old map, marked stale.
     @discardableResult
-    public func build(pid: Int32, text: String?, boxes: Bool, lists: Bool = false) -> MapSnapshot? {
+    public func build(
+        pid: Int32, text: String?, boxes: Bool, lists: Bool = false, beyond: Bool = false
+    ) -> MapSnapshot? {
         let previous = current(pid)
-        switch reader.build(pid: pid, text: text, boxes: boxes, lists: lists, previous: previous) {
+        switch reader.build(
+            pid: pid, text: text, boxes: boxes, lists: lists, beyond: beyond, previous: previous)
+        {
         case .map(var snap):
             snap.builtAtMs = nowMs()
             record(snap)
@@ -116,11 +120,14 @@ public final class MapStore: @unchecked Sendable {
     public func refresh(_ pid: Int32) -> Bool {
         guard let snap = current(pid) else { return false }
         guard snap.readiness == .ready else {
-            return build(pid: pid, text: snap.text, boxes: snap.boxes, lists: snap.lists)?.version
-                != snap.version
+            return build(
+                pid: pid, text: snap.text, boxes: snap.boxes, lists: snap.lists, beyond: snap.beyond)?
+                .version != snap.version
         }
         guard let now = reader.controlsFingerprint(snap) else { return false }
         if now == snap.controlsFingerprint { return false }
-        return build(pid: pid, text: snap.text, boxes: snap.boxes, lists: snap.lists)?.version != snap.version
+        return build(
+            pid: pid, text: snap.text, boxes: snap.boxes, lists: snap.lists, beyond: snap.beyond)?.version
+            != snap.version
     }
 }

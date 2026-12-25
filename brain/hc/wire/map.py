@@ -2,7 +2,8 @@
 the front app's current list of things on screen (read-only, no ticket, like `hit_test`); `map_result` is that
 list, compact and capped at 300 elements. v1.26 (`lists: true`, plan § 10.3): each element names its nearest
 ancestor `group`, `groups` lists those ancestors (up to 8 levels; role, subrole and frame only) and `texts`
-the visible static texts (prices, titles) with their group, so the brain can find repeated items. A map
+the visible static texts (prices, titles) with their group, so the brain can find repeated items. v1.27:
+`beyond` lets pass B find named controls outside the visible part and `view` says what is visible. A map
 action is the ticketed `input` member `map_act` (its args in `MapActArgs`) and its answer `input_result.map`
 (`MapOutcome`).
 
@@ -40,6 +41,7 @@ class MapBody(Wire):
     text: SearchText | None
     boxes: bool  # pass C: plain clickable boxes (slower; with Chromium's enhanced flag on)
     lists: bool  # v1.26: also the ancestry (`groups`) and the visible texts (`texts`) for Lists (§ 10.3)
+    beyond: bool  # v1.27: pass B also finds named controls outside the visible part (to scroll to them)
 
 
 GroupId = Annotated[int, Field(ge=1, le=65535)]
@@ -64,6 +66,15 @@ class MapText(Wire):
 
     group: GroupId | None
     label: Annotated[Label, Field(repr=False)]
+    x: Coord
+    y: Coord
+    w: Size
+    h: Size
+
+
+class MapView(Wire):
+    """v1.27: the visible part of the web area (its frame clipped to the window), in global points."""
+
     x: Coord
     y: Coord
     w: Size
@@ -109,6 +120,7 @@ class MapResultBody(Wire):
     elements: Annotated[list[MapElement], Field(max_length=300)]
     groups: Annotated[list[MapGroup], Field(max_length=1000)]
     texts: Annotated[list[MapText], Field(repr=False, max_length=300)]
+    view: MapView | None  # v1.27: the visible part (elements outside it need a scroll first)
 
     @model_validator(mode="after")
     def _rules(self) -> Self:

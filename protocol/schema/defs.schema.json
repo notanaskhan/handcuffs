@@ -4272,7 +4272,8 @@
       "required": [
         "text",
         "boxes",
-        "lists"
+        "lists",
+        "beyond"
       ],
       "properties": {
         "text": {
@@ -4292,6 +4293,9 @@
           "type": "boolean"
         },
         "lists": {
+          "type": "boolean"
+        },
+        "beyond": {
           "type": "boolean"
         }
       }
@@ -4535,6 +4539,38 @@
         }
       }
     },
+    "map_view": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "x",
+        "y",
+        "w",
+        "h"
+      ],
+      "properties": {
+        "x": {
+          "type": "integer",
+          "minimum": -100000,
+          "maximum": 100000
+        },
+        "y": {
+          "type": "integer",
+          "minimum": -100000,
+          "maximum": 100000
+        },
+        "w": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100000
+        },
+        "h": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100000
+        }
+      }
+    },
     "map_result": {
       "type": "object",
       "additionalProperties": false,
@@ -4552,7 +4588,8 @@
         "ms",
         "elements",
         "groups",
-        "texts"
+        "texts",
+        "view"
       ],
       "properties": {
         "reply_to": {
@@ -4672,6 +4709,16 @@
           "items": {
             "$ref": "#/$defs/map_text"
           }
+        },
+        "view": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/map_view"
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "if": {

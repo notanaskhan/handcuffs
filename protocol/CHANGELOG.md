@@ -243,3 +243,14 @@ Major version `v` lives in every message envelope (plan.md section 3). Additive 
   1–120, x, y, w, h}`] (visible static texts: untrusted page text, never a secure field). Both `[]` without `lists`.
 - Fixtures: valid `map--lists`, `map_result--lists`; invalid `map_result--{group-bad-subrole,text-group-zero}`;
   every `map` fixture carries `lists`, every `map_result` `groups` / `texts`, every element `group`.
+
+## v1.27 (map beyond and view, release 1 check)
+- Lockstep minor 27; golden `hello` / `hello_ok` / `hello--test-harness` carry `minor: 27`.
+- `map` gains a required `beyond` (bool): with `text`, pass B also finds controls (pass A's kinds, never a field)
+  whose text contains it outside the visible part (≤ 40), so an exact name below the fold beats a visible
+  "contains" and the brain scrolls to it before pressing.
+- `map_result` gains a required `view` (`{x, y, w, h}` | null; null unless `ok`): the web area's frame clipped to
+  its window, in global points. Elements outside it need a scroll first; the client's checks refuse a press
+  there anyway.
+- Fixtures: valid `map--beyond`; invalid `map_result--view-negative`; every `map` fixture carries `beyond`, every
+  `map_result` `view`.

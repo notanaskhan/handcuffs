@@ -35,15 +35,24 @@ class Plan:
 
 @dataclass(frozen=True, slots=True)
 class Scroll:
-    """The wanted item is above the visible part of its list: scroll up, then look again."""
+    """The wanted item is above the visible part of its list, or the named target is outside the visible part
+    (found by a `beyond` search): scroll, then look again."""
 
     key: str
+    direction: str = "up"
+    amount: int = 10  # the planner's scroll units (1-15)
+
+
+PX_PER_UNIT: Final = 120  # one scroll unit (3 wheel lines) moves a page about this far; corrected live
 
 
 @dataclass
 class Memory:
     keys: list[str]
     last: tuple[str, str] | None = None  # the last target's (role, label), for "that"
+    toward: tuple[str, int, int] | None = (
+        None  # the last scroll to a named target: (key, its y, signed units)
+    )
 
 
 _memory: OrderedDict[tuple[str, str, str], Memory] = OrderedDict()
@@ -101,8 +110,10 @@ async def choose(runner: Any, settings: Any, said: str, reflex: Reflex,
                  snap: MapResultBody) -> Plan | Scroll | None:  # fmt: skip
     mem = memory(str(runner.session.agent.id), snap)
     if reflex.kind == "press" and reflex.name:
-        m = resolve.match(reflex.name, snap.elements)
+        m = resolve.match(reflex.name, snap.elements, view=snap.view)
         e = m.winner or await _ask(runner, settings, said, snap, [(c.element, "page") for c in m.candidates])
+        if e is not None and not resolve.shown(e, snap.view):
+            return toward(e, snap, mem)
         return Plan(e, "click", expected(e), None, m.reason) if e is not None else None
     if reflex.kind == "that":
         if mem.last is None:
@@ -170,6 +181,23 @@ async def _item(runner: Any, settings: Any, said: str, reflex: Reflex, snap: Map
     if e is None:
         return None
     return Plan(e, "click", expected(e), None, f"item {item.index}: {item.why}", top.confidence)
+
+
+def toward(e: MapElement, snap: MapResultBody, mem: Memory) -> Scroll:
+    """A scroll that brings `e` to the middle of the visible part (the units learnt from the last scroll)."""
+    view = snap.view
+    assert view is not None  # shown() is True without a view
+    d = (e.y + e.h / 2) - (view.y + view.h / 2)
+    key = f"{e.role}:{e.label}"
+    if mem.toward is not None and mem.toward[0] == key and mem.toward[2] != 0:
+        moved = mem.toward[1] - e.y  # how far the last scroll moved it
+        per = abs(moved) / abs(mem.toward[2]) if moved * mem.toward[2] > 0 else PX_PER_UNIT
+    else:
+        per = PX_PER_UNIT
+    per = max(20.0, min(400.0, per))
+    units = max(1, min(15, round(abs(d) / per)))
+    mem.toward = (key, e.y, units if d > 0 else -units)
+    return Scroll(key, "down" if d > 0 else "up", units)
 
 
 def remember(runner: Any, snap: MapResultBody, e: MapElement) -> None:

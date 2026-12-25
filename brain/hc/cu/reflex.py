@@ -5,7 +5,8 @@ call. The first route of a computer-use task (hc.cu.loop), Live only:
    bigger request is the planner's at once;
 2. the live map with lists (one `map` request, gated as a look); not ready or no web content: the planner's;
 3. hc.cu.reflex_target picks the element (Lists, the Resolver, the fast model only for an unclear choice
-   among listed ids); "the first one" scrolled out of view scrolls back to it first;
+   among listed ids); "the first one" scrolled out of view scrolls back to it first, and a named target found
+   outside the visible part (v1.27 `beyond`) is scrolled to first;
 4. a consent banner in the way is answered first (reject / necessary only, else close; accept only when it
    blocks the target: hc.engine.consent), also after a `covered` answer;
 5. the press (or focus / type) through the gate as a `map_act` with its expected effect stated (hc.cu.map_run:
@@ -87,7 +88,8 @@ async def _run(runner: Runner, settings: Any, task: str, reflex: Any, trace: Tra
 
     async def mapped() -> MapResultBody | None:
         began = time.monotonic()
-        got = await look(runner)
+        named = reflex.name if reflex.kind == "press" and reflex.name and len(reflex.name) <= 120 else None
+        got = await look(runner, text=named)
         trace.map_ms += int((time.monotonic() - began) * 1000)
         return got
 
@@ -102,7 +104,7 @@ async def _run(runner: Runner, settings: Any, task: str, reflex: Any, trace: Tra
         trace.choose_ms += int((time.monotonic() - began) * 1000)
         if isinstance(plan, reflex_target.Scroll):
             trace.scrolls += 1
-            if not await scroll_up(runner):
+            if not await scroll_up(runner, plan.direction, plan.amount):
                 trace.end = "scroll_failed"
                 return None
             snap = await mapped()
@@ -149,11 +151,13 @@ async def _run(runner: Runner, settings: Any, task: str, reflex: Any, trace: Tra
     return None
 
 
-async def look(runner: Runner) -> MapResultBody | None:
-    """The front app's map with lists (gated as a look, like the planner's `map`), or None."""
+async def look(runner: Runner, text: str | None = None) -> MapResultBody | None:
+    """The front app's map with lists (gated as a look, like the planner's `map`), or None. `text`: a press
+    by name also searches that name outside the visible part (v1.27 `beyond`), to scroll to it."""
     if await runner._gate_read(CuAction(tool_id=f"{TOOL}_map", name="map"), Verb.LOOK) is not None:
         return None
-    got = await runner.client.map(lists=True)
+    got = await (runner.client.map(text=text, lists=True, beyond=True) if text else
+                 runner.client.map(lists=True))  # fmt: skip
     body: MapResultBody | None = got.body if got is not None else None
     if body is None or body.status != "ok" or body.map_version is None or body.app is None:
         return None
@@ -201,13 +205,15 @@ async def _dismiss(runner: Runner, snap: MapResultBody, banner: consent.Banner, 
     return outcome is not None and outcome.outcome == "confirmed"
 
 
-async def scroll_up(runner: Runner) -> bool:
-    """One scroll up in the middle of the window (a gated `scroll` step on a fresh screenshot)."""
+async def scroll_up(runner: Runner, direction: str = "up", amount: int = 10) -> bool:
+    """One scroll in the middle of the window (a gated `scroll` step on a fresh screenshot): up to the list's
+    first item, or toward a named target outside the visible part."""
     shot, _ = await capture(runner.client, runner.state)
     if shot is None or shot.result.body.shot_id is None:
         return False
     w, h = shot.result.body.width, shot.result.body.height
-    cu = CuAction(tool_id=f"{TOOL}_scroll", name="scroll", point=(w // 2, h // 2), direction="up", amount=10)
+    cu = CuAction(tool_id=f"{TOOL}_scroll", name="scroll", point=(w // 2, h // 2), direction=direction,
+                  amount=amount)  # fmt: skip
     halted = await runner._post(cu, None, None, shot.result.body.shot_id)
     return halted is None
 

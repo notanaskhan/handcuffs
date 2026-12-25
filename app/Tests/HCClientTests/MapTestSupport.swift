@@ -23,6 +23,8 @@ final class FakeMapAX: MapAX, @unchecked Sendable {
     var statics: [Int] = []
     var parentReads = 0
     var named: [String: [Int]] = [:]
+    /// v1.27 pass B beyond: the controls containing a text anywhere on the page (visibleOnly false)
+    var beyond: [String: [Int]] = [:]
     var focusedID: Int?
     var hit: (Double, Double) -> Int? = { _, _ in nil }
     var progress: Double?
@@ -95,6 +97,7 @@ final class FakeMapAX: MapAX, @unchecked Sendable {
         -> [AXNode]?
     {
         lock.withLock {
+            if let text, !visibleOnly { return (beyond[text] ?? []).prefix(limit).map(mn) }
             if let text { return (named[text] ?? []).map(mn) }
             if keys == [.anyType] { return anyType.map(mn) }
             if keys == [.staticText] { return statics.map(mn) }

@@ -9,11 +9,14 @@ public struct MapBody: Codable, Sendable, Equatable {
     public var boxes: Bool
     /// v1.26: also the ancestry (`groups`) and the visible texts (`texts`) for Lists (plan § 10.3).
     public var lists: Bool
+    /// v1.27: pass B also finds named controls outside the visible part (the brain scrolls to them first).
+    public var beyond: Bool
 
-    public init(text: String? = nil, boxes: Bool = false, lists: Bool = false) {
+    public init(text: String? = nil, boxes: Bool = false, lists: Bool = false, beyond: Bool = false) {
         self.text = text
         self.boxes = boxes
         self.lists = lists
+        self.beyond = beyond
     }
 }
 
@@ -120,6 +123,21 @@ public struct MapTextBody: Codable, Sendable, Equatable {
     }
 }
 
+/// v1.27: the visible part of the web area (its frame clipped to the window), in global points.
+public struct MapViewBody: Codable, Sendable, Equatable {
+    public var x: Int
+    public var y: Int
+    public var w: Int
+    public var h: Int
+
+    public init(x: Int, y: Int, w: Int, h: Int) {
+        self.x = x
+        self.y = y
+        self.w = w
+        self.h = h
+    }
+}
+
 public struct MapResultBody: Codable, Sendable, Equatable {
     public var replyTo: String
     public var status: MapStatus
@@ -135,12 +153,14 @@ public struct MapResultBody: Codable, Sendable, Equatable {
     public var elements: [MapElementBody]
     public var groups: [MapGroupBody]
     public var texts: [MapTextBody]
+    /// v1.27: what is visible (elements outside it, found by a `beyond` search, need a scroll first).
+    @Nullable public var view: MapViewBody?
 
     public init(
         replyTo: String, status: MapStatus, reason: MapRefusal? = nil, mapVersion: Int? = nil,
         fingerprint: String? = nil, app: AppTarget? = nil, site: String? = nil, title: String? = nil,
         stale: Bool = false, truncated: Bool = false, ms: Int = 0, elements: [MapElementBody] = [],
-        groups: [MapGroupBody] = [], texts: [MapTextBody] = []
+        groups: [MapGroupBody] = [], texts: [MapTextBody] = [], view: MapViewBody? = nil
     ) {
         self.replyTo = replyTo
         self.status = status
@@ -156,6 +176,7 @@ public struct MapResultBody: Codable, Sendable, Equatable {
         self.elements = elements
         self.groups = groups
         self.texts = texts
+        self.view = view
     }
 }
 

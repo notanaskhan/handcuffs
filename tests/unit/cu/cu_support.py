@@ -106,6 +106,7 @@ class CuLink:
         self.screens = 0
         self.map_groups: list[Any] = []  # v1.26 lists
         self.map_texts: list[Any] = []
+        self.map_view: Any = {"x": 0, "y": 80, "w": 1400, "h": 1000}  # v1.27
         self.map_maps: list[Any] = []  # what each `map` request asked (MapBody)
         # per request in order: (elements, groups, texts)
         self.map_queue: list[tuple[list[Any], list[Any], list[Any]]] = []
@@ -132,7 +133,7 @@ class CuLink:
                                  app={"bundle_id": "com.apple.Safari", "pid": 4242}, site="example.test",
                                  title="Results", stale=False, truncated=False, ms=4,
                                  elements=self.map_elements, groups=self.map_groups,
-                                 texts=self.map_texts)  # type: ignore[arg-type]  # fmt: skip
+                                 texts=self.map_texts, view=self.map_view)  # type: ignore[arg-type]  # fmt: skip
             self.inbox.cu.deliver(MapResult(v=1, id="msg_mapresult01", agent=message.agent, ts_ns=1,
                                             type="map_result", body=mapped))  # fmt: skip
         elif message.type == "hit_test":

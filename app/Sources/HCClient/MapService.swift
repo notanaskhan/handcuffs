@@ -77,7 +77,9 @@ public final class MapService: @unchecked Sendable {
 
     func map(_ id: String, _ body: MapBody, app: CuApp, agent: String) -> MapResultBody {
         if body.boxes { webFlag?.prepare(agent: agent, pid: app.pid) }
-        guard let snap = store.build(pid: app.pid, text: body.text, boxes: body.boxes, lists: body.lists)
+        guard
+            let snap = store.build(
+                pid: app.pid, text: body.text, boxes: body.boxes, lists: body.lists, beyond: body.beyond)
         else {
             return MapResultBody(replyTo: id, status: .refused, reason: .failed)
         }
@@ -98,7 +100,13 @@ public final class MapService: @unchecked Sendable {
             truncated: snap.truncated, ms: min(600_000, max(0, snap.ms)),
             elements: snap.elements.prefix(MapReader.limit).map(\.body),
             groups: snap.groups.prefix(MapReader.groupLimit).map(\.body),
-            texts: snap.texts.prefix(MapReader.textLimit).map(\.body))
+            texts: snap.texts.prefix(MapReader.textLimit).map(\.body),
+            view: status == .ok ? snap.visible.map(Self.view) : nil)
+    }
+
+    static func view(_ r: AXRect) -> MapViewBody {
+        func c(_ v: Double) -> Int { v.isFinite ? Int(max(-100_000, min(100_000, v.rounded()))) : 0 }
+        return MapViewBody(x: c(r.x), y: c(r.y), w: max(0, c(r.width)), h: max(0, c(r.height)))
     }
 
     func act(_ message: HCMessage, _ body: InputBody) -> InputResultBody {
