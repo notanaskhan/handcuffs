@@ -47,14 +47,14 @@ async def until_idle(replies: Any, stopped: Callable[[], bool], *, idle_s: float
         await asyncio.sleep(POLL_S)
 
 
-APPROVED_IDLE_S = 0.35  # Phase A: a short quiet after the user answered Atlas's own card
+APPROVED_IDLE_S = 0.35  # Phase A: a short quiet after the user answered Housefly's own card
 APPROVED_MAX_S = 0.8  # well inside the approved step's 2 s ticket (hc.safety.tickets.TICKET_TTL_NS)
 
 
 async def after_approval(replies: Any, stopped: Callable[[], bool]) -> None:
-    """Phase A (ADR 0068 amendment 2026-12-24): the click that answered Atlas's card is the user talking to
-    Atlas, never taking over (the client ignores input on our own windows), but the pointer's way to the card
-    still counts. So the approved step waits, at most APPROVED_MAX_S, until no `user_activity` for
+    """Phase A (ADR 0068 amendment 2026-12-24): the click that answered Housefly's card is the user talking to
+    Housefly, never taking over (the client ignores input on its own windows), but the pointer's way
+    to the card still counts. So the approved step waits, at most APPROVED_MAX_S, until no `user_activity` for
     APPROVED_IDLE_S, instead of being refused `user_active` and ending the task."""
     if active(replies):
         await until_idle(replies, stopped, idle_s=APPROVED_IDLE_S, max_s=APPROVED_MAX_S)

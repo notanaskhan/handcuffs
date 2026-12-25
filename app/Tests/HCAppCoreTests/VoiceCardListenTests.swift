@@ -4,7 +4,7 @@ import Testing
 @testable import HCAppCore
 
 /// ADR 0083 voice confirmation, the listening side after the security pass: only with echo cancellation, only an
-/// utterance opened after the question ended, never Atlas's own words, bound to the card. Fakes only.
+/// utterance opened after the question ended, never Housefly's own words, bound to the card. Fakes only.
 @Suite struct VoiceCardListenTests {
     typealias Rig = PTTModelTests.Rig
     typealias Tap = PTTModelTests

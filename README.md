@@ -1,6 +1,6 @@
 # handcuffs
 
-A voice + screen agent for macOS. Hold **⌃⌥V**, say what you want, and **Atlas** does it in your real apps with a
+A voice + screen agent for macOS. Hold **⌃⌥V**, say what you want, and **Housefly** does it in your real apps with a
 visible cursor: open apps, browse, search, play and pause media, make notes. It asks once before anything that
 sends or spends, refuses passwords, card numbers and CAPTCHAs, and stops on double-Esc.
 
@@ -17,10 +17,10 @@ sends or spends, refuses passwords, card numbers and CAPTCHAs, and stops on doub
 Every scenario, its status and the release order: [docs/scenarios.md](docs/scenarios.md). They're checked in a
 macOS VM by the live harness ([docs/live/README.md](docs/live/README.md)).
 
-**Models:** Anthropic first. Atlas uses Claude computer use through **your own API key** (stored in the Keychain),
+**Models:** Anthropic first. Housefly uses Claude computer use through **your own API key** (stored in the Keychain),
 behind a provider interface so other computer-use models can follow. A typical task costs about 0.5–3 ¢.
 
-**Privacy:** to act, Atlas sends screenshots and the task to Anthropic under your key. No handcuffs server, no
+**Privacy:** to act, Housefly sends screenshots and the task to Anthropic under your key. No handcuffs server, no
 telemetry. handcuffs' own windows and password managers are never captured; Private mode limits capture to one
 app.
 

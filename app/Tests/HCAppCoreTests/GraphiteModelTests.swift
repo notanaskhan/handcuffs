@@ -36,8 +36,8 @@ import Testing
 
     // --- the name ----------------------------------------------------------------------------------------
 
-    @Test func theBuiltInAgentIsShownAsAtlasAndOthersKeepTheirNames() {
-        #expect(AgentName.defaultName == "Atlas")
+    @Test func theBuiltInAgentIsShownAsHouseflyAndOthersKeepTheirNames() {
+        #expect(AgentName.defaultName == "Housefly")
         #expect(AgentName.shown(id: "agt_cli", name: "cli") == AgentName.current)
         #expect(AgentName.shown(id: nil, name: "cli") == AgentName.current)
         #expect(AgentName.shown(id: "agt_mail", name: "Mailer") == "Mailer")
@@ -232,9 +232,9 @@ import Testing
         #expect(idle.isEmpty && idle.agent == AgentName.current)
         let feed = Self.feed()
         feed.task(Self.result(.done), mode: .live, now: 1)
-        let done = StepBoard(feed: feed, agent: "Atlas", tile: .done, caption: nil, now: 4)
+        let done = StepBoard(feed: feed, agent: "Housefly", tile: .done, caption: nil, now: 4)
         #expect(!done.isEmpty && done.remaining == 0.5)
-        #expect(StepBoard(feed: feed, agent: "Atlas", tile: .idle, caption: nil, now: 8).isEmpty)
+        #expect(StepBoard(feed: feed, agent: "Housefly", tile: .idle, caption: nil, now: 8).isEmpty)
     }
 
     @Test func thePanelMovesToTheOtherCornerRatherThanCoverTheTarget() {

@@ -76,7 +76,8 @@ import Testing
 
     @Test func onlyDeliberatePhrasesNamingTheActionAnswerYes() {  // B2
         for yes in [
-            "Send it.", "yes, send it", "Yes, send", "Atlas, send it", "um send it", "envíalo",
+            "Send it.", "yes, send it", "Yes, send", "Housefly, send it", "Atlas, send it", "um send it",
+            "envíalo",
             "ja, schick es",
         ] {
             #expect(VoiceConfirm.answer(yes, kind: .send) == .yes, "\(yes)")

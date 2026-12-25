@@ -57,9 +57,9 @@ import Testing
         #expect(Self.sent(rig).last == Self.follow(2, "and make a new note", follows: 1))
     }
 
-    @Test func theSeamCanDropSpeechNotMeantForAtlas() {
+    @Test func theSeamCanDropSpeechNotMeantForHousefly() {
         let rig = Rig()
-        rig.ptt.addressedToAtlas = { text, _ in !text.contains("weather") }
+        rig.ptt.addressedToHousefly = { text, _ in !text.contains("weather") }
         rig.press()
         Tap.say(rig, 1, "open notes")
         Tap.say(rig, 2, "the weather tomorrow is sunny")

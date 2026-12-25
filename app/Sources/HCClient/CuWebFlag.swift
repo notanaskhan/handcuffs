@@ -2,7 +2,7 @@ import Foundation
 import HCAccess
 import HCReach
 
-/// ADR 0082 (the browser trial's option a, docs/general-agent.md § 4): while Atlas works on a Chromium-family
+/// ADR 0082 (the browser trial's option a, docs/general-agent.md § 4): while Housefly works on a Chromium-family
 /// browser, its fuller accessibility tree is on. Before a computer-use read of that app (`screen` context,
 /// `hit_test`), the agent takes the `AXEnhancedUserInterface` lease (`AXFlagLease`: recorded before the write,
 /// restored when the agent leaves the app, after 30 s without a read, on every stop and exit, and by the next

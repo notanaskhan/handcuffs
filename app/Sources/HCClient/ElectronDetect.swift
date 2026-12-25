@@ -54,7 +54,7 @@ public struct OwnApps: Sendable, Equatable {
     public static let appBundleID = "dev.handcuffs.app"
 
     /// This process and, Phase A (ADR 0068 amendment 2026-12-24), the menu-bar app's running processes
-    /// (`runningAppPIDs`, OwnApps+Running.swift): Atlas's own windows are never the user's app.
+    /// (`runningAppPIDs`, OwnApps+Running.swift): Housefly's own windows are never the user's app.
     public static func current(appPIDs: Set<Int32> = runningAppPIDs()) -> OwnApps {
         OwnApps(
             pids: Set([getpid()]).union(appPIDs),

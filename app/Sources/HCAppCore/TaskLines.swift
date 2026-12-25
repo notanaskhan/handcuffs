@@ -56,7 +56,7 @@ public enum TaskLines {
         switch r.outcome {
         case .done:
             if mode == .rehearsal { return AppText.planned(r.planned) }
-            return answer(r) ?? AppText.finished  // 1.13 (launch v0.1): Atlas answers back
+            return answer(r) ?? AppText.finished  // 1.13 (launch v0.1): Housefly answers back
         case .partial:
             if mode == .rehearsal { return AppText.partlyPlanned(r.planned, denied: r.denied) }
             let line =

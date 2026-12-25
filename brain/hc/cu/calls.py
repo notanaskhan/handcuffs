@@ -326,7 +326,7 @@ class Runner:
         if self.session.acts is None:  # no sender (a test rig): the ready input is never written
             return _err(cu.tool_id, toolset, "Error: not done (no client).")
         overlay = getattr(self.session.acts, "overlay", None)
-        if overlay is not None:  # ADR 0076: "Atlas · Clicking" beside the cursor (fixed text only)
+        if overlay is not None:  # ADR 0076: "Housefly · Clicking" beside the cursor (fixed text only)
             overlay.state.noticed(str(self.session.agent.id), labels.label(self.session.agent.name, cu.name))
         sent = await send.deliver(self.session.acts, done, self.io.inbox.cu, cursor, wait_s)
         self.last_sent = sent

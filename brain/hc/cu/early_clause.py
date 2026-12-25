@@ -5,7 +5,7 @@ the search and the play run on the final transcript).
 hc.session.early_plan starts this when the partial's head is a closed opening clause (hc.engine.opening:
 "open <name>" followed by "and" / "then" / a comma and more words) that has stayed the same for the settle
 time, and the partial passes `act_ok` (the security pass's guard: at least 3 words, no hold or stop word,
-Atlas not speaking). It runs in hc.cu.prewarm's slot, keyed on the clause, so the growing partial keeps it.
+Housefly not speaking). It runs in hc.cu.prewarm's slot, keyed on the clause, so the growing partial keeps it.
 
 1. Quick (no model call): one opening step built here, never by a model: the name as a host (`github.com`)
    -> `open_url` to its front page; any other name -> `launch` by that name, which the gate resolves against

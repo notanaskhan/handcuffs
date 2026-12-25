@@ -40,7 +40,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         item.menu = menu
         let info = info
         let settings = AppSettings()
-        AgentName.configure(settings.agentDisplayName)  // Graphite: "Atlas" unless the user named it
+        AgentName.configure(settings.agentDisplayName)  // Graphite: "Housefly" unless the user named it
         // F154: one key store, shared by the key source and model setup (its "Try again" resets this memo);
         // a spawn gets only the routed provider's key (R-A).
         let keyStore = KeyStore(backend: RealKeychain())

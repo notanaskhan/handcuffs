@@ -137,7 +137,7 @@ async def test_other_words_drop_the_clause_opening() -> None:
 
 
 def test_lead_reads_only_the_opening_clause() -> None:
-    got = opening.lead("Hey Atlas, please open YouTube and search for lo-fi")
+    got = opening.lead("Hey Housefly, please open YouTube and search for lo-fi")
     assert got is not None and (got.name, got.closed, got.rest) == ("YouTube", True, "search for lo-fi")
     assert opening.lead("open youtube.com/watch?v=1") is None  # a path, never a front page
     assert opening.lead("open it and play") is None

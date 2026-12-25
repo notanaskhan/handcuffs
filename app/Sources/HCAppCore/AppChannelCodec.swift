@@ -77,7 +77,7 @@ public enum AppChannelCodec {
         case listen(id: String, op: ListenOp, app: String?)
         case confirmView(card: String, state: ViewState)  // F153 (1.4): built only by ConfirmCardModel
         case confirmReply(card: String, actionID: String, decisionID: String, answer: ReplyAnswer)
-        case speaking(Bool)  // 1.15 (ADR 0086): Atlas's own voice started or ended
+        case speaking(Bool)  // 1.15 (ADR 0086): Housefly's own voice started or ended
     }
 
     public struct Invalid: Error, Equatable {

@@ -1,7 +1,7 @@
 import Foundation
 
 /// ADR 0083: how the microphone hears the Mac's own sound. `cancelled`: Apple's voice processing is on, so what
-/// the output device plays (Atlas's spoken answer, a video, music) is taken out of the input. `raw`: the plain
+/// the output device plays (Housefly's spoken answer, a video, music) is taken out of the input. `raw`: the plain
 /// microphone (voice processing failed to start, or gave only digital silence on this device), so the app keeps
 /// its speaking guard. Never text; a closed value on the wire (`listen_status.echo`).
 public enum EchoMode: String, Sendable, Equatable {

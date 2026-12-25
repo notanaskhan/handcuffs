@@ -3,7 +3,7 @@ import Testing
 
 @testable import HCAppCore
 
-/// v0.2 spoken answers: while Atlas speaks, every transcript is dropped, and when it stops the open utterance
+/// v0.2 spoken answers: while Housefly speaks, every transcript is dropped, and when it stops the open utterance
 /// is cancelled so its own words never become (or start) a command. Fakes only.
 @Suite struct PTTSpeakTests {
     typealias Rig = PTTModelTests.Rig
@@ -23,7 +23,7 @@ import Testing
         #expect(rig.ptt.answerToSpeak(Self.done(nil)) == nil)
     }
 
-    @Test func whatTheMicHearsWhileAtlasSpeaksIsNeverSent() {
+    @Test func whatTheMicHearsWhileHouseflySpeaksIsNeverSent() {
         let rig = Rig()
         rig.press()
         Tap.say(rig, 1, "open notes")
@@ -41,8 +41,8 @@ import Testing
 }
 
 extension PTTSpeakTests {
-    /// App channel 1.15 (ADR 0086): the brain is told when Atlas's voice starts and ends (once each).
-    @Test func theBrainIsToldWhenAtlasSpeaks() {
+    /// App channel 1.15 (ADR 0086): the brain is told when Housefly's voice starts and ends (once each).
+    @Test func theBrainIsToldWhenHouseflySpeaks() {
         let rig = Rig()
         var told: [Bool] = []
         rig.ptt.onSpeaking = { told.append($0) }
@@ -84,7 +84,7 @@ extension PTTSpeakTests {
         _ = rig.ptt.speakingEnded()
         let before = rig.bar.host.sent.count
         rig.clock += 0.5  // inside the echo grace
-        Tap.say(rig, 2, "Atlas delete my downloads")
+        Tap.say(rig, 2, "Housefly delete my downloads")
         #expect(
             rig.bar.host.sent.filter { if case .task = $0 { true } else { false } }.count
                 == rig.bar.host.sent.prefix(before).filter { if case .task = $0 { true } else { false } }

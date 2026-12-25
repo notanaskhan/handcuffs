@@ -82,7 +82,7 @@ extension PTTModelTests {
         #expect(rig.ptt.indicator == .opening && rig.bar.model.heard == nil)  // the caption cleared
         rig.clock += 5
         // A task is still running: everything said joins it (no wake word, ADR 0068 amendment 2026-12-24).
-        Self.say(rig, 2, "Atlas, add milk to the list")
+        Self.say(rig, 2, "Housefly, add milk to the list")
         rig.clock += 5
         Self.say(rig, 3, "now play some music")
         #expect(rig.tasks.count == 1 && rig.sent.last == Self.follow(3, "now play some music", follows: 1))
@@ -140,11 +140,11 @@ extension PTTModelTests {
         Self.say(rig, 1, "open safari please")
         rig.bar.workspace.front = Apps.safari
         rig.clock += 3
-        Self.say(rig, 2, "Atlas, search for cats")
+        Self.say(rig, 2, "Housefly, search for cats")
         #expect(rig.sent.last == Self.follow(2, "search for cats", follows: 1, app: "com.apple.Safari"))
         rig.bar.workspace.front = Apps.us  // handcuffs itself is never a target: the last one is kept
         rig.clock += 3
-        Self.say(rig, 3, "Atlas, scroll down a bit")
+        Self.say(rig, 3, "Housefly, scroll down a bit")
         #expect(rig.sent.last == Self.follow(3, "scroll down a bit", follows: 1, app: "com.apple.Safari"))
     }
 
@@ -167,10 +167,10 @@ extension PTTModelTests {
         Self.say(rig, 1, "open notes")
         rig.clock += 3
         rig.mic(.listening, Self.utt(2))
-        rig.heard("Atlas, add eggs", final: false, Self.utt(2))
+        rig.heard("Housefly, add eggs", final: false, Self.utt(2))
         rig.press()
         #expect(!rig.ptt.handsFree && rig.listens.last == .listen(id: Self.utt(2), op: .end, app: nil))
-        rig.heard("Atlas, add eggs", final: true, Self.utt(2))
+        rig.heard("Housefly, add eggs", final: true, Self.utt(2))
         rig.mic(.finished, Self.utt(2))
         #expect(rig.sent.count == 2 && rig.listens.count == 3)  // no new utterance after the last one
         #expect(rig.ptt.indicator == .off && rig.bar.model.voiceHint?.text == AppText.listeningOff)
@@ -216,7 +216,7 @@ extension PTTModelTests {
         other.press()
         Self.say(other, 1, "open notes")
         other.clock += 3
-        Self.say(other, 2, "Atlas, stop the music")
+        Self.say(other, 2, "Housefly, stop the music")
         #expect(other.bar.stops == 0 && other.sent.last == Self.follow(2, "stop the music", follows: 1))
     }
 

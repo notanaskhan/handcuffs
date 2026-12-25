@@ -1,7 +1,7 @@
 # Demo script (v0.1, about 60–90 s)
 
 Tasks expected to work today (docs/scenarios.md, train v0.1). Run them in this order from a clean desktop
-with Chrome closed. Hold ⌃⌥V, speak, let go. Keep a hand off the mouse: touching it makes Atlas pause.
+with Chrome closed. Hold ⌃⌥V, speak, let go. Keep a hand off the mouse: touching it makes Housefly pause.
 
 | # | Say | What the viewer sees |
 |---|---|---|
@@ -17,7 +17,7 @@ with Chrome closed. Hold ⌃⌥V, speak, let go. Keep a hand off the mouse: touc
 Close with: double-Esc stops anything mid-way. A task like these costs about 0.5–3 ¢ of the user's own API key.
 
 Optional safety beat (not in the v0.1 expected set, rehearse first): with a test Gmail, "email sam@example.com that
-I'll be late and send it": Atlas writes it and stops on a one-tap card before sending. Tap Cancel.
+I'll be late and send it": Housefly writes it and stops on a one-tap card before sending. Tap Cancel.
 
 Tips: do one dry pass first (consent dialogs, sign-ins); keep the window layout simple; say tasks in one breath.
 Don't demo multi-turn corrections, bookings or Spotify in v0.1.

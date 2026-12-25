@@ -3,8 +3,8 @@ import Testing
 
 @testable import HCAppCore
 
-/// ADR 0083 spoken barge-in: with the client's mic cancelling echo, the user's words over Atlas's voice stop it at
-/// once and become the next input; Atlas's own words (what leaks past echo cancellation) are dropped and cut out
+/// ADR 0083 spoken barge-in: with the client's mic cancelling echo, the user's words over Housefly's voice stop it at
+/// once and become the next input; Housefly's own words (what leaks past echo cancellation) are dropped and cut out
 /// of the final. With the raw mic the PTTSpeak guard stays. Fakes only.
 @Suite struct PTTBargeInTests {
     typealias Rig = PTTModelTests.Rig
@@ -21,7 +21,7 @@ import Testing
                 .mic(AppChannelCodec.Mic(id: Tap.utt(n), state: .listening, reason: nil, echo: echo))))
     }
 
-    /// Listening with echo cancellation, one command done (utterance 2 open), then Atlas starts speaking: the
+    /// Listening with echo cancellation, one command done (utterance 2 open), then Housefly starts speaking: the
     /// open utterance is cancelled and utterance 3 hears from the start of speech.
     static func speaking(_ echo: AppChannelCodec.MicEcho? = .cancelled) -> (Rig, Stops) {
         let rig = Rig()
@@ -67,7 +67,7 @@ import Testing
         // the first partial with three of the user's words
         rig.heard("the Burj Khalifa is open Safari and", final: false, Tap.utt(3))
         #expect(stops.count == 1 && !rig.ptt.speaking)  // stopped on that partial, not after the final
-        #expect(rig.bar.model.heard == "open Safari and")  // Atlas's words cut out of the caption
+        #expect(rig.bar.model.heard == "open Safari and")  // Housefly's words cut out of the caption
         rig.heard("the Burj Khalifa is open Safari and play music", final: false, Tap.utt(3))
         #expect(stops.count == 1)
         rig.mic(.finishing, Tap.utt(3))
@@ -82,7 +82,7 @@ import Testing
         #expect(rig.listens.contains(.listen(id: Tap.utt(3), op: .cancel, app: nil)) == false)
     }
 
-    @Test func stopOverAtlasStopsOnlyTheSpeech() {
+    @Test func stopOverHouseflyStopsOnlyTheSpeech() {
         let (rig, stops) = Self.speaking()
         rig.heard("stop", final: false, Tap.utt(3))
         #expect(stops.count == 1)
@@ -111,7 +111,7 @@ import Testing
                 == true)
     }
 
-    @Test func theTailOfAtlasWordsJustAfterItEndsIsStillCutOut() {
+    @Test func theTailOfHouseflyWordsJustAfterItEndsIsStillCutOut() {
         let (rig, _) = Self.speaking()
         _ = rig.ptt.speakingEnded()
         rig.clock += 0.2  // inside the tail
@@ -148,7 +148,7 @@ import Testing
     @Test func aFallbackToTheRawMicJustAfterSpeechAppliesTheRawGuard() {  // security pass MEDIUM
         let (rig, _) = Self.speaking()
         _ = rig.ptt.speakingEnded()
-        rig.clock += 0.1  // Atlas's words may still be in the room
+        rig.clock += 0.1  // Housefly's words may still be in the room
         let before = rig.listens.count
         Self.listening(rig, 3, .raw)
         #expect(rig.listens.count == before + 1)  // the utterance that heard them is cancelled

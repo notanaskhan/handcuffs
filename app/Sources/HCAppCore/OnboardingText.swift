@@ -1,4 +1,4 @@
-/// Onboarding copy: short, plain, no jargon. The agent is named through `AgentName` ("Atlas" by default).
+/// Onboarding copy: short, plain, no jargon. The agent is named through `AgentName` ("Housefly" by default).
 extension AppText {
     public static let setUpHandcuffs = "Set up handcuffs…"
     public static let onboardingWindowTitle = "Set up handcuffs"

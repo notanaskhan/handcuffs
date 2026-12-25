@@ -8,7 +8,7 @@ import Testing
 @testable import HCAppCore
 @testable import HCClient
 
-/// Phase A (general-agent.md § 7 last bullet; ADR 0068 amendment 2026-12-24): Atlas's own windows never count as
+/// Phase A (general-agent.md § 7 last bullet; ADR 0068 amendment 2026-12-24): Housefly's own windows never count as
 /// the user taking over, never hide the app under them from the hit-test, and never take an agent's click.
 /// Window lists and pointers are fakes.
 struct OwnWindowsTests {
@@ -100,14 +100,14 @@ struct OwnWindowsTests {
             OwnWindows.userInputIsOurs(
                 kind, pointer: at, windows: list, focusedPID: focused, own: Self.own, selfPID: Self.me)
         }
-        #expect(ours(.mouse, [Self.card, Self.page]))  // the Allow click on Atlas's card
+        #expect(ours(.mouse, [Self.card, Self.page]))  // the Allow click on Housefly's card
         // security pass MEDIUM (b): the column may let the click through to the page: the user's
         #expect(!ours(.mouse, [Self.cursor, Self.column, Self.page]))
         #expect(ours(.mouse, [Self.column, Self.card, Self.page]))  // the card under it still is ours
         #expect(!ours(.mouse, [Self.cursor, Self.page]))  // the overlay lets the click through: the user's
         #expect(!ours(.mouse, [Self.page, Self.card]))
         #expect(!ours(.mouse, nil) && !ours(.mouse, [Self.card], at: nil))  // unknown: the user's
-        #expect(ours(.key, nil, focused: Self.app))  // typing in Atlas's task bar
+        #expect(ours(.key, nil, focused: Self.app))  // typing in Housefly's task bar
         #expect(!ours(.key, [Self.card], focused: Self.chrome) && !ours(.key, nil))
     }
 
@@ -188,7 +188,7 @@ struct OwnWindowsTests {
     }
 }
 
-/// Phase A: the agent's click and Atlas's own windows (CuInput's cover check), on CuRig.
+/// Phase A: the agent's click and Housefly's own windows (CuInput's cover check), on CuRig.
 struct CuOwnWindowTests {
     @Test func aWindowOfOursThatTakesClicksIsWaitedForNeverClicked() throws {
         let rig = CuRig()

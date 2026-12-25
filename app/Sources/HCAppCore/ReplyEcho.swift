@@ -1,26 +1,26 @@
 import Foundation
 
-/// ADR 0083 spoken barge-in: is what the mic heard while Atlas speaks the user, or Atlas's own voice that
+/// ADR 0083 spoken barge-in: is what the mic heard while Housefly speaks the user, or Housefly's own voice that
 /// leaked past echo cancellation? Words are compared with the words being spoken (normalised: lowercase, no
 /// punctuation or diacritics). Only used while the client's mic cancels echo; with the raw mic every transcript
-/// is still dropped while Atlas speaks (PTTSpeak). A transcript is user intent only: the verdict can stop
-/// Atlas's speech and nothing else.
+/// is still dropped while Housefly speaks (PTTSpeak). A transcript is user intent only: the verdict can stop
+/// Housefly's speech and nothing else.
 public struct ReplyEcho: Sendable, Equatable {
     public enum Verdict: Sendable, Equatable {
         /// No real words yet (silence, filler).
         case nothing
-        /// Atlas's own words.
+        /// Housefly's own words.
         case echo
         /// The user talking over it: stop speaking, keep listening, treat it as the next input.
         case user
     }
 
-    /// One word alone that always cuts in (closed; "stop" / "cancel" always go through, even if Atlas says them).
+    /// One word alone that always cuts in (closed; "stop" / "cancel" always go through, even if Housefly says them).
     public static let cutIns: Set<String> = ["stop", "cancel", "wait", "pause"]
     /// Words that aren't in the reply needed before the user counts (one stray word is too easily noise).
     public static let minNewWords = 2
     /// Security pass MEDIUM: and at least this many words in all (a short exclamation from a video or a call
-    /// doesn't cut Atlas off; a stop word always does).
+    /// doesn't cut Housefly off; a stop word always does).
     public static let minWords = 3
     /// Up to this many words are echo only as a run of the reply in order; longer stretches by overlap.
     static let shortRun = 3

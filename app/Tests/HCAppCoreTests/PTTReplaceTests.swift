@@ -60,7 +60,7 @@ import Testing
         let rig = Self.working()
         rig.press()
         rig.release()
-        rig.heard("Atlas, click Increment", final: true)
+        rig.heard("Housefly, click Increment", final: true)
         #expect(
             rig.sent == [
                 .task(id: Self.task, text: "add bread", app: "com.apple.Notes"),

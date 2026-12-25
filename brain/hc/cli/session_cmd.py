@@ -238,7 +238,7 @@ class Tree:
             self.early.listen(message.op)
             self.voice.listen(message)  # the relay refuses a start after a stop or a bye itself
         elif isinstance(message, channel.Speaking):
-            self.early.spoke(message.on)  # app channel 1.15 (ADR 0086): no early action while Atlas talks
+            self.early.spoke(message.on)  # app channel 1.15 (ADR 0086): no early action while Housefly talks
         elif isinstance(message, channel.Stop):
             self.switch.stop("button")
         elif isinstance(message, channel.Bye):

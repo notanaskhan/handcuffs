@@ -1,6 +1,6 @@
 import CoreGraphics
 
-/// Phase A (general-agent.md § 7 last bullet; ADR 0068 amendment 2026-12-24): Atlas's step column never blocks a
+/// Phase A (general-agent.md § 7 last bullet; ADR 0068 amendment 2026-12-24): Housefly's step column never blocks a
 /// click. Its window ignores the mouse except while the *user's* pointer rests on it (so its Stop, Undo and Try
 /// again still work): the pointer is on the panel where the user's own last move left it (`Tracker`, by polling,
 /// with no event monitor). A pointer the agent warped onto it (a warp posts no HID event) leaves the panel

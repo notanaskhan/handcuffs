@@ -22,12 +22,13 @@ import Testing
         return [
             (
                 "steps",
-                StepBoard(agent: "Atlas", tile: .acting, caption: nil, task: task, steps: steps, ending: nil)
+                StepBoard(
+                    agent: "Housefly", tile: .acting, caption: nil, task: task, steps: steps, ending: nil)
             ),
             (
                 "caption",
                 StepBoard(
-                    agent: "Atlas", tile: .listening,
+                    agent: "Housefly", tile: .listening,
                     caption: Caption(
                         mic: .listening, heard: "play some lo-fi music on you", key: "⌃⌥V", since: 0, now: 1),
                     task: nil,
@@ -37,20 +38,20 @@ import Testing
             (
                 "done",
                 StepBoard(
-                    agent: "Atlas", tile: .done, caption: nil, task: task,
+                    agent: "Housefly", tile: .done, caption: nil, task: task,
                     steps: steps.map { .init(text: StepText.finished($0.text), status: .done) },
                     ending: .done(summary: "Done: play lo-fi music on YouTube", undo: true), remaining: 0.6)
             ),
             (
                 "error",
                 StepBoard(
-                    agent: "Atlas", tile: .idle, caption: nil, task: task,
+                    agent: "Housefly", tile: .idle, caption: nil, task: task,
                     steps: [.init(text: "Looking for “Search”", status: .unfinished)], ending: .failed(error))
             ),
             (
                 "stopped",
                 StepBoard(
-                    agent: "Atlas", tile: .stopped, caption: nil, task: task, steps: [steps[0]],
+                    agent: "Housefly", tile: .stopped, caption: nil, task: task, steps: [steps[0]],
                     ending: .stopped)
             ),
         ]

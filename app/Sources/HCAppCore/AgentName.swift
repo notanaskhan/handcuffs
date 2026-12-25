@@ -1,11 +1,11 @@
 import Synchronization
 
 /// Graphite (human 2026-12-22, docs/design.md): the name the user sees for an agent. The built-in agent (id
-/// `agt_cli`, profile name `cli`) is shown under one configurable display name, "Atlas" unless the user set
+/// `agt_cli`, profile name `cli`) is shown under one configurable display name, "Housefly" unless the user set
 /// another (`defaults write <app> HCAgentDisplayName <name>`). Any other agent shows its own profile name. Agent
 /// ids, profiles and the protocol are unchanged: this is display only, and it never reaches the brain.
 public enum AgentName {
-    public static let defaultName = "Atlas"
+    public static let defaultName = "Housefly"
     public static let defaultsKey = "HCAgentDisplayName"
     public static let builtinID = "agt_cli"
     public static let builtinProfileName = "cli"
@@ -17,7 +17,7 @@ public enum AgentName {
     /// The built-in agent's display name now.
     public static var current: String { configured.withLock { $0 } }
 
-    /// Sets the display name from settings; nil, empty or unusable text keeps "Atlas".
+    /// Sets the display name from settings; nil, empty or unusable text keeps "Housefly".
     public static func configure(_ name: String?) {
         let shown = clean(name) ?? defaultName
         configured.withLock { $0 = shown }

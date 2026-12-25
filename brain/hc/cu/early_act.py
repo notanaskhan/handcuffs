@@ -45,8 +45,9 @@ class EarlyRan:
 
 
 class Cancel:
-    """Security pass M1/M5: an early run's cancel (an Esc, a new press, other words, a mismatched final, Atlas
-    starting to speak). No further step runs once set; hooks (the session scope's cancel) run at once."""
+    """Security pass M1/M5: an early run's cancel (an Esc, a new press, other words, a mismatched final,
+    Housefly starting to speak). No further step runs once set; hooks (the session scope's cancel) run
+    at once."""
 
     def __init__(self) -> None:
         self.acting = False  # steps are running: the asyncio task is never cancelled mid-step

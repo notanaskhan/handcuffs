@@ -6,7 +6,7 @@ One JSON object per line: `{"v": 1, "type": ..., "body": {...}}`, no other keys,
   (v1.2,
   F102) `listen{id, op, app}` for push-to-talk (`app` on `start` only), and (v1.4, F153) `confirm_view` /
   `confirm_reply` for the confirmation pop-up (hc.app.confirm_messages), and (1.15, ADR 0086)
-  `speaking{on}`: Atlas's own voice started (true) or ended (false), so nothing acts on partial speech then.
+  `speaking{on}`: Housefly's own voice started (true) or ended (false), so nothing acts on partial speech.
   There is no live, arm or consent field (F101 I5); F120 (1.5) adds none: Live comes only from the spawn
   (session_cmd.LIVE_ENV).
 - brain → app: `state{seq, phase, mode, agent{id, name}, app{bundle_id, name} | null[, live_block]}` (a full
@@ -82,7 +82,7 @@ class Listen:
 
 @dataclass(frozen=True, slots=True)
 class Speaking:
-    """1.15 (ADR 0086): Atlas's spoken answer or question started (`on`) or ended. Exact bool."""
+    """1.15 (ADR 0086): Housefly's spoken answer or question started (`on`) or ended. Exact bool."""
 
     on: bool
 
