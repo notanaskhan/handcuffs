@@ -25,8 +25,8 @@ from hc.wire.map import MapElement, MapResultBody
 
 class Probe:
     def __init__(self, exe: str, pid: int, flag: str) -> None:
-        extra = ["--enhanced"] if flag == "enhanced" else []
-        self.proc = subprocess.Popen([exe, str(pid), "--serve", "--boxes", *extra], stdin=subprocess.PIPE,
+        del flag  # Chrome is started with --force-renderer-accessibility; the probe never writes AX flags
+        self.proc = subprocess.Popen([exe, str(pid), "--serve", "--boxes"], stdin=subprocess.PIPE,
                                      stdout=subprocess.PIPE, text=True, bufsize=1)  # fmt: skip
 
     def ask(self, request: dict[str, Any]) -> str:

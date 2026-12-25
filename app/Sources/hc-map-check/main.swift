@@ -29,8 +29,6 @@ _ = armTag.setOnce("msg_mapprobe0001")
 let ledger = StopRelease.ledger(
     sink: RealEventSink(), latch: latch, processStart: ProcessFacts.processStart(pid:),
     isLive: { arming.isLive })
-// --enhanced: Chromium's fuller tree the way the app leases it (AXEnhancedUserInterface on the app element)
-if args.contains("--enhanced") { _ = RealAXFlagBackend().set(.enhancedUserInterface, pid: pid, on: true) }
 if args.contains("--serve") {
     setvbuf(stdout, nil, _IOLBF, 0)
     MapProbe.serve(

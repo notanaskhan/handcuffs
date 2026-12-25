@@ -14,11 +14,10 @@ mkdir -p "$SCRATCH"
 PROFILE="$(mktemp -d "$SCRATCH/chrome.XXXXXX")"
 python3 -m http.server "$PORT" --bind 127.0.0.1 --directory "$ROOT/tests/fixtures/engine" >/dev/null 2>&1 &
 SERVER=$!
-# FLAG=enhanced (default): the probe sets AXEnhancedUserInterface on Chrome, as the app's lease does;
-# FLAG=force: Chrome starts with --force-renderer-accessibility (the full tree, slower to read)
-FLAG="${FLAG:-enhanced}"
-EXTRA=""
-[ "$FLAG" = "force" ] && EXTRA="--force-renderer-accessibility"
+# Chrome starts with --force-renderer-accessibility (the fuller tree the app's AXEnhancedUserInterface lease
+# gives; the probe itself never writes accessibility flags: FlagGuardrailTests)
+FLAG="force"
+EXTRA="--force-renderer-accessibility"
 "$CHROME" --user-data-dir="$PROFILE" --no-first-run --no-default-browser-check --disable-sync $EXTRA \
   --window-position=80,80 --window-size=1100,900 "http://127.0.0.1:$PORT/$PAGE" >/dev/null 2>&1 &
 BROWSER=$!
@@ -34,9 +33,7 @@ if [ "$PAGE" = "results.html" ]; then
     "the third one" "the cheapest" "select the first option" "click Continue")
   exit $?
 fi
-PROBE_FLAG=""
-[ "$FLAG" = "enhanced" ] && PROBE_FLAG="--enhanced"
-"$ROOT/app/.build/debug/hc-map-check" "$BROWSER" --boxes $PROBE_FLAG \
+"$ROOT/app/.build/debug/hc-map-check" "$BROWSER" --boxes \
   "click:any:Does nothing" "click:page:Book now" \
   "click:control:I agree to the terms" \
   "click:menu:Open details" \
