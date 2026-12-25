@@ -88,7 +88,7 @@ enum CuWiring {
             appAt: { point in
                 workspace.base.windowsFrontToBack().flatMap {
                     OwnWindows.clickTarget(at: point, windows: $0, own: own.pids) {
-                        hitTest.ownerPID(x: point.x, y: point.y, timeout: readTimeout)
+                        RealAXPointOwner().pid(x: point.x, y: point.y, timeout: 0.1)
                     }
                 }.flatMap { app($0.ownerPID) }
             },

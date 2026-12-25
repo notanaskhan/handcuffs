@@ -12,6 +12,8 @@ enum ScanRules {
     static let realPath = "HCInput/\(realName).swift"
     /// The one production file that may construct the real sink (F034/F035 wiring).
     static let wiringPath = "HCClient/ClientApp.swift"
+    /// The live-map smoke tool (never bundled: bundle_scan) builds its own sink for self-made targets.
+    static let smokePath = "hc-map-check/main.swift"
     static let ledgerPath = "HCInput/HeldLedger.swift"
     static let sinkPath = "HCInput/EventSink.swift"
     /// The files that may call `post(` (the ledger) or declare and implement it (the seam, the sink).
@@ -82,7 +84,8 @@ enum ScanRules {
             for token in posting + building + banned where code.contains(token) && file.path != realPath {
                 hits.append("\(file.path): \(token)")
             }
-            if code.contains(realName), file.path != realPath, file.path != wiringPath {
+            if code.contains(realName), file.path != realPath, file.path != wiringPath, file.path != smokePath
+            {
                 hits.append("\(file.path): \(realName)")
             }
             // pointer-click: the real sink's one `.post(tap: .cghidEventTap)` (pinned in GuardrailTests)

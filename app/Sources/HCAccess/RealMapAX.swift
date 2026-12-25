@@ -3,8 +3,9 @@ import Foundation
 
 // Live map (docs/engine/plan.md § 10.1). Compiled and type-checked; never called by tests (it needs the
 // Accessibility permission). Read-only. Docs (checked 2026-12-25, macOS 27 SDK HIServices headers):
-// - AXUIElementSetMessagingTimeout on the system-wide element sets the default for every element of this
-//   process (§ 10.1 Must; an app element's timeout covers only that element).
+// - AXUIElementSetMessagingTimeout per element reference (an element's timeout covers only it). Not on the
+//   system-wide element: that would change every AX call of this process, the stop path's included
+//   (BringForwardScan); so every element this reader touches gets its own timeout (§ 10.1's Must adapted).
 //   https://developer.apple.com/documentation/applicationservices/1459345-axuielementsetmessagingtimeout
 // - AXUIElementCopyMultipleAttributeValues (options 0: a failed attribute holds an AXValue of
 //   kAXValueAXErrorType instead of stopping the call).
@@ -23,7 +24,12 @@ public struct RealMapAX: MapAX {
 
     public init() {}
 
-    static func element(_ node: AXNode) -> AXUIElement? { node.handle(as: AXElementHandle.self)?.element }
+    static let perElementTimeout: Float = 0.25
+    static func element(_ node: AXNode) -> AXUIElement? {
+        guard let element = node.handle(as: AXElementHandle.self)?.element else { return nil }
+        _ = AXUIElementSetMessagingTimeout(element, perElementTimeout)
+        return element
+    }
     static func node(_ element: AXUIElement) -> AXNode { AXNode(AXElementHandle(element: element)) }
 
     static func asElement(_ value: CFTypeRef?) -> AXUIElement? {
@@ -31,9 +37,8 @@ public struct RealMapAX: MapAX {
         return unsafeDowncast(value, to: AXUIElement.self)
     }
 
-    public func setGlobalTimeout(_ seconds: Double) {
-        _ = AXUIElementSetMessagingTimeout(AXUIElementCreateSystemWide(), Float(seconds))
-    }
+    /// Per-element timeouts instead (see the header): every element read through `element(_:)` gets it.
+    public func setGlobalTimeout(_ seconds: Double) {}
 
     public func application(pid: Int32) -> AXNode { Self.node(AXUIElementCreateApplication(pid)) }
 
@@ -149,7 +154,10 @@ public struct RealMapAX: MapAX {
         return list.prefix(limit).compactMap { Self.asElement($0 as CFTypeRef).map(Self.node) }
     }
 
-    public func focused(_ app: AXNode) -> AXNode? { linked(app, kAXFocusedUIElementAttribute) }
+    /// The one focus reader (RealAXBackend.focusedElement; FocusTests: one source of truth).
+    public func focused(_ app: AXNode) -> AXNode? {
+        (try? RealAXBackend().focusedElement(of: app)).flatMap { $0 }
+    }
 
     public func loadingProgress(_ area: AXNode) -> Double? {
         guard let element = Self.element(area) else { return nil }

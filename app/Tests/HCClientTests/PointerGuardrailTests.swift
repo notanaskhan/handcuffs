@@ -9,11 +9,22 @@ struct PointerGuardrailTests {
     static let hitFile = "HCAccess/RealAX" + "HitTest.swift"
     static let clickFile = "HCClient/PointerClick.swift"
     static let atPosition = "AXUIElementCopy" + "ElementAtPosition"
+    static let ownerFile = "HCAccess/RealAXPoint" + "Owner.swift"
 
     static func violations(_ files: [SourceFile]) -> [String] {
         var found: [String] = []
         let hitters = ActGuardrailTests.hits(atPosition, files, keepStrings: true)
-        if hitters != [hitFile] { found.append("hit-test in \(hitters.sorted())") }
+        if hitters != [hitFile, ownerFile] { found.append("hit-test in \(hitters.sorted())") }
+        // 2026-12-25: the point's owner asks the system-wide element but returns only a pid, read-only
+        if let owner = files.first(where: { $0.path == ownerFile }) {
+            let code = SwiftSource.squeezed(owner.text, keepStrings: true)
+            if !code.contains("AXUIElementGet" + "Pid(") || code.contains("AXNode(")
+                || code.contains("->AXNode")
+                || code.contains("Perform" + "Action") || code.contains("SetAttribute" + "Value")
+            {
+                found.append("the point owner returns only a pid and is read-only")
+            }
+        }
         if let hit = files.first(where: { $0.path == hitFile }) {
             let code = SwiftSource.squeezed(hit.text, keepStrings: true)
             if code.contains("CreateSystem" + "Wide") || !code.contains(atPosition + "(app,") {

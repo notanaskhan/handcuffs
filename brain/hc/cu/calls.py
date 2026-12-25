@@ -55,10 +55,8 @@ REASONS = {
     "denied_app": "Not allowed: that app is off limits; tell the user.",
     "unsupported": "Error: that action isn't supported here.",
     "not_running": "Error: that app isn't open; launch it first.",  # ADR 0078: a window step
-    "private_window": (
-        "Not allowed: a private browsing window is in front; nothing there is looked at or "
-        "touched. Stop and tell the user."
-    ),
+    "private_window": "Not allowed: a private browsing window is in front; nothing there is looked at or "
+    "touched. Stop and tell the user.",
     **files_run.REASONS,  # file-tools (ADR 0079)
 }
 NO_ELEMENT = ("Not allowed: nothing readable is at that point or has the keyboard focus, so it can't be "
