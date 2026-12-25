@@ -1,0 +1,123 @@
+"""Reflexes (docs/engine/plan.md § 10.4, § 10.7): a simple command on the current page runs without a planner
+call. The first route of a computer-use task (hc.cu.loop), Live only:
+
+1. hc.engine.resolve.heard reads the words ("click Continue", "select the first option", "the cheapest"); a
+   bigger request is the planner's at once;
+2. the live map with lists (one `map` request, gated as a look); not ready or no web content: the planner's;
+3. hc.cu.reflex_target picks the element (Lists, the Resolver, the fast model only for an unclear choice
+   among listed ids); "the first one" scrolled out of view scrolls back to it first;
+4. a consent banner in the way is answered first (reject / necessary only, else close; accept only when it
+   blocks the target: hc.engine.consent), also after a `covered` answer;
+5. the press (or focus / type) through the gate as a `map_act` with its expected effect stated (hc.cu.map_run:
+   the same gate, ticket and checks as the planner's map tools), then the client's verdict:
+   confirmed ends the task; noEffect, uncertain or anything unclear hands over to the planner loop, except an
+   uncertain send, purchase or delete, which stops (§ 9: never repeated).
+Nothing here reads or logs page text beyond the fenced pick prompt.
+"""
+
+from typing import Any, Final
+
+from hc.core.action import Verb
+from hc.core.ids import TurnId
+from hc.cu import hints, map_run, reflex_target, unchanged
+from hc.cu.actions import CuAction
+from hc.cu.calls import Runner, capture
+from hc.engine import consent, resolve
+from hc.engine.lists import box
+from hc.safety.gate import Mode
+from hc.session.task_loop import Finish
+from hc.wire.map import MapResultBody
+
+RUNS: Final = frozenset({"press", "press_item", "extreme", "focus", "type", "that"})
+SCROLLS: Final = 4
+TOOL: Final = "reflex"
+DONE: Final = {"window": "Done: it opened in a new tab or window.", "text": "Typed it."}
+
+
+async def attempt(session: Any, task: str, io: Any, settings: Any, client: Any, state: Any) -> Finish | None:
+    """The reflex's end of the task, or None: the planner loop runs as before (nothing was done, or the
+    last step changed nothing that matters)."""
+    if session.ctx.mode is not Mode.LIVE or getattr(settings, "loop", True) is not True:
+        return None
+    reflex = resolve.heard(task)
+    if reflex is None or reflex.kind not in RUNS:
+        return None
+    runner = Runner(session, io, client, state, TurnId.new(), cap=settings.max_steps)
+    snap = await look(runner)
+    dismissed = False
+    for _ in range(SCROLLS + 2):
+        if snap is None or session.stopped:
+            return None
+        plan = await reflex_target.choose(runner, settings, task, reflex, snap)
+        if isinstance(plan, reflex_target.Scroll):
+            if not await scroll_up(runner):
+                return None
+            snap = await look(runner)
+            continue
+        if plan is None:
+            return None
+        if not dismissed and (banner := _banner(snap)) is not None and banner.blocks(box(plan.element)):
+            dismissed = True
+            if await _dismiss(runner, snap, banner, plan):
+                snap = await look(runner)
+                continue
+        got = await map_run._act(runner, f"{TOOL}_{state.steps + 1}", None, snap, plan.element, plan.kind,
+                                 plan.expected, plan.text)  # fmt: skip
+        outcome = getattr(runner.last_sent, "map", None)
+        if got.text == unchanged.UNSURE:
+            return Finish(Verb.FAIL, unchanged.UNSURE)
+        if outcome is not None and outcome.outcome == "confirmed":
+            reflex_target.remember(runner, snap, plan.element)
+            return Finish(Verb.DONE, DONE.get(outcome.effect_seen, "Done."))
+        if getattr(runner.last_sent, "reason", None) == "covered" and not dismissed:
+            dismissed = True
+            snap = await look(runner)
+            banner = _banner(snap) if snap is not None else None
+            if snap is not None and banner is not None and await _dismiss(runner, snap, banner, plan):
+                snap = await look(runner)
+                continue
+        return None
+    return None
+
+
+async def look(runner: Runner) -> MapResultBody | None:
+    """The front app's map with lists (gated as a look, like the planner's `map`), or None."""
+    if await runner._gate_read(CuAction(tool_id=f"{TOOL}_map", name="map"), Verb.LOOK) is not None:
+        return None
+    got = await runner.client.map(lists=True)
+    body: MapResultBody | None = got.body if got is not None else None
+    if body is None or body.status != "ok" or body.map_version is None or body.app is None:
+        return None
+    runner.state.map = body
+    return body
+
+
+def _banner(snap: MapResultBody) -> consent.Banner | None:
+    return consent.find(snap, reject=hints.words("consent", "reject"), close=hints.words("consent", "close"),
+                        accept=hints.words("consent", "accept"),
+                        banner=hints.words("consent", "banner"))  # fmt: skip
+
+
+async def _dismiss(runner: Runner, snap: MapResultBody, banner: consent.Banner,
+                   plan: reflex_target.Plan) -> bool:  # fmt: skip
+    choice = banner.choice(box(plan.element))
+    element = reflex_target.by_id(snap, choice[0]) if choice is not None else None
+    if element is None:
+        return False
+    await map_run._act(runner, f"{TOOL}_banner", None, snap, element, "click", "any", None)
+    outcome = getattr(runner.last_sent, "map", None)
+    return outcome is not None and outcome.outcome in ("confirmed", "uncertain")
+
+
+async def scroll_up(runner: Runner) -> bool:
+    """One scroll up in the middle of the window (a gated `scroll` step on a fresh screenshot)."""
+    shot, _ = await capture(runner.client, runner.state)
+    if shot is None or shot.result.body.shot_id is None:
+        return False
+    w, h = shot.result.body.width, shot.result.body.height
+    cu = CuAction(tool_id=f"{TOOL}_scroll", name="scroll", point=(w // 2, h // 2), direction="up", amount=10)
+    halted = await runner._post(cu, None, None, shot.result.body.shot_id)
+    return halted is None
+
+
+__all__ = ["attempt", "look", "scroll_up"]

@@ -52,7 +52,7 @@ def nav(b: MapBuilder, labels: tuple[str, ...] = ("Home", "Flights", "Hotels", "
 
 def cards(b: MapBuilder, prices: tuple[str, ...] = ("$420", "$310", "$385", "$510"),
           titles: tuple[str, ...] = ("Morning flight", "Noon flight", "Evening flight", "Night flight"),
-          *, y0: int = 220, parent: int | None = None) -> list[int]:  # fmt: skip
+          *, y0: int = 220, parent: int | None = None, first: int = 0) -> list[int]:  # fmt: skip
     """Result cards, each with a title, a price and a Select button; returns the Select element ids."""
     main = b.group(100, y0 - 10, 900, 140 * len(prices) + 20, parent=parent, subrole="AXLandmarkMain")
     out = []
@@ -61,7 +61,8 @@ def cards(b: MapBuilder, prices: tuple[str, ...] = ("$420", "$310", "$385", "$51
         card = b.group(110, y, 880, 120, parent=main)
         b.text(title, 130, y + 10, 300, 24, group=card)
         b.text(price, 700, y + 10, 80, 24, group=card)
-        b.text(f"{6 + i}:15 am · 2h {10 + 5 * i}m", 130, y + 50, 200, 20, group=card)
+        n = first + i
+        b.text(f"{6 + n}:15 am · 2h {10 + 5 * n}m", 130, y + 50, 200, 20, group=card)
         b.element("AXLink", "Details", 130, y + 85, 60, 20, group=card)
         out.append(b.element("AXButton", "Select", 860, y + 40, 110, 40, group=card))
     return out

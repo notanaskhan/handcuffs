@@ -32,6 +32,7 @@ from hc.cu import (
 from hc.cu.actions import NO_POINT, TOOLSET, CuAction, parse
 from hc.cu.client import CuClient
 from hc.cu.errors import CuParseError
+from hc.cu.map_view import NO_SHOT
 from hc.cu.parts import carries_fence as _carries_fence
 from hc.cu.parts import parts as _parts
 from hc.cu.view import CuView, target_info
@@ -213,8 +214,8 @@ class Runner:
         app = self._front()
         action = Action(id=ActionId.new(), agent=self.session.agent, app=app, verb=verb, args={"cu": cu.name},
                         turn=self.turn, line_no=self._line())  # fmt: skip
-        assert self.state.shot is not None and self.state.shot.result.body.shot_id is not None
-        view = CuView(CuStep(shot_id=self.state.shot.result.body.shot_id, member=cu.name))
+        shot = self.state.shot.result.body.shot_id if self.state.shot is not None else None
+        view = CuView(CuStep(shot_id=shot or NO_SHOT, member=cu.name))  # engine reflex: a map before any look
         done = await self.session.submit(action, cu=view)
         return _denied(done)
 

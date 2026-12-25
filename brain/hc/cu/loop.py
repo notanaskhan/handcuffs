@@ -19,8 +19,11 @@
   that would end (no tool calls, or `task_done`) while some is queued goes on instead. Live only;
 8. model roles (ADR 0086, hc.cu.escalate): after repeated failed batches the recovery role's model takes
   over for the rest of the task, from a fresh screenshot (at most once per task);
-9. Rehearsal runs one turn (the actions are gated and printed as planned, nothing is posted). Spend and timing
-  go to the steps log (`cu_end`, integers only) and one cost line per task.
+9. engine § 10.4 (hc.cu.reflex): before the first look, a simple command on the current page ("click
+  Continue", "the first option", "the cheapest") runs on the live map with no planner call; anything else,
+  or a step that changed nothing, goes on below as before;
+10. Rehearsal runs one turn (the actions are gated and printed as planned, nothing is posted). Spend and
+  timing go to the steps log (`cu_end`, integers only) and one cost line per task.
 """
 
 import time
@@ -28,7 +31,7 @@ from typing import Any
 
 from hc.core.action import Verb
 from hc.core.ids import TurnId
-from hc.cu import ask, calls, early_act, escalate, finish, labels, send_hold, unchanged, yield_wait
+from hc.cu import ask, calls, early_act, escalate, finish, labels, reflex, send_hold, unchanged, yield_wait
 from hc.cu import settled as batch_kinds
 from hc.cu.actions import TOOLSET
 from hc.cu.calls import HALT, Runner, State, capture, image_of
@@ -68,6 +71,7 @@ class CuTask:
         self.done_auto = 0  # ADR 0081: 1 when the loop ended a deterministic batch itself (no extra turn)
         self.early_ms = 0  # ADR 0086: how long before the task started its first (early) action landed
         self.early_steps = 0
+        self.reflexed = False  # engine § 10.4: the reflex route was tried (once, before the first look)
 
     async def turn(self, session: Any, task: str, io: Any, settings: Any, *, notes: tuple[str, ...] = (),
                    progress: Any = None) -> Any:  # fmt: skip
@@ -87,6 +91,11 @@ class CuTask:
                 self.early_ms = early_act.adopt(self.state, early.state, early.ran)
                 self.early_steps = self.state.steps
         elif self.history is None:
+            if not self.reflexed and not self.roles.escalated:  # engine § 10.4: a simple command, no planner
+                self.reflexed = True
+                ended = await reflex.attempt(session, task, io, settings, client, self.state)
+                if ended is not None:
+                    return self._said(settings, ended)
             shot, _ = await capture(client, self.state)
             if session.stopped:
                 return stopped_outcome(session.stop_switch.source)

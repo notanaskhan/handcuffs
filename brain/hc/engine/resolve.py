@@ -36,6 +36,7 @@ NOUNS: Final = (r"one|option|result|item|link|card|entry|choice|row|listing|matc
                 r"flight|hotel|room|offer|deal|article|story|post|song|track|email|message|thing|"
                 r"button")  # fmt: skip
 VERBS: Final = r"click|press|tap|hit|push|select|choose|pick|open|activate|take|book|go with|play"
+PRESS_VERBS: Final = r"click|press|tap|hit|push|select|choose|pick"  # never "open" or "play": apps, media
 POLITE: Final = re.compile(r"^(?:please |can you |could you |would you |now |just |ok |okay |and )+|"
                            r"(?: please| for me| now| thanks| thank you)+$")  # fmt: skip
 COMPOUND: Final = re.compile(r"\b(?:and|then|after that|also)\b|[,;]")
@@ -64,7 +65,7 @@ def _clean(said: str) -> str:
     return low
 
 
-def parse(said: str) -> Reflex | None:
+def heard(said: str) -> Reflex | None:
     """The reflex for one simple command, or None (the planner's)."""
     if not said or len(said) > 200:
         return None
@@ -105,7 +106,7 @@ def parse(said: str) -> Reflex | None:
         return Reflex("focus", name=m.group(1))
     if m := re.fullmatch(CHOOSE, t):
         return Reflex("choose", name=m.group(2), text=_original(raw, m.group(1)))
-    if m := re.fullmatch(rf"(?:{VERBS}) (?:on )?(?:the )?(.+?){ROLE_WORDS}", t):
+    if m := re.fullmatch(rf"(?:{PRESS_VERBS}) (?:on )?(?:the )?(.+?){ROLE_WORDS}", t):
         name = m.group(1)
         if len(name.split()) <= NAME_WORDS and name not in ("it", "that", "this"):
             return Reflex("press", name=_original(raw, name))

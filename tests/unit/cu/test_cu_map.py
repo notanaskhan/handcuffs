@@ -14,7 +14,8 @@ pytestmark = pytest.mark.asyncio
 def el(i: int, role: str, label: str | None, **kw: Any) -> MapElement:
     base: dict[str, Any] = {"id": i, "role": role, "label": label, "inferred": False, "x": 100,
                             "y": 100 + 40 * i, "w": 200, "h": 30, "enabled": True, "focused": False,
-                            "selected": None, "press": True, "sensitive": False, "window": 0, "group": None}  # fmt: skip
+                            "selected": None, "press": True, "sensitive": False, "window": 0,
+                            "group": None}  # fmt: skip
     return MapElement(**(base | kw))
 
 

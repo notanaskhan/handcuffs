@@ -3,7 +3,7 @@ close."""
 
 import pytest
 
-from hc.engine.resolve import Reflex, item_index, match, parse
+from hc.engine.resolve import Reflex, heard, item_index, match
 from unit.engine.maps import MapBuilder
 
 
@@ -31,17 +31,17 @@ from unit.engine.maps import MapBuilder
     ("choose Economy from the cabin menu", Reflex("choose", name="cabin", text="Economy")),
 ])  # fmt: skip
 def test_simple_commands_parse(said: str, want: Reflex) -> None:
-    assert parse(said) == want
+    assert heard(said) == want
 
 
 @pytest.mark.parametrize("said", [
     "click Continue and then fill in the form", "search for flights to Dubai, then book the cheapest",
-    "what is the weather", "", "type hello then press return",
+    "what is the weather", "", "open Safari", "play some jazz", "type hello then press return",
     "book me a table for two at eight tomorrow night "
     "somewhere nice near the marina with a view",
 ])  # fmt: skip
 def test_bigger_requests_are_the_planners(said: str) -> None:
-    assert parse(said) is None
+    assert heard(said) is None
 
 
 def scene() -> MapBuilder:

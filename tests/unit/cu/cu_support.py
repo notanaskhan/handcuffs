@@ -107,6 +107,8 @@ class CuLink:
         self.map_groups: list[Any] = []  # v1.26 lists
         self.map_texts: list[Any] = []
         self.map_maps: list[Any] = []  # what each `map` request asked (MapBody)
+        # per request in order: (elements, groups, texts)
+        self.map_queue: list[tuple[list[Any], list[Any], list[Any]]] = []
         self.map_elements: list[MapElement] = []  # v1.25: what `map` answers (version 3, Safari 4242)
 
     def of(self, kind: str) -> list[Any]:
@@ -123,6 +125,8 @@ class CuLink:
                                                type="screen_result", body=body))  # fmt: skip
         elif message.type == "map":
             self.map_maps.append(message.body)
+            if self.map_queue:
+                self.map_elements, self.map_groups, self.map_texts = self.map_queue.pop(0)
             mapped = MapResultBody(reply_to=message.id, status="ok", reason=None, map_version=3,
                                  fingerprint="mfp_0123456789abcdef",
                                  app={"bundle_id": "com.apple.Safari", "pid": 4242}, site="example.test",

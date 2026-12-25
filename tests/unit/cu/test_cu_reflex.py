@@ -1,0 +1,117 @@
+"""Engine reflexes (plan § 10.4, § 10.7): a simple command on the current page runs on the live map with no
+planner call, through the gate; anything unclear hands over to the planner loop."""
+
+from typing import Any
+
+import pytest
+
+from hc.cu import reflex_target
+from hc.wire.map import MapOutcome, MapTimings
+from unit.cu.cu_support import FakeCu, play, rig
+from unit.engine.maps import MapBuilder, cards, nav
+
+pytestmark = pytest.mark.asyncio
+
+
+def outcome(result: str = "confirmed", effect: str = "address") -> MapOutcome:
+    return MapOutcome(outcome=result, effect_seen=effect, route_used="click",  # type: ignore[arg-type]
+                      timings=MapTimings(find_ms=1, check_ms=50, act_ms=31, verify_ms=200))  # fmt: skip
+
+
+def page() -> MapBuilder:
+    b = MapBuilder()
+    nav(b)
+    cards(b)
+    b.element("AXButton", "Continue", 500, 900, 120, 40, group=None)
+    return b
+
+
+async def go(task: str, b: MapBuilder, *, inputs: list[Any] | None = None, turns: tuple[Any, ...] = (),
+             queue: list[MapBuilder] = ()) -> Any:  # type: ignore[assignment]  # fmt: skip
+    reflex_target._memory.clear()
+    provider = FakeCu(*turns)
+    run = rig(provider, inputs=inputs or [("done", None, outcome())])
+    run.link.map_elements, run.link.map_groups, run.link.map_texts = b.elements, b.groups, b.texts
+    run.link.map_queue = [(q.elements, q.groups, q.texts) for q in queue]
+    await play(run, task)
+    return run, provider
+
+
+def pressed(run: Any) -> list[str | None]:
+    return [m.body.args.map.judged.label for m in run.link.of("input") if m.body.member == "map_act"]
+
+
+async def test_click_a_named_button_runs_without_the_planner() -> None:
+    run, provider = await go("click Continue", page())
+    assert provider.sent == []  # no planner call
+    assert pressed(run) == ["Continue"]
+    assert run.link.map_maps[0].lists is True and run.link.screens == 0
+    assert run.link.of("input")[0].body.args.map.expected == "any"
+
+
+async def test_the_first_option_presses_the_first_cards_select() -> None:
+    b = page()
+    run, provider = await go("select the first option", b)
+    assert provider.sent == []
+    (sent,) = run.link.of("input")
+    first_select = next(e for e in b.elements if e.label == "Select")
+    assert sent.body.args.map.element_id == first_select.id
+
+
+async def test_the_cheapest_reads_the_prices() -> None:
+    b = page()
+    run, _ = await go("the cheapest", b)
+    (sent,) = run.link.of("input")
+    second_select = [e for e in b.elements if e.label == "Select"][1]
+    assert sent.body.args.map.element_id == second_select.id  # $310
+
+
+async def test_no_effect_hands_over_to_the_planner() -> None:
+    run, provider = await go("click Continue", page(), inputs=[("done", None, outcome("no_effect", "none"))],
+                             turns=("stop",))  # fmt: skip
+    assert len(provider.sent) == 1 and run.link.screens >= 1
+
+
+async def test_a_bigger_request_never_reads_the_map_first() -> None:
+    run, provider = await go("Search YouTube for lo-fi music", page(), turns=("done",))
+    assert run.link.map_maps == [] and len(provider.sent) == 1
+
+
+async def test_an_unknown_name_hands_over() -> None:
+    run, provider = await go("click Checkout now", page(), turns=("done",))
+    assert pressed(run) == [] and len(provider.sent) == 1
+
+
+async def test_a_consent_banner_over_the_target_is_rejected_first() -> None:
+    b = page()
+    g = b.group(0, 850, 1200, 150)
+    b.text("We use cookies on this site.", 10, 860, 400, 20, group=g)
+    b.element("AXButton", "Accept all", 900, 900, 120, 40, group=g)
+    b.element("AXButton", "Reject all", 1040, 900, 120, 40, group=g)
+    b.elements[-3:] = [*b.elements[-2:], b.elements[-3]]  # keep ids; order doesn't matter
+    after = page()
+    inputs = [("done", None, outcome("confirmed", "layout")), ("done", None, outcome())]
+    run, provider = await go("click Continue", b, inputs=inputs, queue=[b, after])
+    assert pressed(run) == ["Reject all", "Continue"] and provider.sent == []
+
+
+async def test_the_first_one_scrolls_back_when_the_list_moved() -> None:
+    first = page()
+    run, _ = await go("select the first option", first)
+    scrolled = MapBuilder()
+    cards(
+        scrolled,
+        prices=("$385", "$510", "$99"),
+        titles=("Evening flight", "Night flight", "Late flight"),
+        first=2,
+    )  # the same agent and site remember the list: Morning is above the visible part now
+    provider = FakeCu("stop")
+    again = rig(provider, inputs=[("done", None), ("done", None, outcome())])
+    again.link.map_queue = [(scrolled.elements, scrolled.groups, scrolled.texts),
+                            (first.elements, first.groups, first.texts)]  # fmt: skip
+    assert again.session.agent.id == run.session.agent.id
+    await play(again, "select the first option")
+    kinds = [m.body.member for m in again.link.of("input")]
+    assert kinds[0] == "scroll" and kinds[-1] == "map_act"
+    morning = next(e for e in first.elements if e.label == "Select")
+    assert again.link.of("input")[-1].body.args.map.element_id == morning.id

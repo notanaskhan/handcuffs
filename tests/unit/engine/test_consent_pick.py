@@ -64,7 +64,7 @@ def test_the_prompt_fences_page_text_and_the_words() -> None:
 
 def test_the_reply_must_be_exactly_the_contract() -> None:
     ok = json.dumps({"action": "press", "targetId": 5, "confidence": 0.9, "needsUser": False})
-    got = pick.parse(ok, [4, 5])
+    got = pick.read_reply(ok, [4, 5])
     assert got is not None and got.usable and got.target == 5
     bad = [
         {"action": "press", "targetId": 9, "confidence": 0.9, "needsUser": False},  # not a listed id
@@ -74,8 +74,8 @@ def test_the_reply_must_be_exactly_the_contract() -> None:
         {"action": "press", "targetId": True, "confidence": 0.9, "needsUser": False},
         {"action": "press", "targetId": 5, "confidence": 2, "needsUser": False},
     ]
-    assert all(pick.parse(json.dumps(d), [4, 5]) is None for d in bad)
-    assert pick.parse("click at 100,200", [4, 5]) is None
+    assert all(pick.read_reply(json.dumps(d), [4, 5]) is None for d in bad)
+    assert pick.read_reply("click at 100,200", [4, 5]) is None
     shrug = {"action": "press", "targetId": None, "confidence": 0.3, "needsUser": True}
-    unsure = pick.parse(json.dumps(shrug), [4, 5])
+    unsure = pick.read_reply(json.dumps(shrug), [4, 5])
     assert unsure is not None and not unsure.usable

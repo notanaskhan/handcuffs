@@ -1,9 +1,10 @@
-"""Live map bodies (protocol v1.25, lists v1.26, docs/engine/plan.md § 3 and § 10): `map` asks the client for the front
-app's current list of things on screen (read-only, no ticket, like `hit_test`); `map_result` is that list,
-compact and capped at 300 elements. v1.26 (`lists: true`, plan § 10.3): each element names its nearest
-ancestor `group`, `groups` lists those ancestors (up to 8 levels, role, subrole and frame only) and `texts`
-the visible static texts (prices, titles) with their group, so the brain can find repeated items. A map action is the ticketed `input` member `map_act` (its args in
-`MapActArgs`) and its answer `input_result.map` (`MapOutcome`).
+"""Live map bodies (protocol v1.25, lists v1.26, docs/engine/plan.md § 3 and § 10): `map` asks the client for
+the front app's current list of things on screen (read-only, no ticket, like `hit_test`); `map_result` is that
+list, compact and capped at 300 elements. v1.26 (`lists: true`, plan § 10.3): each element names its nearest
+ancestor `group`, `groups` lists those ancestors (up to 8 levels; role, subrole and frame only) and `texts`
+the visible static texts (prices, titles) with their group, so the brain can find repeated items. A map
+action is the ticketed `input` member `map_act` (its args in `MapActArgs`) and its answer `input_result.map`
+(`MapOutcome`).
 
 Element labels and titles are untrusted page text: the brain fences them before any prompt and never logs
 them. Sensitive elements (password fields) never carry a value; no element carries a value at all.
