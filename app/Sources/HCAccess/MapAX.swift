@@ -1,0 +1,88 @@
+import Foundation
+
+/// Live map (docs/engine/plan.md § 10.1): one element's facts from one batched read (never its value; the
+/// value is a separate read that callers make only after checking the role is not a secure field).
+public struct MapRead: Equatable, Sendable {
+    public enum Status: Equatable, Sendable {
+        case ok
+        /// `kAXErrorInvalidUIElement`: the element is gone; drop it.
+        case invalid
+        /// `kAXErrorCannotComplete`: messaging failed (timeout, busy app); keep the old map, mark it stale.
+        case cannotComplete
+    }
+
+    public var status: Status
+    public var role: String?
+    public var subrole: String?
+    public var title: String?
+    public var description: String?
+    public var frame: AXRect?
+    public var enabled: Bool?
+    public var focused: Bool?
+    public var selected: Bool?
+    public var expanded: Bool?
+    public var url: String?
+
+    public init(
+        status: Status = .ok, role: String? = nil, subrole: String? = nil, title: String? = nil,
+        description: String? = nil, frame: AXRect? = nil, enabled: Bool? = nil, focused: Bool? = nil,
+        selected: Bool? = nil, expanded: Bool? = nil, url: String? = nil
+    ) {
+        self.status = status
+        self.role = role
+        self.subrole = subrole
+        self.title = title
+        self.description = description
+        self.frame = frame
+        self.enabled = enabled
+        self.focused = focused
+        self.selected = selected
+        self.expanded = expanded
+        self.url = url
+    }
+
+    public static let gone = MapRead(status: .invalid)
+    public static let busy = MapRead(status: .cannotComplete)
+
+    /// A password field (role or subrole): its value is never read.
+    public var secure: Bool { role == "AXSecureTextField" || subrole == "AXSecureTextField" }
+}
+
+/// The search keys of `AXUIElementsForSearchPredicate` the map uses (§ 10.1's passes).
+public enum MapSearchKey: String, Sendable, CaseIterable {
+    case button = "AXButtonSearchKey"
+    case link = "AXLinkSearchKey"
+    case control = "AXControlSearchKey"
+    case textField = "AXTextFieldSearchKey"
+    case anyType = "AXAnyTypeSearchKey"
+}
+
+/// The seam the live map reads through: every call is one IPC to the target app (except `setGlobalTimeout`).
+/// The real implementation is `RealMapAX`; tests use fakes. Read-only: nothing here acts on the app.
+public protocol MapAX: Sendable {
+    /// Sets the messaging timeout on the system-wide element (§ 10.1 Must: covers every element we read).
+    func setGlobalTimeout(_ seconds: Double)
+    /// The app element (no IPC).
+    func application(pid: Int32) -> AXNode
+    /// The app's role read (wakes Chromium's basic accessibility); false when the app didn't answer.
+    func wake(_ app: AXNode) -> Bool
+    /// The app's focused window, else its main window.
+    func focusedWindow(_ app: AXNode) -> AXNode?
+    /// One batched read of `node` (`AXUIElementCopyMultipleAttributeValues`), never its value.
+    func read(_ node: AXNode) -> MapRead
+    /// The value as text (at most `max` characters). Call only after `read` showed a non-secure role.
+    func value(_ node: AXNode, max: Int) -> String?
+    /// Up to `max` children.
+    func children(_ node: AXNode, max: Int) -> [AXNode]?
+    func parent(_ node: AXNode) -> AXNode?
+    func actions(_ node: AXNode) -> [String]?
+    /// `AXUIElementsForSearchPredicate` on `root`; nil when unsupported or failed.
+    func search(_ root: AXNode, keys: [MapSearchKey], text: String?, visibleOnly: Bool, limit: Int)
+        -> [AXNode]?
+    /// The app's focused element.
+    func focused(_ app: AXNode) -> AXNode?
+    /// `AXUIElementCopyElementAtPosition` on the app, in global points.
+    func elementAt(_ app: AXNode, x: Double, y: Double) -> AXNode?
+    /// The web area's page load progress (0...1) when the app reports one.
+    func loadingProgress(_ area: AXNode) -> Double?
+}

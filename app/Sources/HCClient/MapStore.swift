@@ -1,0 +1,119 @@
+import Dispatch
+import Foundation
+import HCAccess
+
+/// Live map store (docs/engine/plan.md § 3 "Map", § 10.1-10.2): per target app one serial queue for every
+/// accessibility call, the current map and the last few versions (an action names the version it was judged
+/// on). Refresh without capture (§ 10.2 fallback): while a task is working on the app, pass A every 200 ms;
+/// a changed controls fingerprint rebuilds the map (same passes) and bumps its version. SCStream-driven
+/// refresh is left for later (no recording indicator this way).
+public final class MapStore: @unchecked Sendable {
+    public static let refreshMs = 200
+    /// The refresh keeps running this long after the last map request or map action for the app.
+    public static let watchMs = 15_000
+    static let keep = 4
+    static let timeout = 0.25
+
+    let reader: MapReader
+    let nowMs: @Sendable () -> Int
+    private let lock = NSLock()
+    private var queues: [Int32: DispatchQueue] = [:]
+    private var history: [Int32: [MapSnapshot]] = [:]
+    private var watchUntil: [Int32: Int] = [:]
+    private var polling: Set<Int32> = []
+    /// Tests turn the timer off and call `refresh` themselves.
+    let schedules: Bool
+
+    public init(reader: MapReader, nowMs: @escaping @Sendable () -> Int, schedules: Bool = true) {
+        self.reader = reader
+        self.nowMs = nowMs
+        self.schedules = schedules
+        reader.ax.setGlobalTimeout(Self.timeout)
+    }
+
+    /// The app's own serial queue (created once; never the main thread).
+    public func queue(_ pid: Int32) -> DispatchQueue {
+        lock.withLock {
+            if let q = queues[pid] { return q }
+            let q = DispatchQueue(label: "housefly.map.\(pid)", qos: .userInitiated)
+            queues[pid] = q
+            return q
+        }
+    }
+
+    public func current(_ pid: Int32) -> MapSnapshot? { lock.withLock { history[pid]?.last } }
+
+    /// The element `id` of version `version`, if that version is still kept.
+    public func element(_ pid: Int32, version: Int, id: Int) -> MapElement? {
+        lock.withLock { history[pid]?.last { $0.version == version }?.element(id) }
+    }
+
+    /// Builds the map now. Call on `queue(pid)`. A busy app keeps the old map, marked stale.
+    @discardableResult
+    public func build(pid: Int32, text: String?, boxes: Bool) -> MapSnapshot? {
+        let previous = current(pid)
+        switch reader.build(pid: pid, text: text, boxes: boxes, previous: previous) {
+        case .map(let snap):
+            record(snap)
+            return snap
+        case .busy:
+            guard var old = previous else { return nil }
+            old.stale = true
+            lock.withLock {
+                if var list = history[pid], !list.isEmpty {
+                    list[list.count - 1] = old
+                    history[pid] = list
+                }
+            }
+            return old
+        }
+    }
+
+    private func record(_ snap: MapSnapshot) {
+        lock.withLock {
+            var list = history[snap.pid] ?? []
+            if let last = list.last, last.version == snap.version {
+                list[list.count - 1] = snap
+            } else {
+                list.append(snap)
+            }
+            history[snap.pid] = Array(list.suffix(Self.keep))
+        }
+    }
+
+    /// Keep the refresh running for `pid` (a map request or a map action just happened).
+    public func watch(_ pid: Int32) {
+        let start = lock.withLock { () -> Bool in
+            watchUntil[pid] = nowMs() + Self.watchMs
+            return polling.insert(pid).inserted
+        }
+        if start, schedules { schedule(pid) }
+    }
+
+    private func schedule(_ pid: Int32) {
+        queue(pid).asyncAfter(deadline: .now() + .milliseconds(Self.refreshMs)) { [weak self] in
+            guard let self else { return }
+            let alive = self.lock.withLock { () -> Bool in
+                if self.nowMs() < self.watchUntil[pid] ?? 0 { return true }
+                self.polling.remove(pid)
+                return false
+            }
+            guard alive else { return }
+            self.refresh(pid)
+            self.schedule(pid)
+        }
+    }
+
+    /// One refresh tick (on `queue(pid)`): pass A; a changed controls fingerprint rebuilds the map.
+    /// Returns whether the version changed.
+    @discardableResult
+    public func refresh(_ pid: Int32) -> Bool {
+        guard let snap = current(pid) else { return false }
+        guard snap.readiness == .ready else {
+            return build(pid: pid, text: snap.text, boxes: snap.boxes)?.version != snap.version
+        }
+        guard let now = reader.controlsFingerprint(snap) else { return false }
+        if now == snap.controlsFingerprint { return false }
+        return build(pid: pid, text: snap.text, boxes: snap.boxes)?.version != snap.version
+    }
+}
