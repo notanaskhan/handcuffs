@@ -19,8 +19,8 @@ extension MapReader {
             let r = ax.read(node)
             guard r.status == .ok, r.role == "AXStaticText", !r.secure, let frame = r.frame, frame.isUsable
             else { continue }
-            let label = (r.title ?? ax.value(node, max: 120))?.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard let label, !label.isEmpty else { continue }
+            let label = Self.clean(r.title ?? ax.value(node, max: 120))  // no control, bidi or zero-width
+            guard let label else { continue }
             out.append((node, MapText(group: nil, label: label, frame: frame)))
             if out.count >= Self.textLimit { break }
         }

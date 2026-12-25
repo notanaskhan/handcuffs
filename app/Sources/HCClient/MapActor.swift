@@ -41,9 +41,10 @@ struct MapActor {
         guard let pid = passed.pid else { return blocked(.wrongApp) }
         let route: MapRoute = args.kind == .type ? .type : args.kind == .key ? .keys : .click
         guard let (snap, el) = locate(pid, args) else { return blocked(.stale, route: route) }
-        guard el.role == args.judged.role, el.label == args.judged.label,
-            el.isSensitive == args.judged.sensitive
-        else { return blocked(.stale, route: route) }
+        // security review H2: the live element's role, secure flag and label (computed as the map computes
+        // it) must be the judged ones, here and again right before the first event
+        let judged = args.judged
+        guard same(el.node, judged) else { return blocked(.stale, route: route) }
         if !el.enabled { return blocked(.disabled, route: route) }
         if args.kind == .type, el.isSensitive || world.secureInputOn() {
             return blocked(.secureField, route: route)
@@ -55,10 +56,14 @@ struct MapActor {
         let t1 = nowMs()
         let acted: InputReason?
         switch args.kind {
-        case .click: acted = click(el, snap, passed, pid, &timings)
-        case .focus: acted = focus(el, snap, passed, pid, &timings)
-        case .type: acted = focus(el, snap, passed, pid, &timings) ?? type(text, el, passed, pid)
-        case .key: acted = focus(el, snap, passed, pid, &timings) ?? key(passed.body.args.text, passed, pid)
+        case .click: acted = click(el, judged, snap, passed, pid, &timings)
+        case .focus: acted = focus(el, judged, snap, passed, pid, &timings)
+        case .type:
+            acted = focus(el, judged, snap, passed, pid, &timings) ?? type(text, el, judged, passed, pid)
+        case .key:
+            acted =
+                focus(el, judged, snap, passed, pid, &timings)
+                ?? keyOn(el, judged, passed.body.args.text, passed, pid)
         }
         timings.actMs = max(0, nowMs() - t1 - timings.checkMs)
         if let acted {
@@ -86,46 +91,89 @@ struct MapActor {
             outcome: MapOutcome(outcome: outcome, effectSeen: effect, routeUsed: route, timings: timings))
     }
 
-    /// The element the action names: from its own version, else found again by role and label in a fresh map
-    /// (§ 3: "if the map has changed, find the target again before acting"); exactly one match, or nil.
+    /// The element the action names: from its own version; else the same node when it is still there; else
+    /// found again only in place (security review H3: same role and label, every frame edge within 4 points
+    /// and the same neighbours in map order), exactly one, or nil. The fresh map repeats the passes the judged
+    /// version was built with, so the version doesn't move for nothing.
     func locate(_ pid: Int32, _ args: MapActArgs) -> (MapSnapshot, MapElement)? {
-        guard let judged = store.element(pid, version: args.mapVersion, id: args.elementId) else {
-            return nil
-        }
-        let fresh = store.build(pid: pid, text: nil, boxes: false) ?? store.current(pid)
+        guard let old = store.snapshot(pid, version: args.mapVersion),
+            let judged = old.element(args.elementId)
+        else { return nil }
+        let fresh = store.build(pid: pid, text: old.text, boxes: old.boxes) ?? store.current(pid)
         guard let snap = fresh, !snap.stale else { return nil }
-        if snap.version == args.mapVersion, let same = snap.element(args.elementId) { return (snap, same) }
-        if ax.read(judged.node).status == .ok, let kept = store.current(pid) {
-            return (kept, judged)  // the element itself is still there (other parts of the page changed)
+        // the same version keeps ids for look-alike elements: the node itself must be the judged one
+        if snap.version == args.mapVersion, let same = snap.element(args.elementId), same.node == judged.node
+        {
+            return (snap, same)
         }
-        let matches = snap.elements.filter { $0.role == judged.role && $0.label == judged.label }
+        // the same node is still there: `same` re-checks it before posting
+        if ax.read(judged.node).status == .ok { return (snap, judged) }
+        // only a target that was unique in its own map can be found again (identical rows never slide in)
+        let twins = old.elements.filter { Self.key($0) == Self.key(judged) }
+        guard twins.count == 1 else { return nil }
+        let around = Self.neighbours(judged, in: old)
+        let matches = snap.elements.filter {
+            Self.key($0) == Self.key(judged) && $0.frame.close(to: judged.frame, within: 4)
+                && Self.neighbours($0, in: snap) == around
+        }
         return matches.count == 1 ? (snap, matches[0]) : nil
+    }
+
+    /// The role and label of the elements just before and after `el` in map order.
+    static func neighbours(_ el: MapElement, in snap: MapSnapshot) -> [String] {
+        guard let i = snap.elements.firstIndex(where: { $0.id == el.id }) else { return [] }
+        return [i - 1, i + 1].map { j in snap.elements.indices.contains(j) ? key(snap.elements[j]) : "-" }
+    }
+
+    /// Role, label, near text and whether the label was inferred: what the gate judged of an element.
+    static func key(_ el: MapElement) -> String {
+        "\(el.role)|\(el.label ?? "")|\(el.near ?? "")|\(el.labelIsInferred)"
+    }
+
+    /// Security review H2: the live element still has the judged role, secure flag and label, the label
+    /// computed exactly as the map computes it (MapReader.label: the cleaned, capped wire form).
+    func same(_ node: AXNode, _ judged: MapJudged) -> Bool {
+        let r = ax.read(node)
+        guard r.status == .ok, r.role == judged.role, r.secure == judged.sensitive else { return false }
+        let (label, inferred) = verifier.reader.label(node, r)
+        guard label == judged.label, inferred == judged.inferred else { return false }
+        var names: [AXNode: String?] = [:]
+        return verifier.reader.near(node, &names) == judged.near  // the price or send words the gate read
     }
 
     /// § 10.5 steps 1-5: a stable frame, a clear point checked twice, then move / down / up.
     func click(
-        _ el: MapElement, _ snap: MapSnapshot, _ passed: CuChecks.Passed, _ pid: Int32,
+        _ el: MapElement, _ judged: MapJudged, _ snap: MapSnapshot, _ passed: CuChecks.Passed, _ pid: Int32,
         _ timings: inout MapTimings
     ) -> InputReason? {
         let c0 = nowMs()
-        guard let frame = stableFrame(el) else { return .stale }
+        guard let frame = stableFrame(el, judged) else { return .stale }
         guard let visible = (snap.visible ?? frame).intersection(frame) else { return .outOfRange }
-        guard let point = clearPoint(visible, el.node, pid) else {
+        guard let (point, node) = clearPoint(visible, el.node, judged, pid) else {
             timings.checkMs = nowMs() - c0
             return .covered
         }
         timings.checkMs = nowMs() - c0
-        return post(point, passed, pid)
+        let parent = ax.parent(node)
+        return post(point, passed, pid) {
+            // after the move, right before the down: still the judged element, and still the one at the point
+            // (a hover overlay that appeared under the cursor never takes the click)
+            guard same(node, judged), let f = ax.read(node).frame, f.contains(point.x, point.y) else {
+                return false
+            }
+            let hit = hitAt(pid, point.x, point.y)
+            return accepts(hit, node, parent) || twin(hit, judged, visible) == node
+        }
     }
 
     /// Reads the frame until two reads agree (moved: wait 50 ms, again, at most 1 s); a changed label is stale.
-    func stableFrame(_ el: MapElement) -> AXRect? {
+    func stableFrame(_ el: MapElement, _ judged: MapJudged) -> AXRect? {
         var last = el.frame
         var waited = 0
         while true {
             let r = ax.read(el.node)
             guard r.status == .ok, let f = r.frame, f.isUsable else { return nil }
-            if !el.labelIsInferred, (r.title ?? r.description) != el.label, el.label != nil { return nil }
+            if !same(el.node, judged) { return nil }
             if f.close(to: last) { return f }
             if waited >= Self.moveMaxMs { return nil }
             last = f
@@ -137,14 +185,39 @@ struct MapActor {
     /// The centre, unless another control answers there; then the next clear point. Each point is checked
     /// twice ~50 ms apart (Chromium's first answer may be an estimate), accepting the target, its child or its
     /// parent.
-    func clearPoint(_ box: AXRect, _ target: AXNode, _ pid: Int32) -> InputPoint? {
+    func clearPoint(_ box: AXRect, _ target: AXNode, _ judged: MapJudged, _ pid: Int32) -> (
+        InputPoint, AXNode
+    )? {
         let fractions: [(Double, Double)] = [(0.5, 0.5), (0.25, 0.5), (0.75, 0.5), (0.5, 0.25), (0.5, 0.75)]
         let parent = ax.parent(target)
+        func at(_ p: InputPoint) -> AXNode? {
+            let hit = hitAt(pid, p.x, p.y)
+            if accepts(hit, target, parent) { return target }
+            return twin(hit, judged, box)
+        }
         for (fx, fy) in fractions {
             let p = InputPoint(x: box.x + box.width * fx, y: box.y + box.height * fy)
-            guard accepts(hitAt(pid, p.x, p.y), target, parent) else { continue }
+            guard let first = at(p) else { continue }
             world.sleepMs(Self.pointGapMs)
-            if accepts(hitAt(pid, p.x, p.y), target, parent) { return p }
+            if let second = at(p), second == first { return (p, second) }
+        }
+        return nil
+    }
+
+    /// A re-rendered copy of the target answering at the point: the hit (or one of its two parents) with the
+    /// judged role and label (as the map computes them) and a frame within 4 points of the target's.
+    func twin(_ hit: AXNode?, _ judged: MapJudged, _ box: AXRect) -> AXNode? {
+        var node = hit
+        for _ in 0..<3 {
+            guard let at = node else { return nil }
+            let r = ax.read(at)
+            if r.status == .ok, let f = r.frame,
+                f.intersection(box).map({ $0.close(to: box, within: 4) }) == true,
+                same(at, judged)
+            {
+                return at
+            }
+            node = ax.parent(at)
         }
         return nil
     }
@@ -162,7 +235,9 @@ struct MapActor {
     }
 
     /// Move, ~15 ms, down, ~15 ms, up (click state 1), each behind the user-input and own-window checks.
-    func post(_ point: InputPoint, _ passed: CuChecks.Passed, _ pid: Int32) -> InputReason? {
+    func post(_ point: InputPoint, _ passed: CuChecks.Passed, _ pid: Int32, still: () -> Bool)
+        -> InputReason?
+    {
         if let refusal = input.held(passed) { return refusal }
         if world.ownCover(point) == .blocking { return .busy }
         guard world.appAt(point)?.pid == pid else { return .stale }
@@ -172,6 +247,7 @@ struct MapActor {
         guard input.posted(input.ledger.motion(.move, at: point, pid: pid)) else { return .failed }
         world.sleepMs(Self.eventGapMs)
         if let refusal = input.held(passed) { return refusal }
+        if !still() { return .stale }  // the element changed under the pointer: nothing goes down
         var stamp: Int64?
         let down = input.ledger.down(
             .button(.left), pid: pid, agent: passed.agent, at: point, clickState: 1, started: &stamp)
@@ -183,12 +259,12 @@ struct MapActor {
 
     /// Focus confirmed before any typing (§ 10.5 typing 1): already focused, or clicked and then seen focused.
     func focus(
-        _ el: MapElement, _ snap: MapSnapshot, _ passed: CuChecks.Passed, _ pid: Int32,
+        _ el: MapElement, _ judged: MapJudged, _ snap: MapSnapshot, _ passed: CuChecks.Passed, _ pid: Int32,
         _ timings: inout MapTimings
     ) -> InputReason? {
         let app = ax.application(pid: pid)
         if holdsFocus(ax.focused(app), el.node) { return nil }
-        if let refusal = click(el, snap, passed, pid, &timings) { return refusal }
+        if let refusal = click(el, judged, snap, passed, pid, &timings) { return refusal }
         var waited = 0
         while waited < Self.focusWaitMs {
             world.sleepMs(Self.pointGapMs)
@@ -214,12 +290,16 @@ struct MapActor {
     /// Select all, then the text as Unicode key events of at most 16 UTF-16 units, never splitting a character;
     /// modifiers clear on each event (the ledger's flags for this pid). A line break is never typed (Return is
     /// a `key` step, judged by the gate).
-    func type(_ text: String?, _ el: MapElement, _ passed: CuChecks.Passed, _ pid: Int32) -> InputReason? {
+    func type(_ text: String?, _ el: MapElement, _ judged: MapJudged, _ passed: CuChecks.Passed, _ pid: Int32)
+        -> InputReason?
+    {
         guard let text, !text.isEmpty, !text.contains(where: \.isNewline) else { return .unsupported }
         if world.secureInputOn() { return .secureField }
+        if let refusal = still(el, judged, pid) { return refusal }
         if MapRoles.text.contains(el.role), let refusal = key("cmd+a", passed, pid) { return refusal }
         for chunk in Self.chunks(text) {
             if let refusal = input.held(passed) { return refusal }
+            if let refusal = still(el, judged, pid) { return refusal }  // the judged field, still focused
             if case .failure(let why) = input.stroke(.key(0), text: chunk, passed, pid) { return why }
         }
         return nil
@@ -239,6 +319,22 @@ struct MapActor {
         }
         if !current.isEmpty { out.append(current) }
         return out
+    }
+
+    /// Right before keys go to a field: it is still the judged element and it still has the focus.
+    func still(_ el: MapElement, _ judged: MapJudged, _ pid: Int32) -> InputReason? {
+        guard same(el.node, judged) else { return .stale }
+        return holdsFocus(ax.focused(ax.application(pid: pid)), el.node) ? nil : .stale
+    }
+
+    /// A key on the judged field (re-checked first).
+    func keyOn(
+        _ el: MapElement, _ judged: MapJudged, _ text: String?, _ passed: CuChecks.Passed, _ pid: Int32
+    )
+        -> InputReason?
+    {
+        if let refusal = still(el, judged, pid) { return refusal }
+        return key(text, passed, pid)
     }
 
     /// One key combo (Return, Tab, Escape, ...) as a real key; system and reserved shortcuts are refused.

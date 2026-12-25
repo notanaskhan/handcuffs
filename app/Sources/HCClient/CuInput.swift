@@ -57,7 +57,7 @@ public struct CuInput: Sendable {
         case .spaceRight: return space(.spaceRight, passed0)
         case .media: return media(passed0)  // sys-controls (ADR 0078)
         case .window: return window(passed0)
-        case .files, .integration, .mapAct: return .failure(.unsupported)  // CuService / MapService, never here
+        case .files, .integration, .mapAct: return .failure(.unsupported)  // CuService / MapService
         default: break
         }
         guard let pid = passed0.pid else { return .failure(.wrongApp) }

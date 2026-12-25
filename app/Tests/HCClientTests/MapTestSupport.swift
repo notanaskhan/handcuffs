@@ -96,7 +96,7 @@ final class FakeMapAX: MapAX, @unchecked Sendable {
         }
     }
     func focused(_ app: AXNode) -> AXNode? { lock.withLock { focusedID.map(mn) } }
-    func elementAt(_ app: AXNode, x: Double, y: Double) -> AXNode? { hit(x, y).map(mn) }
+    func elementAt(x: Double, y: Double) -> AXNode? { hit(x, y).map(mn) }
     func loadingProgress(_ area: AXNode) -> Double? { lock.withLock { progress } }
 }
 

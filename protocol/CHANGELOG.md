@@ -226,6 +226,13 @@ Major version `v` lives in every message envelope (plan.md section 3). Additive 
   invalid `map--session-agent`, `map_result--{refused-no-reason,element-value}`,
   `input--map-{unknown-kind,element-zero}`, `input_result--map-{unknown-outcome,missing}`; every `input` /
   `input_result` fixture carries `map: null`.
+- Security review (same minor, before merge): `map_element.near` (required, nullable, ≤ 120): the nearest named
+  ancestor's label (the AX / vision path's `near`, so the money and send rules read a price beside a final
+  button); element labels, `near` and `judged.label` reject control characters (no fake lines inside a fence),
+  and `title` too; also C1 controls, bidi controls (U+202A-202E, U+2066-2069) and zero-width characters
+  (U+200B-200F, U+FEFF). `judged` gains `near` and `inferred` (the client re-checks both before posting).
+  Fixtures: valid `map_result--near`; invalid `map_result--label-newline`, `map_result--label-bidi`,
+  `input--map-judged-near-missing`.
 
 ## v1.26 (live map lists, docs/engine/plan.md § 10.3)
 - Lockstep minor 26; golden `hello` / `hello_ok` carry `minor: 26`.

@@ -11,8 +11,6 @@ import Foundation
 //   https://developer.apple.com/documentation/applicationservices/1462064-axuielementcopymultipleattributevalues
 // - AXUIElementCopyParameterizedAttributeValue with "AXUIElementsForSearchPredicate" (WebKit and Chromium):
 //   AXSearchKey [keys], AXDirection, AXVisibleOnly, AXResultsLimit, AXSearchText.
-// - AXUIElementCopyElementAtPosition (global points, top-left origin).
-//   https://developer.apple.com/documentation/applicationservices/1462077-axuielementcopyelementatposition
 public struct RealMapAX: MapAX {
     static let names: [String] = [
         kAXRoleAttribute, kAXSubroleAttribute, kAXTitleAttribute, kAXDescriptionAttribute,
@@ -152,15 +150,6 @@ public struct RealMapAX: MapAX {
     }
 
     public func focused(_ app: AXNode) -> AXNode? { linked(app, kAXFocusedUIElementAttribute) }
-
-    public func elementAt(_ app: AXNode, x: Double, y: Double) -> AXNode? {
-        guard let element = Self.element(app) else { return nil }
-        var hit: AXUIElement?
-        guard AXUIElementCopyElementAtPosition(element, Float(x), Float(y), &hit) == .success, let hit else {
-            return nil
-        }
-        return Self.node(hit)
-    }
 
     public func loadingProgress(_ area: AXNode) -> Double? {
         guard let element = Self.element(area) else { return nil }

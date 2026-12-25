@@ -23,7 +23,8 @@ extension HCClientTests {
         let rules: [(token: String, allowed: Set<String>)] = [
             ("Focus" + "Lease(", ["HCClient/ClientApp.swift"]),
             ("Hold" + "Slot(", ["HCClient/ClientApp.swift"]),
-            ("Arm" + "Tag(", ["HCClient/ClientApp.swift"]),
+            // live map smoke probe: its own process (an executable, never bundled), its own arm tag
+            ("Arm" + "Tag(", ["HCClient/ClientApp.swift", "hc-map-check/MapProbe.swift"]),
             ("Sleep" + "Gap(", ["HCClient/ClientApp.swift"]),
             ("Hold" + "Record(", ["HCReach/BringForward.swift"]),
         ]

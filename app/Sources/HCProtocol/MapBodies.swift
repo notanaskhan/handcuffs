@@ -38,6 +38,8 @@ public struct MapElementBody: Codable, Sendable, Equatable {
     public var id: Int
     public var role: String
     @Nullable public var label: String?
+    /// The nearest named ancestor's label (≤ 120, no control characters).
+    @Nullable public var near: String?
     public var inferred: Bool
     public var x: Int
     public var y: Int
@@ -53,12 +55,14 @@ public struct MapElementBody: Codable, Sendable, Equatable {
     @Nullable public var group: Int?
 
     public init(
-        id: Int, role: String, label: String?, inferred: Bool, x: Int, y: Int, w: Int, h: Int, enabled: Bool,
+        id: Int, role: String, label: String?, near: String? = nil, inferred: Bool, x: Int, y: Int, w: Int,
+        h: Int, enabled: Bool,
         focused: Bool, selected: Bool?, press: Bool, sensitive: Bool, window: Int, group: Int? = nil
     ) {
         self.id = id
         self.role = role
         self.label = label
+        self.near = near
         self.inferred = inferred
         self.x = x
         self.y = y
@@ -167,11 +171,17 @@ public enum MapExpected: String, Codable, Sendable {
 public struct MapJudged: Codable, Sendable, Equatable {
     public var role: String
     @Nullable public var label: String?
+    /// The nearest named ancestor's label the gate read (the money and send rules), and whether the label
+    /// was inferred from a child's text.
+    @Nullable public var near: String?
+    public var inferred: Bool
     public var sensitive: Bool
 
-    public init(role: String, label: String?, sensitive: Bool) {
+    public init(role: String, label: String?, near: String? = nil, inferred: Bool = false, sensitive: Bool) {
         self.role = role
         self.label = label
+        self.near = near
+        self.inferred = inferred
         self.sensitive = sensitive
     }
 }

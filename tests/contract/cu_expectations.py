@@ -59,6 +59,12 @@ CU_EXPECTED: dict[str, tuple[tuple[str, str], tuple[str | int, ...]]] = {
     "input_result--map-missing": (("required", "body"), ("body", "map")),
     "map--session-agent": (("not", "agent"), ()),
     "map_result--refused-no-reason": (("type", "body/reason"), ("body",)),
+    "map_result--label-newline": (("pattern", "body/elements/0/label"), ("body", "elements", 0, "label")),
+    "map_result--label-bidi": (("pattern", "body/elements/0/label"), ("body", "elements", 0, "label")),
+    "input--map-judged-near-missing": (
+        ("required", "body/args/map/judged"),
+        ("body", "args", "map", "judged", "near"),
+    ),
     "map_result--element-value": (
         ("additionalProperties", "body/elements/0"),
         ("body", "elements", 0, "value"),
@@ -69,4 +75,5 @@ CU_EXPECTED: dict[str, tuple[tuple[str, str], tuple[str | int, ...]]] = {
         ("body", "groups", 2, "subrole"),
     ),
     "map_result--text-group-zero": (("anyOf", "body/texts/0/group"), ("body", "texts", 0, "group")),
+    "map_result--text-bidi": (("pattern", "body/texts/0/label"), ("body", "texts", 0, "label")),
 }

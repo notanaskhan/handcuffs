@@ -122,6 +122,7 @@ public struct MapVerifier: Sendable {
             // a page that stopped loading and changing for 1.5 s won't navigate any more
             let settled = expected == .page && !after.loading && steady >= Self.otherMs
             if waited >= deadline || settled {
+                if halted() { return (.uncertain, seen.first ?? .none, waited) }  // a stop is never noEffect
                 return (seen.isEmpty ? .noEffect : .uncertain, seen.first ?? .none, waited)
             }
         }

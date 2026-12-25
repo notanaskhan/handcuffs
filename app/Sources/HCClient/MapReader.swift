@@ -106,7 +106,7 @@ public struct MapReader: Sendable {
         if let text { nodes += named(area, text: text, have: Set(nodes)) }
         if boxes { nodes += plainBoxes(area, have: Set(nodes)) }
         snap.truncated = nodes.count > Self.limit
-        guard let read = elements(Array(nodes.prefix(Self.limit))) else { return .busy }
+        guard let read = elements(Array(nodes.prefix(Self.limit)), near: true) else { return .busy }
         let assigned = Self.assignIds(read, previous: previous)
         snap.elements = assigned
         snap.controlsFingerprint = MapFingerprint.of(Array(assigned.prefix(controls.count)))
@@ -170,6 +170,15 @@ public struct MapReader: Sendable {
         var out: [AXNode] = []
         var seen = have
         for hit in found {
+            // AXSearchText also matches values: a field (or a password field) found only by what it holds is
+            // never listed, so the map never reveals a field's content
+            let own = ax.read(hit)
+            let name = own.title ?? own.description ?? ""
+            if inField(hit),
+                !(MapRoles.text.contains(own.role ?? "") && name.localizedCaseInsensitiveContains(text))
+            {
+                continue  // inside a field: only the field's own name may match, never what it holds
+            }
             var node: AXNode? = hit
             var pick: AXNode?
             for _ in 0..<5 {
@@ -200,7 +209,7 @@ public struct MapReader: Sendable {
         var out: [AXNode] = []
         for node in found where !have.contains(node) {
             guard let role = ax.read(node).role, MapRoles.boxes.contains(role),
-                ax.actions(node)?.contains("AXPress") == true
+                ax.actions(node)?.contains("AXPress") == true, !inField(node)
             else { continue }
             out.append(node)
             if out.count >= Self.limit { break }
@@ -208,9 +217,11 @@ public struct MapReader: Sendable {
         return out
     }
 
-    /// One batched read per node; drops gone ones; nil when a read could not complete.
-    func elements(_ nodes: [AXNode]) -> [MapElement]? {
+    /// One batched read per node; drops gone ones; nil when a read could not complete. `near`: also read
+    /// each element's nearest named ancestor (the map build; the verifier's and refresh's passes skip it).
+    func elements(_ nodes: [AXNode], near withNear: Bool = false) -> [MapElement]? {
         var out: [MapElement] = []
+        var names: [AXNode: String?] = [:]
         for node in nodes {
             let r = ax.read(node)
             switch r.status {
@@ -219,33 +230,91 @@ public struct MapReader: Sendable {
             case .ok: break
             }
             guard let role = r.role, let frame = r.frame, frame.isUsable else { continue }
-            var label = r.title ?? r.description
-            var inferred = false
+            let (label, inferred) = label(node, r)
             var selected = r.selected
-            if !r.secure {
-                if label == nil, role == "AXStaticText" {
-                    // Chromium: text has an empty title; its value is the name
-                    label = ax.value(node, max: 120)
-                }
-                if MapRoles.stateValued.contains(role), let v = ax.value(node, max: 4) {
-                    selected = v == "1" || v == "true"
-                }
-            }
-            if label == nil, !MapRoles.text.contains(role) {
-                label = childText(node)
-                inferred = label != nil
+            if !r.secure, MapRoles.stateValued.contains(role), let v = ax.value(node, max: 4) {
+                selected = v == "1" || v == "true"
             }
             let press =
                 MapRoles.controls.contains(role) && !MapRoles.text.contains(role)
                 || role == "AXLink" || MapRoles.boxes.contains(role)
-            out.append(
-                MapElement(
-                    id: 0, role: role, subrole: r.subrole, label: label, labelIsInferred: inferred,
-                    frame: frame,
-                    enabled: r.enabled ?? true, focused: r.focused ?? false, selected: selected,
-                    expanded: r.expanded, canPress: press, isSensitive: r.secure, window: 0, node: node))
+            var element = MapElement(
+                id: 0, role: role, subrole: r.subrole, label: label, labelIsInferred: inferred,
+                frame: frame, enabled: r.enabled ?? true, focused: r.focused ?? false, selected: selected,
+                expanded: r.expanded, canPress: press, isSensitive: r.secure, window: 0, node: node)
+            if withNear { element.near = near(node, &names) }
+            out.append(element)
         }
         return out
+    }
+
+    /// The label exactly as the map shows it (the actor re-reads it the same way before posting): title, else
+    /// description, else a text's value (Chromium names text by its value), else a child's text (inferred);
+    /// never a secure field's or a text field's value. Cleaned and capped like the wire form.
+    func label(_ node: AXNode, _ r: MapRead) -> (String?, Bool) {
+        if let own = MapReader.clean(r.title ?? r.description) { return (own, false) }
+        guard let role = r.role, !r.secure else { return (nil, false) }
+        if role == "AXStaticText", let text = MapReader.clean(ax.value(node, max: 120)) {
+            return (text, false)
+        }
+        if MapRoles.text.contains(role) { return (nil, false) }
+        let child = MapReader.clean(childText(node))
+        return (child, child != nil)
+    }
+
+    /// The nearest named ancestor's label, at most three levels up (the AX / vision path's `near`).
+    func near(_ node: AXNode, _ names: inout [AXNode: String?]) -> String? {
+        var current = ax.parent(node)
+        for _ in 0..<3 {
+            guard let at = current else { return nil }
+            let name: String?
+            if let known = names[at] {
+                name = known
+            } else {
+                let r = ax.read(at)
+                if r.role == "AXWebArea" { return nil }  // never past the page (its title is not near text)
+                name = r.status == .ok ? MapReader.clean(r.title ?? r.description) : nil
+                names[at] = name
+            }
+            if let name { return name }
+            current = ax.parent(at)
+        }
+        return nil
+    }
+
+    /// Control and C1 characters, line separators, bidi controls and zero-width characters: never in a label
+    /// (no fake lines or reordered text inside the brain's fence; the wire schema rejects them too).
+    static func notText(_ s: Unicode.Scalar) -> Bool {
+        let v = s.value
+        return v < 0x20 || (0x7f...0x9f).contains(v) || (0x200b...0x200f).contains(v)
+            || (0x2028...0x202e).contains(v)
+            || (0x2066...0x2069).contains(v) || v == 0xfeff
+    }
+
+    /// Whether a text field, text area or password field is `node` or one of its three nearest ancestors (its
+    /// text is typed content, never a label or a search hit).
+    func inField(_ node: AXNode) -> Bool {
+        var current: AXNode? = node
+        for _ in 0..<4 {
+            guard let at = current else { return false }
+            let r = ax.read(at)
+            if r.secure || MapRoles.text.contains(r.role ?? "") { return true }
+            current = ax.parent(at)
+        }
+        return false
+    }
+
+    /// Control characters (and line separators) become spaces, then trimmed and capped at `max` scalars (the
+    /// wire form; the actor compares this same form); empty is nil.
+    static func clean(_ text: String?, max: Int = 120) -> String? {
+        guard let text else { return nil }
+        var view = String.UnicodeScalarView()
+        for s in text.unicodeScalars {
+            view.append(Self.notText(s) ? " " : s)
+        }
+        let trimmed = String(view).trimmingCharacters(in: .whitespaces)
+        let capped = String(String.UnicodeScalarView(trimmed.unicodeScalars.prefix(max)))
+        return capped.isEmpty ? nil : capped
     }
 
     /// An unnamed control's first text child (Chromium links and buttons often carry their name there).

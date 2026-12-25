@@ -30,7 +30,10 @@ struct ActGuardrailTests {
             found.append("\(token) in \(hits(token, files).subtracting(wiring).sorted())")
         }
         let sink = hits("Real" + "EventSink(", files)
-        if !sink.isSubset(of: ["HCClient/ClientApp.swift"]) { found.append("real sink in \(sink.sorted())") }
+        // live map: the smoke probe (an executable, never bundled) posts on its own self-made target
+        if !sink.isSubset(of: ["HCClient/ClientApp.swift", "hc-map-check/MapProbe.swift"]) {
+            found.append("real sink in \(sink.sorted())")
+        }
         return found
     }
 
@@ -64,12 +67,15 @@ struct ActGuardrailTests {
         let posters: Set = [
             "HCClient/ActExecutor.swift", "HCClient/TextType.swift", "HCClient/PointerClick.swift",
             "HCClient/CuInput.swift",
+            // live map (v1.25): MapActor posts a checked `map_act` (MapService runs it after CuChecks)
+            "HCClient/MapActor.swift",
         ]
         #expect(Self.hits("ledger.down(", files) == posters)
         #expect(Self.hits("ledger.up(", files) == posters)
         #expect(
             Self.hits(".button(", files) == [
                 "HCClient/PointerClick.swift", "HCClient/HeldInputCodec.swift", "HCClient/CuInput.swift",
+                "HCClient/MapActor.swift",
             ])
         // pointer-click ladder rung 3: the one selection write, only behind SelectRow's effect gate.
         #expect(Self.hits("io.select(", files) == ["HCClient/ClickLadder.swift"])

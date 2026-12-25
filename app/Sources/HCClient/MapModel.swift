@@ -10,6 +10,8 @@ public struct MapElement: Equatable, Sendable {
     public var subrole: String?
     public var label: String?
     public var labelIsInferred: Bool
+    /// The nearest named ancestor's label (the vision path's `near`): the gate's money and send rules read it.
+    public var near: String? = nil
     public var frame: AXRect
     public var enabled: Bool
     public var focused: Bool
@@ -29,11 +31,9 @@ public struct MapElement: Equatable, Sendable {
         func clamp(_ v: Double, _ lo: Int, _ hi: Int) -> Int {
             v.isFinite ? Swift.max(lo, Swift.min(hi, Int(v.rounded()))) : 0
         }
-        let label = label.flatMap {
-            $0.isEmpty ? nil : String($0.unicodeScalars.prefix(120).map(Character.init))
-        }
+        let label = MapReader.clean(label)
         return MapElementBody(
-            id: id, role: role, label: label, inferred: labelIsInferred,
+            id: id, role: role, label: label, near: MapReader.clean(near), inferred: labelIsInferred,
             x: clamp(frame.x, -100_000, 100_000), y: clamp(frame.y, -100_000, 100_000),
             w: clamp(frame.width, 0, 100_000), h: clamp(frame.height, 0, 100_000), enabled: enabled,
             focused: focused, selected: selected, press: canPress, sensitive: isSensitive,

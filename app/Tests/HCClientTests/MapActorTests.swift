@@ -38,8 +38,11 @@ final class MapRig: @unchecked Sendable {
         let clock = clock
         return MapActor(
             input: input, store: store, ax: ax, verifier: MapVerifier(ax: ax, reader: reader),
-            hitAt: { _, x, y in ax.elementAt(mn(1), x: x, y: y) }, nowMs: { clock.now })
+            hitAt: { _, x, y in ax.elementAt(x: x, y: y) }, nowMs: { clock.now })
     }
+
+    func judgedNear(_ id: Int) -> String? { store.current(CuRig.pid)?.element(id)?.near }
+    func inferred(_ id: Int) -> Bool { store.current(CuRig.pid)?.element(id)?.labelIsInferred ?? false }
 
     func id(_ label: String) -> Int {
         store.current(CuRig.pid)?.elements.first { $0.label == label }?.id ?? 0
@@ -51,7 +54,12 @@ final class MapRig: @unchecked Sendable {
     ) throws -> MapActor.Done {
         let map: [String: Any] = [
             "map_version": version ?? self.version, "element_id": elementId ?? id(label), "kind": kind,
-            "expected": expected, "judged": ["role": role, "label": label, "sensitive": sensitive],
+            "expected": expected,
+            "judged": [
+                "role": role, "label": label, "sensitive": sensitive,
+                "near": judgedNear(elementId ?? id(label)).map { $0 as Any } ?? NSNull(),
+                "inferred": inferred(elementId ?? id(label)),
+            ],
         ]
         let message = try cu.message("map_act", args: ["map": map, "text": text ?? NSNull()])
         guard case .input(let body) = message.body else { throw CancellationError() }

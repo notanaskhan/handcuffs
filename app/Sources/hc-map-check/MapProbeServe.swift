@@ -2,6 +2,8 @@ import Dispatch
 import Foundation
 import HCProtocol
 
+@testable import HCClient
+
 /// Reflex smoke (tools/engine_reflex_smoke.py): the probe as a tiny line server on stdin / stdout, so the
 /// brain's own Lists and Resolver run against the real map and their pick is pressed by the real actor and
 /// verifier. Only for self-made test targets; never bundled, never run by tests. Requests:

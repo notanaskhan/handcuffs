@@ -14,7 +14,8 @@ mkdir -p "$SCRATCH"
 PROFILE="$(mktemp -d "$SCRATCH/chrome.XXXXXX")"
 python3 -m http.server "$PORT" --bind 127.0.0.1 --directory "$ROOT/tests/fixtures/engine" >/dev/null 2>&1 &
 SERVER=$!
-"$CHROME" --user-data-dir="$PROFILE" --no-first-run --no-default-browser-check --disable-sync \
+# --force-renderer-accessibility: the fuller tree the client otherwise leases (pass C needs it)
+"$CHROME" --user-data-dir="$PROFILE" --no-first-run --no-default-browser-check --disable-sync --force-renderer-accessibility \
   --window-position=80,80 --window-size=1100,900 "http://127.0.0.1:$PORT/$PAGE" >/dev/null 2>&1 &
 BROWSER=$!
 cleanup() { kill "$BROWSER" 2>/dev/null; kill "$SERVER" 2>/dev/null; sleep 1; rm -rf "$PROFILE"; }
@@ -29,7 +30,7 @@ if [ "$PAGE" = "results.html" ]; then
   exit $?
 fi
 "$ROOT/app/.build/debug/hc-map-check" "$BROWSER" --boxes \
-  "click:any:Does nothing" \
+  "click:any:Does nothing" "click:page:Book now" \
   "click:control:I agree to the terms" \
   "click:menu:Open details" \
   "click:any:Close details" \

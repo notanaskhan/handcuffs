@@ -93,7 +93,7 @@ public final class MapService: @unchecked Sendable {
             fingerprint: MapFingerprint.text(snap.fingerprint),
             app: AppTarget(bundleId: app.bundleID ?? "unknown", pid: Int(app.pid)),
             site: CuService.site(snap.url),
-            title: snap.title.map { String($0.unicodeScalars.prefix(200).map(Character.init)) },
+            title: snap.title.flatMap { MapReader.clean($0, max: 200) },
             stale: snap.stale,
             truncated: snap.truncated, ms: min(600_000, max(0, snap.ms)),
             elements: snap.elements.prefix(MapReader.limit).map(\.body),

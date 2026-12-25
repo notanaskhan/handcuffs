@@ -4303,6 +4303,7 @@
         "id",
         "role",
         "label",
+        "near",
         "inferred",
         "x",
         "y",
@@ -4330,7 +4331,21 @@
             {
               "type": "string",
               "minLength": 1,
-              "maxLength": 120
+              "maxLength": 120,
+              "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f\\u200b-\\u200f\\u202a-\\u202e\\u2066-\\u2069\\ufeff]+(?!\\n)$"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "near": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 120,
+              "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f\\u200b-\\u200f\\u202a-\\u202e\\u2066-\\u2069\\ufeff]+(?!\\n)$"
             },
             {
               "type": "null"
@@ -4495,7 +4510,8 @@
         "label": {
           "type": "string",
           "minLength": 1,
-          "maxLength": 120
+          "maxLength": 120,
+          "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f\\u200b-\\u200f\\u202a-\\u202e\\u2066-\\u2069\\ufeff]+(?!\\n)$"
         },
         "x": {
           "type": "integer",
@@ -4617,7 +4633,8 @@
           "anyOf": [
             {
               "type": "string",
-              "maxLength": 200
+              "maxLength": 200,
+              "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f\\u200b-\\u200f\\u202a-\\u202e\\u2066-\\u2069\\ufeff]*(?!\\n)$"
             },
             {
               "type": "null"
@@ -4727,6 +4744,8 @@
           "required": [
             "role",
             "label",
+            "near",
+            "inferred",
             "sensitive"
           ],
           "properties": {
@@ -4738,12 +4757,29 @@
                 {
                   "type": "string",
                   "minLength": 1,
-                  "maxLength": 120
+                  "maxLength": 120,
+                  "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f\\u200b-\\u200f\\u202a-\\u202e\\u2066-\\u2069\\ufeff]+(?!\\n)$"
                 },
                 {
                   "type": "null"
                 }
               ]
+            },
+            "near": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 120,
+                  "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f\\u200b-\\u200f\\u202a-\\u202e\\u2066-\\u2069\\ufeff]+(?!\\n)$"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "inferred": {
+              "type": "boolean"
             },
             "sensitive": {
               "type": "boolean"

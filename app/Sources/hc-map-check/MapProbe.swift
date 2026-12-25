@@ -7,9 +7,13 @@ import HCProtocol
 import HCReach
 import HCStop
 
+@testable import HCClient
+
 /// Live map smoke (tools/engine_smoke.sh): the real map, actor and verifier on one app, with the client's own
 /// wiring (CuWiring.live) and real input, outside a brain session. Only for self-made test targets; never
-/// bundled, never run by tests. Prints JSON lines with closed values and timings (no labels of other apps).
+/// bundled, never run by tests. Lives in this executable (never in HCClient): it builds its own latch,
+/// ledger and real sink, which the client's guardrails allow only in ClientApp. Prints JSON lines with closed
+/// values and timings (no labels of other apps).
 public enum MapProbe {
     public struct Step: Sendable {
         public var label: String
@@ -36,8 +40,6 @@ public enum MapProbe {
 
     /// The client's own live wiring for the probe's target (nil: no map service).
     static func wire(pid: Int32, boxes: Bool) -> MapService? {
-        // pass C needs Chromium's fuller tree (the client leases it while working; the probe's own target)
-        if boxes { _ = RealAXFlagBackend().set(.enhancedUserInterface, pid: pid, on: true) }
         let latch = StopLatch()
         let arming = LiveArming()
         _ = arming.tryArm()
@@ -125,6 +127,7 @@ public enum MapProbe {
             "expected": step.expect,
             "judged": [
                 "role": el.role, "label": el.label.map { $0 as Any } ?? NSNull(), "sensitive": el.isSensitive,
+                "near": el.near.map { $0 as Any } ?? NSNull(), "inferred": el.labelIsInferred,
             ],
         ]
         let args: [String: Any] = [
