@@ -13,6 +13,8 @@ var steps: [MapProbe.Step] = []
 for arg in args.dropFirst() where arg != "--boxes" {
     let parts = arg.split(separator: ":", maxSplits: 3).map(String.init)
     guard parts.count >= 3 else { continue }
-    steps.append(MapProbe.Step(label: parts[2], kind: parts[0], expect: parts[1], text: parts.count > 3 ? parts[3] : nil))
+    steps.append(
+        MapProbe.Step(
+            label: parts[2], kind: parts[0], expect: parts[1], text: parts.count > 3 ? parts[3] : nil))
 }
 MapProbe.run(pid: pid, boxes: args.contains("--boxes"), steps: steps) { print($0) }

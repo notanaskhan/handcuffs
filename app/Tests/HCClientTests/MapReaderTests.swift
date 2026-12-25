@@ -22,7 +22,9 @@ import Testing
     func built(_ ax: FakeMapAX, text: String? = nil, boxes: Bool = false, previous: MapSnapshot? = nil)
         -> MapSnapshot?
     {
-        if case .map(let s) = mapReader(ax).build(pid: 42, text: text, boxes: boxes, previous: previous) { return s }
+        if case .map(let s) = mapReader(ax).build(pid: 42, text: text, boxes: boxes, previous: previous) {
+            return s
+        }
         return nil
     }
 
@@ -30,7 +32,8 @@ import Testing
         let snap = try #require(built(scene()))
         #expect(snap.readiness == .ready)
         #expect(snap.elements.map(\.id) == [1, 2, 3, 4, 5])
-        #expect(snap.elements.map(\.label) == ["First result", "Continue", "Password", "Search", "Second result"])
+        #expect(
+            snap.elements.map(\.label) == ["First result", "Continue", "Password", "Search", "Second result"])
         #expect(snap.elements[4].labelIsInferred && !snap.elements[0].labelIsInferred)
         #expect(snap.elements[2].isSensitive && !snap.elements[2].canPress)
         #expect(snap.elements[0].canPress && snap.elements[1].canPress)
@@ -87,7 +90,8 @@ import Testing
         let first = try #require(built(ax))
         let same = try #require(built(ax, previous: first))
         #expect(same.version == first.version && same.fingerprint == first.fingerprint)
-        ax.add(16, role: "AXButton", title: "Accept cookies", frame: AXRect(x: 0, y: 120, width: 90, height: 20))
+        ax.add(
+            16, role: "AXButton", title: "Accept cookies", frame: AXRect(x: 0, y: 120, width: 90, height: 20))
         ax.controls = [16, 10, 11, 12, 13, 14]
         let changed = try #require(built(ax, previous: same))
         #expect(changed.version == first.version + 1 && changed.fingerprint != first.fingerprint)

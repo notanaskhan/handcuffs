@@ -8,7 +8,8 @@ enum MapWiring {
     static func attach(_ cu: CuService, hitTest: RealAXHitTest, presser: RealAXPressBackend) {
         let ax = RealMapAX()
         let nowMs: @Sendable () -> Int = { Int(DispatchTime.now().uptimeNanoseconds / 1_000_000) }
-        let reader = MapReader(ax: ax, sleepMs: { Thread.sleep(forTimeInterval: Double($0) / 1000) }, nowMs: nowMs)
+        let reader = MapReader(
+            ax: ax, sleepMs: { Thread.sleep(forTimeInterval: Double($0) / 1000) }, nowMs: nowMs)
         let store = MapStore(reader: reader, nowMs: nowMs)
         let actor = MapActor(
             input: cu.input, store: store, ax: ax, verifier: MapVerifier(ax: ax, reader: reader),

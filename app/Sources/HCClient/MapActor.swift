@@ -41,10 +41,13 @@ struct MapActor {
         guard let pid = passed.pid else { return blocked(.wrongApp) }
         let route: MapRoute = args.kind == .type ? .type : args.kind == .key ? .keys : .click
         guard let (snap, el) = locate(pid, args) else { return blocked(.stale, route: route) }
-        guard el.role == args.judged.role, el.label == args.judged.label, el.isSensitive == args.judged.sensitive
+        guard el.role == args.judged.role, el.label == args.judged.label,
+            el.isSensitive == args.judged.sensitive
         else { return blocked(.stale, route: route) }
         if !el.enabled { return blocked(.disabled, route: route) }
-        if args.kind == .type, el.isSensitive || world.secureInputOn() { return blocked(.secureField, route: route) }
+        if args.kind == .type, el.isSensitive || world.secureInputOn() {
+            return blocked(.secureField, route: route)
+        }
         guard world.frontApp()?.pid == pid else { return blocked(.stale, route: route) }
         timings.findMs = nowMs() - t0
         let text = args.kind == .type ? passed.body.args.text : nil
@@ -59,13 +62,16 @@ struct MapActor {
         }
         timings.actMs = max(0, nowMs() - t1 - timings.checkMs)
         if let acted {
-            let refusal: Set<InputReason> = [.stale, .covered, .disabled, .secureField, .busy, .userActive, .outOfRange]
+            let refusal: Set<InputReason> = [
+                .stale, .covered, .disabled, .secureField, .busy, .userActive, .outOfRange,
+            ]
             if refusal.contains(acted) || acted == .stopped || acted == .notArmed || acted == .replaced {
                 return blocked(acted, route: route)
             }
             return Done(
                 status: .failed, reason: acted,
-                outcome: MapOutcome(outcome: .noEffect, effectSeen: .none, routeUsed: route, timings: timings))
+                outcome: MapOutcome(outcome: .noEffect, effectSeen: .none, routeUsed: route, timings: timings)
+            )
         }
         store.watch(pid)
         let t2 = nowMs()
@@ -83,7 +89,9 @@ struct MapActor {
     /// The element the action names: from its own version, else found again by role and label in a fresh map
     /// (§ 3: "if the map has changed, find the target again before acting"); exactly one match, or nil.
     func locate(_ pid: Int32, _ args: MapActArgs) -> (MapSnapshot, MapElement)? {
-        guard let judged = store.element(pid, version: args.mapVersion, id: args.elementId) else { return nil }
+        guard let judged = store.element(pid, version: args.mapVersion, id: args.elementId) else {
+            return nil
+        }
         let fresh = store.build(pid: pid, text: nil, boxes: false) ?? store.current(pid)
         guard let snap = fresh, !snap.stale else { return nil }
         if snap.version == args.mapVersion, let same = snap.element(args.elementId) { return (snap, same) }
@@ -96,7 +104,8 @@ struct MapActor {
 
     /// § 10.5 steps 1-5: a stable frame, a clear point checked twice, then move / down / up.
     func click(
-        _ el: MapElement, _ snap: MapSnapshot, _ passed: CuChecks.Passed, _ pid: Int32, _ timings: inout MapTimings
+        _ el: MapElement, _ snap: MapSnapshot, _ passed: CuChecks.Passed, _ pid: Int32,
+        _ timings: inout MapTimings
     ) -> InputReason? {
         let c0 = nowMs()
         guard let frame = stableFrame(el) else { return .stale }
@@ -174,7 +183,8 @@ struct MapActor {
 
     /// Focus confirmed before any typing (§ 10.5 typing 1): already focused, or clicked and then seen focused.
     func focus(
-        _ el: MapElement, _ snap: MapSnapshot, _ passed: CuChecks.Passed, _ pid: Int32, _ timings: inout MapTimings
+        _ el: MapElement, _ snap: MapSnapshot, _ passed: CuChecks.Passed, _ pid: Int32,
+        _ timings: inout MapTimings
     ) -> InputReason? {
         let app = ax.application(pid: pid)
         if holdsFocus(ax.focused(app), el.node) { return nil }

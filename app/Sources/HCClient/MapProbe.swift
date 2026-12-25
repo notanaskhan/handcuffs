@@ -28,7 +28,9 @@ public enum MapProbe {
     static func now() -> Int { Int(DispatchTime.now().uptimeNanoseconds / 1_000_000) }
 
     static func line(_ fields: [String: Any]) -> String {
-        guard let data = try? JSONSerialization.data(withJSONObject: fields, options: [.sortedKeys]) else { return "{}" }
+        guard let data = try? JSONSerialization.data(withJSONObject: fields, options: [.sortedKeys]) else {
+            return "{}"
+        }
         return String(decoding: data, as: UTF8.self)
     }
 
@@ -46,18 +48,21 @@ public enum MapProbe {
         let workspace = RealWorkspace()
         let own = OwnApps.current()
         let screen = CuWiring.screenOwner(
-            arming: arming, frontBundle: { nil }, own: own, workspace: SendableWorkspace(workspace), send: { _ in })
+            arming: arming, frontBundle: { nil }, own: own, workspace: SendableWorkspace(workspace),
+            send: { _ in })
         let cu = CuWiring.live(
             CuWiring.Parts(
                 latch: latch, arming: arming, armTag: armTag, ledger: ledger, workspace: workspace,
-                privacy: PrivacyMirror(PrivateLatch()), own: own, fence: TaskFence(), send: { _ in }, screen: screen))
+                privacy: PrivacyMirror(PrivateLatch()), own: own, fence: TaskFence(), send: { _ in },
+                screen: screen))
         guard let map = cu.map else { return out(line(["error": "no map"])) }
         for pass in ["cold", "warm"] {
             let t0 = now()
             let snap = map.store.queue(pid).sync { map.store.build(pid: pid, text: nil, boxes: boxes) }
             out(
                 line([
-                    "map": pass, "ms": now() - t0, "build_ms": snap?.ms ?? -1, "elements": snap?.elements.count ?? 0,
+                    "map": pass, "ms": now() - t0, "build_ms": snap?.ms ?? -1,
+                    "elements": snap?.elements.count ?? 0,
                     "readiness": snap.map { "\($0.readiness)" } ?? "none", "version": snap?.version ?? -1,
                 ]))
         }
@@ -110,17 +115,22 @@ public enum MapProbe {
     static func passed(pid: Int32, snap: MapSnapshot, el: MapElement, step: Step) -> CuChecks.Passed? {
         let map: [String: Any] = [
             "map_version": snap.version, "element_id": el.id, "kind": step.kind, "expected": step.expect,
-            "judged": ["role": el.role, "label": el.label ?? NSNull(), "sensitive": el.isSensitive],
+            "judged": [
+                "role": el.role, "label": el.label.map { $0 as Any } ?? NSNull(), "sensitive": el.isSensitive,
+            ],
         ]
         let args: [String: Any] = [
-            "point": NSNull(), "to": NSNull(), "text": step.text ?? NSNull(), "direction": NSNull(),
-            "amount": NSNull(), "repeat": NSNull(), "duration_ms": NSNull(), "mods": NSNull(), "files": NSNull(),
+            "point": NSNull(), "to": NSNull(), "text": step.text.map { $0 as Any } ?? NSNull(),
+            "direction": NSNull(),
+            "amount": NSNull(), "repeat": NSNull(), "duration_ms": NSNull(), "mods": NSNull(),
+            "files": NSNull(),
             "integration": NSNull(), "map": map,
         ]
         let body: [String: Any] = [
             "action_id": "act_probe\(Int.random(in: 0...99999))", "decision_id": "dec_probe",
             "ticket": String(repeating: "a", count: 64), "arm_id": "msg_mapprobe0001",
-            "expires_ns": Int64(clamping: DispatchTime.now().uptimeNanoseconds) + 2_000_000_000, "task_seq": 1,
+            "expires_ns": Int64(clamping: DispatchTime.now().uptimeNanoseconds) + 2_000_000_000,
+            "task_seq": 1,
             "shot_id": "shot_00000000", "member": "map_act", "args": args,
             "app": ["bundle_id": "probe.target", "pid": Int(pid)], "fingerprint": NSNull(),
         ]

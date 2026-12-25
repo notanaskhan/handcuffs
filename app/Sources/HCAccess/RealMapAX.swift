@@ -15,8 +15,10 @@ import Foundation
 //   https://developer.apple.com/documentation/applicationservices/1462077-axuielementcopyelementatposition
 public struct RealMapAX: MapAX {
     static let names: [String] = [
-        kAXRoleAttribute, kAXSubroleAttribute, kAXTitleAttribute, kAXDescriptionAttribute, kAXPositionAttribute,
-        kAXSizeAttribute, kAXEnabledAttribute, kAXFocusedAttribute, kAXSelectedAttribute, kAXExpandedAttribute,
+        kAXRoleAttribute, kAXSubroleAttribute, kAXTitleAttribute, kAXDescriptionAttribute,
+        kAXPositionAttribute,
+        kAXSizeAttribute, kAXEnabledAttribute, kAXFocusedAttribute, kAXSelectedAttribute,
+        kAXExpandedAttribute,
         kAXURLAttribute,
     ]
     static let labelCap = 120
@@ -117,7 +119,8 @@ public struct RealMapAX: MapAX {
         guard let element = Self.element(node) else { return nil }
         var raw: CFArray?
         guard
-            AXUIElementCopyAttributeValues(element, kAXChildrenAttribute as CFString, 0, max, &raw) == .success,
+            AXUIElementCopyAttributeValues(element, kAXChildrenAttribute as CFString, 0, max, &raw)
+                == .success,
             let list = raw as? [AnyObject]
         else { return nil }
         return list.compactMap { Self.asElement($0 as CFTypeRef).map(Self.node) }

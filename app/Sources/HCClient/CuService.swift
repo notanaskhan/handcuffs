@@ -56,15 +56,22 @@ public final class CuService: @unchecked Sendable {
         case .hitTest(let body):
             queue.async { self.reply(message, .hitResult(self.hit(message.id, body, agent: message.agent))) }
         case .map:
-            if let map { map.handle(message) } else {
-                reply(message, .mapResult(MapResultBody(replyTo: message.id, status: .refused, reason: .failed)))
+            if let map {
+                map.handle(message)
+            } else {
+                reply(
+                    message, .mapResult(MapResultBody(replyTo: message.id, status: .refused, reason: .failed))
+                )
             }
         case .input(let body) where body.member == .mapAct:
-            if let map { map.handle(message) } else {
+            if let map {
+                map.handle(message)
+            } else {
                 reply(
                     message,
                     .inputResult(
-                        InputResultBody(actionId: body.actionId, status: .refused, reason: .unsupported, ms: nil)))
+                        InputResultBody(
+                            actionId: body.actionId, status: .refused, reason: .unsupported, ms: nil)))
             }
         case .input(let body) where body.member == .files:
             queue.async { self.runFiles(message, body) }

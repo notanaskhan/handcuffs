@@ -111,8 +111,10 @@ public struct CuChecks: Sendable {
         if (body.member == .mapAct) != (body.args.map != nil) { return .failure(.unsupported) }
         if body.member == .mapAct {
             guard body.args.point == nil, body.args.to == nil else { return .failure(.unsupported) }
-            let none = ShotFrame(displayID: 0, frame: CaptureRect(x: 0, y: 0, w: 0, h: 0), width: 0, height: 0)
-            return .success(Passed(body: body, agent: message.agent, pid: pid, shot: none, point: nil, to: nil))
+            let none = ShotFrame(
+                displayID: 0, frame: CaptureRect(x: 0, y: 0, w: 0, h: 0), width: 0, height: 0)
+            return .success(
+                Passed(body: body, agent: message.agent, pid: pid, shot: none, point: nil, to: nil))
         }
         guard let shot = shots.get(body.shotId) else { return .failure(.stale) }
         var point: InputPoint?

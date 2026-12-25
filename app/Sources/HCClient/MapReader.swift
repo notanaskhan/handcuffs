@@ -17,7 +17,9 @@ public struct MapReader: Sendable {
     let sleepMs: @Sendable (Int) -> Void
     let nowMs: @Sendable () -> Int
 
-    public init(ax: any MapAX, sleepMs: @escaping @Sendable (Int) -> Void, nowMs: @escaping @Sendable () -> Int) {
+    public init(
+        ax: any MapAX, sleepMs: @escaping @Sendable (Int) -> Void, nowMs: @escaping @Sendable () -> Int
+    ) {
         self.ax = ax
         self.sleepMs = sleepMs
         self.nowMs = nowMs
@@ -131,7 +133,8 @@ public struct MapReader: Sendable {
 
     /// Pass A, or a bounded walk where the app has no search (nil: the app didn't answer).
     func controls(_ area: AXNode, visible: AXRect?) -> [AXNode]? {
-        if let found = ax.search(area, keys: Self.passA, text: nil, visibleOnly: true, limit: Self.limit + 1) {
+        if let found = ax.search(area, keys: Self.passA, text: nil, visibleOnly: true, limit: Self.limit + 1)
+        {
             return found
         }
         return walk(area, visible: visible)
@@ -167,14 +170,19 @@ public struct MapReader: Sendable {
             var pick: AXNode?
             for _ in 0..<5 {
                 guard let at = node else { break }
-                if seen.contains(at) { pick = nil; break }
+                if seen.contains(at) {
+                    pick = nil
+                    break
+                }
                 if ax.actions(at)?.contains("AXPress") == true {
                     pick = at
                     break
                 }
                 node = ax.parent(at)
             }
-            if pick == nil, !seen.contains(hit), let role = ax.read(hit).role, MapRoles.controls.contains(role) {
+            if pick == nil, !seen.contains(hit), let role = ax.read(hit).role,
+                MapRoles.controls.contains(role)
+            {
                 pick = hit
             }
             if let pick, seen.insert(pick).inserted { out.append(pick) }
@@ -212,7 +220,8 @@ public struct MapReader: Sendable {
             var selected = r.selected
             if !r.secure {
                 if label == nil, role == "AXStaticText" {
-                    label = ax.value(node, max: 120)  // Chromium: text has an empty title; its value is the name
+                    // Chromium: text has an empty title; its value is the name
+                    label = ax.value(node, max: 120)
                 }
                 if MapRoles.stateValued.contains(role), let v = ax.value(node, max: 4) {
                     selected = v == "1" || v == "true"
@@ -222,11 +231,13 @@ public struct MapReader: Sendable {
                 label = childText(node)
                 inferred = label != nil
             }
-            let press = MapRoles.controls.contains(role) && !MapRoles.text.contains(role)
+            let press =
+                MapRoles.controls.contains(role) && !MapRoles.text.contains(role)
                 || role == "AXLink" || MapRoles.boxes.contains(role)
             out.append(
                 MapElement(
-                    id: 0, role: role, subrole: r.subrole, label: label, labelIsInferred: inferred, frame: frame,
+                    id: 0, role: role, subrole: r.subrole, label: label, labelIsInferred: inferred,
+                    frame: frame,
                     enabled: r.enabled ?? true, focused: r.focused ?? false, selected: selected,
                     expanded: r.expanded, canPress: press, isSensitive: r.secure, window: 0, node: node))
         }

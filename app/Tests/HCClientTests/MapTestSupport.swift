@@ -31,7 +31,8 @@ final class FakeMapAX: MapAX, @unchecked Sendable {
     var readHook: (@Sendable (Int) -> Void)?
 
     init(areaFrame: AXRect = AXRect(x: 0, y: 100, width: 1200, height: 800)) {
-        reads[2] = MapRead(role: "AXWindow", title: "Results", frame: AXRect(x: 0, y: 0, width: 1200, height: 900))
+        reads[2] = MapRead(
+            role: "AXWindow", title: "Results", frame: AXRect(x: 0, y: 0, width: 1200, height: 900))
         reads[3] = MapRead(role: "AXWebArea", frame: areaFrame, url: "https://example.test/results")
         kids[2] = [3]
         parents[3] = 2
@@ -45,7 +46,8 @@ final class FakeMapAX: MapAX, @unchecked Sendable {
         lock.withLock {
             reads[id] = MapRead(
                 role: role, subrole: subrole, title: title, description: description,
-                frame: frame ?? AXRect(x: 100, y: Double(100 + 40 * id), width: 200, height: 30), enabled: enabled,
+                frame: frame ?? AXRect(x: 100, y: Double(100 + 40 * id), width: 200, height: 30),
+                enabled: enabled,
                 focused: focused)
             if let value { values[id] = value }
             kids[parent, default: []].append(id)
@@ -82,7 +84,9 @@ final class FakeMapAX: MapAX, @unchecked Sendable {
     }
     func parent(_ node: AXNode) -> AXNode? { lock.withLock { parents[Self.id(node)].map(mn) } }
     func actions(_ node: AXNode) -> [String]? { lock.withLock { acts[Self.id(node)] } }
-    func search(_ root: AXNode, keys: [MapSearchKey], text: String?, visibleOnly: Bool, limit: Int) -> [AXNode]? {
+    func search(_ root: AXNode, keys: [MapSearchKey], text: String?, visibleOnly: Bool, limit: Int)
+        -> [AXNode]?
+    {
         lock.withLock {
             if let text { return (named[text] ?? []).map(mn) }
             if keys == [.anyType] { return anyType.map(mn) }

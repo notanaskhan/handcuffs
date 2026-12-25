@@ -27,7 +27,9 @@ public struct MapElement: Equatable, Sendable {
         func clamp(_ v: Double, _ lo: Int, _ hi: Int) -> Int {
             v.isFinite ? Swift.max(lo, Swift.min(hi, Int(v.rounded()))) : 0
         }
-        let label = label.flatMap { $0.isEmpty ? nil : String($0.unicodeScalars.prefix(120).map(Character.init)) }
+        let label = label.flatMap {
+            $0.isEmpty ? nil : String($0.unicodeScalars.prefix(120).map(Character.init))
+        }
         return MapElementBody(
             id: id, role: role, label: label, inferred: labelIsInferred,
             x: clamp(frame.x, -100_000, 100_000), y: clamp(frame.y, -100_000, 100_000),
@@ -106,19 +108,26 @@ enum MapRoles {
     ]
     static let controls: Set<String> = [
         "AXButton", "AXLink", "AXCheckBox", "AXRadioButton", "AXPopUpButton", "AXMenuButton", "AXTab",
-        "AXDisclosureTriangle", "AXComboBox", "AXTextField", "AXTextArea", "AXSearchField", "AXSecureTextField",
+        "AXDisclosureTriangle", "AXComboBox", "AXTextField", "AXTextArea", "AXSearchField",
+        "AXSecureTextField",
         "AXSlider", "AXIncrementor", "AXSwitch", "AXToggle", "AXMenuItem",
     ]
-    static let text: Set<String> = ["AXTextField", "AXTextArea", "AXSearchField", "AXComboBox", "AXSecureTextField"]
+    static let text: Set<String> = [
+        "AXTextField", "AXTextArea", "AXSearchField", "AXComboBox", "AXSecureTextField",
+    ]
     /// Pass C keeps these when they list AXPress.
-    static let boxes: Set<String> = ["AXGroup", "AXImage", "AXRow", "AXCell", "AXStaticText", "AXGenericElement"]
+    static let boxes: Set<String> = [
+        "AXGroup", "AXImage", "AXRow", "AXCell", "AXStaticText", "AXGenericElement",
+    ]
     /// A checkbox's or radio's value is its state, not user text.
     static let stateValued: Set<String> = ["AXCheckBox", "AXRadioButton", "AXSwitch", "AXToggle"]
 }
 
 extension AXRect {
     var area: Double { max(0, width) * max(0, height) }
-    var isUsable: Bool { width.isFinite && height.isFinite && x.isFinite && y.isFinite && width > 0 && height > 0 }
+    var isUsable: Bool {
+        width.isFinite && height.isFinite && x.isFinite && y.isFinite && width > 0 && height > 0
+    }
     var center: (x: Double, y: Double) { (x + width / 2, y + height / 2) }
 
     func intersection(_ o: AXRect) -> AXRect? {

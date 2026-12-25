@@ -42,7 +42,9 @@ public struct MapVerifier: Sendable {
             hasText = v.localizedCaseInsensitiveContains(text)
         }
         var selected = t.selected
-        if t.status == .ok, let role = t.role, MapRoles.stateValued.contains(role), let v = ax.value(target.node, max: 4) {
+        if t.status == .ok, let role = t.role, MapRoles.stateValued.contains(role),
+            let v = ax.value(target.node, max: 4)
+        {
             selected = v == "1" || v == "true"  // a checkbox's or switch's value is its state
         }
         let loading = snap.area.flatMap { ax.loadingProgress($0) }.map { $0 < 1 } ?? false
@@ -69,7 +71,9 @@ public struct MapVerifier: Sendable {
         if a.title != b.title { out.append(.title) }
         if b.windows > a.windows { out.append(.window) }
         if let ca = a.count, let cb = b.count, cb > ca { out.append(.dialog) }
-        if a.selected != b.selected || a.expanded != b.expanded || a.enabled != b.enabled || a.label != b.label {
+        if a.selected != b.selected || a.expanded != b.expanded || a.enabled != b.enabled
+            || a.label != b.label
+        {
             out.append(.control)
         }
         if !a.hasText && b.hasText { out.append(.text) }
@@ -97,7 +101,8 @@ public struct MapVerifier: Sendable {
     /// otherwise `uncertain` at the deadline (10 s for a page while it loads, else 1.5 s). `halted`: a stop or
     /// the user's input ends the wait (uncertain).
     func judge(
-        _ expected: MapExpected, before: MapFacts, target: AXNode?, now: () -> MapFacts, sleepMs: (Int) -> Void,
+        _ expected: MapExpected, before: MapFacts, target: AXNode?, now: () -> MapFacts,
+        sleepMs: (Int) -> Void,
         halted: () -> Bool
     ) -> (MapActOutcome, MapEffect, Int) {
         var waited = 0
@@ -116,7 +121,9 @@ public struct MapVerifier: Sendable {
             let deadline = expected == .page ? Self.pageMs : Self.otherMs
             // a page that stopped loading and changing for 1.5 s won't navigate any more
             let settled = expected == .page && !after.loading && steady >= Self.otherMs
-            if waited >= deadline || settled { return (seen.isEmpty ? .noEffect : .uncertain, seen.first ?? .none, waited) }
+            if waited >= deadline || settled {
+                return (seen.isEmpty ? .noEffect : .uncertain, seen.first ?? .none, waited)
+            }
         }
     }
 }

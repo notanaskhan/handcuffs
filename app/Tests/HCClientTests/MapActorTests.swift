@@ -41,7 +41,9 @@ final class MapRig: @unchecked Sendable {
             hitAt: { _, x, y in ax.elementAt(mn(1), x: x, y: y) }, nowMs: { clock.now })
     }
 
-    func id(_ label: String) -> Int { store.current(CuRig.pid)?.elements.first { $0.label == label }?.id ?? 0 }
+    func id(_ label: String) -> Int {
+        store.current(CuRig.pid)?.elements.first { $0.label == label }?.id ?? 0
+    }
 
     func act(
         _ kind: String, _ label: String, role: String, expected: String = "page", text: String? = nil,
@@ -115,7 +117,9 @@ final class MapRig: @unchecked Sendable {
 
     @Test func anotherControlOverEveryPointIsCovered() throws {
         let rig = MapRig()
-        rig.ax.add(50, role: "AXButton", title: "Accept cookies", frame: AXRect(x: 0, y: 500, width: 1200, height: 120))
+        rig.ax.add(
+            50, role: "AXButton", title: "Accept cookies",
+            frame: AXRect(x: 0, y: 500, width: 1200, height: 120))
         rig.ax.hit = { _, _ in 50 }
         let done = try rig.act("click", "Continue", role: "AXButton")
         #expect(done.status == .refused && done.reason == .covered && done.outcome?.outcome == .blocked)
@@ -125,12 +129,16 @@ final class MapRig: @unchecked Sendable {
     @Test func nothingChangingIsNoEffectAndAnUnexpectedChangeIsUncertain() throws {
         let rig = MapRig()
         let none = try rig.act("click", "Continue", role: "AXButton")
-        #expect(none.status == .done && none.outcome?.outcome == .noEffect && none.outcome?.effectSeen == MapEffect.none)
+        #expect(
+            none.status == .done && none.outcome?.outcome == .noEffect
+                && none.outcome?.effectSeen == MapEffect.none)
         let other = MapRig()
         let ax = other.ax
         other.cu.sink.afterPost = { event in
             if !event.down {
-                ax.add(60, role: "AXButton", title: "Close", frame: AXRect(x: 500, y: 300, width: 40, height: 20))
+                ax.add(
+                    60, role: "AXButton", title: "Close", frame: AXRect(x: 500, y: 300, width: 40, height: 20)
+                )
                 ax.lock.withLock { ax.controls = [10, 11, 12, 13, 60] }
             }
         }
@@ -149,7 +157,8 @@ final class MapRig: @unchecked Sendable {
         let off = MapRig()
         off.ax.lock.withLock { off.ax.reads[11]?.enabled = false }
         _ = off.store.build(pid: CuRig.pid, text: nil, boxes: false)
-        let disabled = try off.act("click", "Continue", role: "AXButton", version: off.store.current(CuRig.pid)?.version)
+        let disabled = try off.act(
+            "click", "Continue", role: "AXButton", version: off.store.current(CuRig.pid)?.version)
         #expect(disabled.reason == .disabled && off.cu.sink.events.isEmpty)
     }
 
@@ -166,7 +175,8 @@ final class MapRig: @unchecked Sendable {
             }
         }
         let done = try rig.act("type", "Search", role: "AXTextField", expected: "text", text: text)
-        #expect(done.status == .done && done.outcome?.outcome == .confirmed && done.outcome?.effectSeen == .text)
+        #expect(
+            done.status == .done && done.outcome?.outcome == .confirmed && done.outcome?.effectSeen == .text)
         #expect(done.outcome?.routeUsed == .type)
         let chunks = rig.cu.sink.events.filter { $0.down && !$0.text.isEmpty }.map(\.text)
         #expect(chunks.allSatisfy { $0.count <= 16 } && chunks.count == 2)
@@ -192,9 +202,11 @@ final class MapRig: @unchecked Sendable {
         let rig = MapRig()
         rig.ax.setFocus(13)
         let ax = rig.ax
-        rig.cu.sink.afterPost = { event in if !event.down { ax.setURL("https://example.test/search?q=dubai") } }
+        rig.cu.sink.afterPost = { event in if !event.down { ax.setURL("https://example.test/search?q=dubai") }
+        }
         let done = try rig.act("key", "Search", role: "AXTextField", expected: "search", text: "return")
-        #expect(done.status == .done && done.outcome?.outcome == .confirmed && done.outcome?.routeUsed == .keys)
+        #expect(
+            done.status == .done && done.outcome?.outcome == .confirmed && done.outcome?.routeUsed == .keys)
         let keys = rig.cu.sink.events.filter { $0.down }
         #expect(keys.count == 1 && keys[0].text.isEmpty)
         #expect(rig.cu.sink.motions.isEmpty)  // already focused: no click
