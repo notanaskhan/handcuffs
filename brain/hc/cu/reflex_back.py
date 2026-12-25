@@ -18,9 +18,9 @@ from dataclasses import dataclass
 from typing import Any, Final
 
 from hc.core.browsers import is_browser
-from hc.cu.actions import parse
+from hc.cu import keys
+from hc.cu.actions import CuAction
 from hc.cu.calls import Runner, capture
-from hc.cu.errors import CuParseError
 from hc.engine.lists import FIELDS
 from hc.wire.map import MapResultBody
 
@@ -75,13 +75,10 @@ async def back(runner: Runner) -> bool:
     ctx = shot.result.body.context
     if ctx is None or ctx.bundle_id is None or not is_browser(ctx.bundle_id):
         return False
-    call = {"type": "tool_use", "id": "reflex_back", "name": "key", "toolset_name": "computer",
-            "input": {"text": BACK_KEY}}  # fmt: skip
-    try:
-        cu = parse(call, shot.result.body.width, shot.result.body.height)
-    except CuParseError:
+    combo = keys.combo(BACK_KEY)
+    if combo is None:
         return False
-    combo = cu.combos[0] if cu.combos else None
+    cu = CuAction(tool_id="reflex_back", name="key", combos=(combo,))  # as parse builds a key step
     halted = await runner._post(cu, combo, None, shot.result.body.shot_id)
     return halted is None and runner.state.unchanged is None
 

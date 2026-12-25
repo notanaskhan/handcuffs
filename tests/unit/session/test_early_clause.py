@@ -17,7 +17,7 @@ from hc.session.early_plan import EarlyPlan
 from unit.cu.cu_support import FakeCu, play, rig
 from unit.cu.test_cu_reflex import outcome, page
 
-pytestmark = [pytest.mark.asyncio, pytest.mark.timing]
+pytestmark = pytest.mark.timing
 SAID = "open YouTube and search for lo-fi and play the first one"
 # A recorded partial stream for SAID (on-device recognizer, ~180 ms apart); the user stops after the last.
 PARTIALS = ("open", "open you", "open YouTube", "open YouTube and", "open YouTube and search",
@@ -64,6 +64,7 @@ async def speak(plan: EarlyPlan, partials: tuple[str, ...], gap_s: float = 0.03)
     return time.monotonic()  # end of speech
 
 
+@pytest.mark.asyncio
 async def test_the_opening_runs_while_the_user_is_still_talking() -> None:
     plan, acted, provider = rigged()
     began = time.monotonic()
@@ -80,6 +81,7 @@ async def test_the_opening_runs_while_the_user_is_still_talking() -> None:
     assert plan.prewarm.take_note() is None
 
 
+@pytest.mark.asyncio
 async def test_a_name_the_gate_refuses_goes_to_the_planner_as_the_clause_alone() -> None:
     plan, acted, provider = rigged((OPEN_URL,), allow=frozenset({"open_url"}))
     await speak(plan, PARTIALS, gap_s=0.04)
@@ -94,6 +96,7 @@ async def test_a_name_the_gate_refuses_goes_to_the_planner_as_the_clause_alone()
     assert note is not None and "open_url" in note.note()
 
 
+@pytest.mark.asyncio
 async def test_a_host_opens_its_front_page_only() -> None:
     plan, acted, _ = rigged()
     await speak(plan, ("go to github dot com and", "go to github dot com and sign in", "go to github dot com "
@@ -108,6 +111,7 @@ async def test_a_host_opens_its_front_page_only() -> None:
     ("click Continue and", "click Continue and then the first one"),  # a press waits for the final
     ("open the first one and", "open the first one and play it"),  # a position on the page
 ])  # fmt: skip
+@pytest.mark.asyncio
 async def test_nothing_runs_early_for(partials: tuple[str, ...]) -> None:
     plan, acted, _ = rigged()
     await speak(plan, partials, gap_s=0.08)
@@ -115,6 +119,7 @@ async def test_nothing_runs_early_for(partials: tuple[str, ...]) -> None:
     assert acted == []
 
 
+@pytest.mark.asyncio
 async def test_atlas_speaking_blocks_the_clause() -> None:
     plan, acted, _ = rigged()
     plan.spoke(True)
@@ -122,6 +127,7 @@ async def test_atlas_speaking_blocks_the_clause() -> None:
     assert acted == []
 
 
+@pytest.mark.asyncio
 async def test_other_words_drop_the_clause_opening() -> None:
     plan, acted, _ = rigged(settle_s=0.2)
     await speak(plan, PARTIALS[:5], gap_s=0.02)
@@ -141,6 +147,7 @@ def test_lead_reads_only_the_opening_clause() -> None:
     assert early_clause.rest(SAID) == "search for lo-fi and play the first one"
 
 
+@pytest.mark.asyncio
 async def test_the_final_task_adopts_the_early_step_and_the_planner_is_told() -> None:
     class Claimed:
         async def claim(self, text: str) -> None:
@@ -162,6 +169,7 @@ async def test_the_final_task_adopts_the_early_step_and_the_planner_is_told() ->
     assert "already ran" in first and 'launch {"app": "YouTube"}: done' in first
 
 
+@pytest.mark.asyncio
 async def test_the_rest_runs_as_a_reflex_when_it_is_a_simple_press() -> None:
     reflex_target._memory.clear()
 

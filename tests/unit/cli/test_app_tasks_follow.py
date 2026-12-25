@@ -154,3 +154,23 @@ def test_unrunnable_follow_up_text_never_joins() -> None:
     tasks.accept(say(SECOND, "​", follows=FIRST))
     assert outcomes(io) == [(SECOND, "failed", "bad_task")] and tasks.follow.current is not None
     assert not tasks.follow.current.pending
+
+
+@pytest.mark.asyncio
+async def test_instead_replaces_the_running_task_carrying_it() -> None:
+    """Release 2 item 3 (general agent § 6): follow-ups join, "instead" replaces."""
+    tasks, io = make()
+    turns = Turns(tasks)
+    quit, loop = await serve(tasks)
+    tasks.accept(say(FIRST, "find flights to Paris"))
+    for _ in range(20):
+        if turns.ran:
+            break
+        await asyncio.sleep(0)
+    tasks.accept(say(SECOND, "to Rome instead", follows=FIRST))
+    assert tasks.next is not None and tasks.next.id == SECOND and tasks.next.follows is None
+    assert tasks.next.text == "to Rome instead\n\nPrevious task: find flights to Paris"
+    await settle(turns, tasks, quit, loop)
+    assert [r[0] for r in turns.ran] == [FIRST, SECOND] and turns.taken == []
+    got = {r[0]: r[1] for r in outcomes(io)}
+    assert got[FIRST] == "stopped"
