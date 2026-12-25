@@ -1,0 +1,82 @@
+<!doctype html>
+<!-- Live map test page (docs/engine/plan.md § 7): result cards, a sticky header, a re-rendering card, a cookie
+     banner and a Continue button. Served on 127.0.0.1 only; no network, no scripts from elsewhere. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Engine test page</title>
+<style>
+  body { font: 15px -apple-system, sans-serif; margin: 0; }
+  header { position: sticky; top: 0; background: #234; color: #fff; padding: 10px 16px; display: flex; gap: 12px;
+           align-items: center; z-index: 5; }
+  header a { color: #fff; }
+  main { padding: 16px; max-width: 760px; }
+  .card { border: 1px solid #ccc; border-radius: 8px; padding: 12px; margin: 10px 0; display: flex;
+          justify-content: space-between; align-items: center; }
+  .select { background: #2a7; color: #fff; padding: 6px 14px; border-radius: 6px; cursor: pointer; }
+  #banner { position: fixed; bottom: 0; left: 0; right: 0; background: #ffd; border-top: 2px solid #cc8;
+            padding: 14px; display: flex; gap: 12px; align-items: center; z-index: 9; }
+  #dialog { display: none; position: fixed; top: 120px; left: 120px; background: #fff; border: 2px solid #345;
+            padding: 20px; z-index: 8; }
+  #status { color: #555; }
+</style>
+</head>
+<body>
+<header>
+  <strong>Testfly</strong>
+  <a href="#home">Home</a>
+  <a href="#deals">Deals</a>
+  <input id="q" type="text" aria-label="Search" placeholder="Search">
+  <button id="go" onclick="search()">Search</button>
+</header>
+<main>
+  <p id="status">Ready.</p>
+  <div id="results">
+    <div class="card"><a href="#r1">First result: Dubai Marina</a>
+      <div class="select" onclick="pick('Select 1')">Select</div></div>
+    <div class="card"><a href="#r2">Second result: Palm Jumeirah</a>
+      <div class="select" onclick="pick('Select 2')">Select</div></div>
+    <div class="card"><a href="#r3">Third result: Downtown</a>
+      <div class="select" onclick="pick('Select 3')">Select</div></div>
+    <div class="card" id="live"><span>Live card (re-renders)</span><span id="live-slot"></span></div>
+  </div>
+  <p><label><input id="agree" type="checkbox"> I agree to the terms</label></p>
+  <p><button id="details" onclick="toggleDialog()">Open details</button>
+     <button id="dead">Does nothing</button></p>
+  <p><button id="continue" onclick="location.href='step2.html'">Continue</button></p>
+  <div style="height: 900px"></div>
+</main>
+<div id="dialog" role="dialog" aria-label="Details"><p>Details here.</p>
+  <button onclick="toggleDialog()">Close details</button></div>
+<div id="banner"><span>We use cookies.</span><button onclick="this.parentNode.remove()">Accept cookies</button></div>
+<script>
+  function pick(what) {
+    document.getElementById('status').textContent = 'Picked: ' + what;
+    location.hash = 'picked-' + encodeURIComponent(what);
+  }
+  function search() {
+    const q = document.getElementById('q').value;
+    location.hash = 'q=' + encodeURIComponent(q);
+    document.getElementById('status').textContent = 'Searched: ' + q;
+  }
+  function toggleDialog() {
+    const d = document.getElementById('dialog');
+    d.style.display = d.style.display === 'block' ? 'none' : 'block';
+  }
+  document.getElementById('q').addEventListener('keydown', e => { if (e.key === 'Enter') search(); });
+  // the re-rendering card: a new button node with the same label every 700 ms
+  let n = 0;
+  function rerender() {
+    const slot = document.getElementById('live-slot');
+    slot.innerHTML = '';
+    const b = document.createElement('button');
+    b.textContent = 'Book now';
+    b.onclick = () => pick('Book now (render ' + n + ')');
+    slot.appendChild(b);
+    n += 1;
+  }
+  rerender();
+  setInterval(rerender, 700);
+</script>
+</body>
+</html>

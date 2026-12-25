@@ -94,5 +94,7 @@ let package = Package(
         .executableTarget(name: "hc-reach-check", dependencies: ["HCClient", "HCReach", "HCProtocol"]),
         // F191 batch B (docs/sprints/F191.md D17): read-only app catalog check; never bundled, never run by tests.
         .executableTarget(name: "hc-apps-check", dependencies: ["HCClient"]),
+        // Live map smoke on self-made targets (tools/engine_smoke.sh); never bundled, never run by tests.
+        .executableTarget(name: "hc-map-check", dependencies: ["HCClient"]),
     ]
 )

@@ -1,0 +1,34 @@
+#!/bin/bash
+# Live map smoke (docs/engine/plan.md § 7): serve tests/fixtures/engine on 127.0.0.1, open it in a SEPARATE
+# Chrome (its own --user-data-dir under the scratch dir, never the user's profile), run hc-map-check against
+# that Chrome's pid, then quit it and stop the server. Moves the real pointer over that window only.
+#   tools/engine_smoke.sh [scratch-dir]
+set -u
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+SCRATCH="${1:-/private/tmp/claude-501/hc-engine-smoke}"
+PORT="${PORT:-8765}"
+CHROME="/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
+mkdir -p "$SCRATCH"
+PROFILE="$(mktemp -d "$SCRATCH/chrome.XXXXXX")"
+python3 -m http.server "$PORT" --bind 127.0.0.1 --directory "$ROOT/tests/fixtures/engine" >/dev/null 2>&1 &
+SERVER=$!
+"$CHROME" --user-data-dir="$PROFILE" --no-first-run --no-default-browser-check --disable-sync \
+  --window-position=80,80 --window-size=1100,900 "http://127.0.0.1:$PORT/index.html" >/dev/null 2>&1 &
+BROWSER=$!
+cleanup() { kill "$BROWSER" 2>/dev/null; kill "$SERVER" 2>/dev/null; sleep 1; rm -rf "$PROFILE"; }
+trap cleanup EXIT
+sleep 4
+osascript -e "tell application \"System Events\" to set frontmost of (first process whose unix id is $BROWSER) to true" \
+  >/dev/null 2>&1
+sleep 1
+"$ROOT/app/.build/debug/hc-map-check" "$BROWSER" --boxes \
+  "click:any:Does nothing" \
+  "click:control:I agree to the terms" \
+  "click:menu:Open details" \
+  "click:any:Close details" \
+  "type:text:Search:Dubai Marina" \
+  "click:page:AXButton|Search" \
+  "click:page:Book now" \
+  "click:page:Select" \
+  "click:any:Accept cookies" \
+  "click:page:Continue"

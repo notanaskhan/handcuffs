@@ -41,6 +41,10 @@ public struct MapVerifier: Sendable {
         if let text, t.status == .ok, !t.secure, let v = ax.value(target.node, max: 4000) {
             hasText = v.localizedCaseInsensitiveContains(text)
         }
+        var selected = t.selected
+        if t.status == .ok, let role = t.role, MapRoles.stateValued.contains(role), let v = ax.value(target.node, max: 4) {
+            selected = v == "1" || v == "true"  // a checkbox's or switch's value is its state
+        }
         let loading = snap.area.flatMap { ax.loadingProgress($0) }.map { $0 < 1 } ?? false
         var fp: UInt64?
         var count: Int?
@@ -53,7 +57,7 @@ public struct MapVerifier: Sendable {
         return MapFacts(
             url: area?.status == .ok ? area?.url : nil, title: window?.title, windows: windows,
             focused: ax.focused(app), frame: t.status == .ok ? t.frame : nil, enabled: t.enabled,
-            selected: t.selected, expanded: t.expanded, label: t.title ?? t.description, hasText: hasText,
+            selected: selected, expanded: t.expanded, label: t.title ?? t.description, hasText: hasText,
             fingerprint: fp, count: count, loading: loading)
     }
 

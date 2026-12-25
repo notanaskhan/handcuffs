@@ -72,7 +72,7 @@ enum MapFingerprint {
         return "\(r(f.x)),\(r(f.y)),\(r(f.width)),\(r(f.height))"
     }
 
-    /// FNV-1a over (role, label, rounded frame, state) of every element, in order.
+    /// FNV-1a over (role, label, rounded frame, state but not focus) of every element, in order.
     static func of(_ elements: [MapElement]) -> UInt64 {
         var hash: UInt64 = 0xcbf2_9ce4_8422_2325
         func mix(_ text: String) {
@@ -85,7 +85,8 @@ enum MapFingerprint {
         }
         for e in elements {
             mix(e.key)
-            mix("\(e.enabled)\(e.focused)\(e.selected.map { "\($0)" } ?? "-")\(e.expanded.map { "\($0)" } ?? "-")")
+            // the focus is left out: clicking anything focuses it, which is not a change of the page
+            mix("\(e.enabled)\(e.selected.map { "\($0)" } ?? "-")\(e.expanded.map { "\($0)" } ?? "-")")
         }
         return hash
     }

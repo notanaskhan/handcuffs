@@ -10,3 +10,18 @@
   an AXGroup listing AXPress. Pass C therefore runs with the enhanced flag on; vision stays the fallback.
 - The design file `realtime-control-engine.md` and `page-control-test.zip` were not provided yet; the plan's
   section 10 is the working spec.
+- 2026-12-25, Release 1 engine core (branch engine-core). Map refresh uses the no-capture fallback (pass A every
+  200 ms while a task works on the app, fingerprint compare); SCStream is left for later (no recording
+  indicator). The fingerprint leaves out the focus flag: any click focuses its target, which is not a page
+  change (else a dead button never reads as `noEffect`).
+- A map action is the ticketed `input` member `map_act` (protocol v1.25), not a new message type: it reuses the
+  ticket, arm, expiry, replay, fence, Private-mode, own-app and user-input checks of `input`. It names an
+  element (version + id + the judged role/label/sensitive), never a shot point; the client re-finds the element
+  by role and label when the version moved and refuses `stale` unless exactly one matches.
+- Return after `type_into` runs as the vision `key` step on the real focus facts (search structure, container),
+  because map elements carry no ancestry yet; a map `key` on a web field with unknown container is a send.
+- Live smoke on this Mac (tools/engine_smoke.sh, self-made page in a separate Chrome): map 18 ms cold / 7 ms warm
+  (13 elements, pass A+C with the enhanced flag), click 205-220 ms end to end = find 7-12 ms (a fresh pass A),
+  check 51-60 ms (two point checks 50 ms apart), act 37-47 ms (move, 15 ms, down, 15 ms, up), verify ~107 ms to
+  `confirmed` (first poll at 100 ms); `noEffect` at ~870 ms. Chrome's checkbox value reached AX only after
+  ~800 ms (verify 884 ms). 10/10 steps judged right incl. a re-rendering button and a pass C clickable div.
