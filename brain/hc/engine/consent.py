@@ -1,7 +1,8 @@
 """Cookie and consent banners (docs/engine/plan.md Release 1 item 5, docs/engine/notes.md): find one in a live
 map read with `lists: true`, and the choice to make when it is in the way.
 
-A banner is a region whose own texts carry a consent word and that holds a reject, close or accept button
+A banner is a region whose own texts carry a cookie or consent word and that holds a reject, close or accept
+button whose whole label is one of the choices
 (the words are in hints.toml; with hints off nothing is found and the planner deals with it). The choice is
 reject / necessary-only when offered, else close; accept only when nothing else is offered and the banner
 blocks the target (a modal dialog, or it overlaps the target). Pure: the caller presses through the gate.
@@ -45,8 +46,8 @@ def overlaps(a: Box, b: Box) -> bool:
 
 
 def _is(label: str, words: Sequence[str]) -> bool:
-    n = norm(label)
-    return any(n == w or n.startswith(w + " ") for w in words)
+    """Exact, after normalising (security review H1: "Accept and send" is never "accept")."""
+    return norm(label) in {norm(w) for w in words}
 
 
 def find(body: MapResultBody, *, reject: Sequence[str], close: Sequence[str], accept: Sequence[str],

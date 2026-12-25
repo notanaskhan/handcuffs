@@ -56,7 +56,7 @@ MAP_FIELDS = {"kind": frozenset({"click", "focus", "type", "key"}),
 # engine § 10.4 reflexes: the kind, how it ended, the list's confidence bucket (never a label or typed text)
 REFLEX_KINDS = frozenset({"press", "press_item", "extreme", "focus", "type", "that"})
 REFLEX_ENDS = frozenset({"done", "no_map", "no_target", "handed_over", "not_done", "unsure_effectful",
-                         "scroll_failed", "too_many_tries", "stopped"})  # fmt: skip
+                         "scroll_failed", "too_many_tries", "stopped", "refused"})  # fmt: skip
 BANNERS = frozenset({"reject", "close", "accept"})
 REFLEX_MS = frozenset({"map", "choose", "scrolls", "total", "first_action"})
 _ROLE = re.compile(r"AX[A-Za-z]{1,62}")

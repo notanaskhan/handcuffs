@@ -70,3 +70,9 @@
   starts Chrome with --force-renderer-accessibility. 8 commands each, p50: enhanced map 37 -> 35 ms, find 16 ->
   1 ms, check 55, act 40, request -> first action 151 -> 143 ms; force map 35 -> 39, find 13 -> 1, total 149 ->
   142 ms. The first command of a run is slower (cold page wake: 239-722 ms).
+- Security review (engine-lists): consent choices match whole labels only (after normalising); a banner needs a
+  cookie / consent word (never "privacy" or "tracking" alone); the reflex never presses a banner button whose
+  label carries a send, pay, spend or delete word, and an uncertain or effectful banner press ends the task.
+  A reflex press the gate denies, holds or the user declines ends the task with that answer (no planner retry).
+  Map texts inside a text field, text area, search field or combo box (up to 8 levels), or with an unreadable
+  ancestry, are never sent.

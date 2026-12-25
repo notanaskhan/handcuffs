@@ -135,3 +135,38 @@ async def test_the_reflex_trace_goes_to_the_steps_log(tmp_path: Path,
     assert rec["confidence"] in ("high", "medium", "low") and "total_ms" in rec and "map_ms" in rec
     assert "Select" not in json.dumps(records) and "$310" not in json.dumps(records)
     assert any(r["kind"] == "cu_step" and r.get("map", {}).get("outcome") == "confirmed" for r in records)
+
+
+def _banner_page(accept: str, *, text: str = "We use cookies on this site.") -> MapBuilder:
+    b = page()
+    g = b.group(0, 850, 1200, 150, subrole="AXApplicationDialog")
+    b.text(text, 10, 860, 400, 20, group=g)
+    b.element("AXButton", accept, 900, 900, 120, 40, group=g)
+    return b
+
+
+async def test_a_consent_accept_held_by_the_gate_is_not_posted() -> None:
+    b = _banner_page("Accept")
+    run, _ = await go("click Continue", b, turns=("stop",))
+    assert "Accept" not in pressed(run)  # always_confirm.grant holds it; nothing is posted
+
+
+async def test_an_effectful_accept_in_a_privacy_modal_is_never_pressed() -> None:
+    b = _banner_page("Accept and send", text="Your privacy matters. Share this with your team?")
+    run, _ = await go("click Continue", b, turns=("stop",))
+    assert "Accept and send" not in pressed(run)
+
+
+async def test_an_uncertain_consent_press_ends_the_task() -> None:
+    b = _banner_page("Reject all")
+    inputs = [("done", None, outcome("uncertain", "layout")), ("done", None, outcome())]
+    run, provider = await go("click Continue", b, inputs=inputs, queue=[b, page()], turns=("stop",))
+    assert pressed(run) == ["Reject all"] and provider.sent == []  # no Continue, no planner hand-over
+    assert "not sure" in " ".join(run.out + run.err + run.printed)
+
+
+async def test_a_held_reflex_press_ends_with_the_gate_answer() -> None:
+    b = page()
+    b.element("AXButton", "Send", 500, 960, 120, 40, group=None)
+    run, provider = await go("click Send", b, turns=("stop",))
+    assert run.link.of("input") == [] and provider.sent == []  # not handed to the planner to ask again

@@ -27,12 +27,18 @@ from hc.cu.calls import Runner, capture
 from hc.engine import consent, resolve
 from hc.engine.lists import box
 from hc.safety.gate import Mode
+from hc.safety.label_words import SPEND_PHRASES, SPEND_WORDS, fold, tokens
+from hc.safety.pay_words import pay_word
+from hc.safety.send_words import send_word
 from hc.session.task_loop import Finish
 from hc.wire.map import MapResultBody
 
 RUNS: Final = frozenset({"press", "press_item", "extreme", "focus", "type", "that"})
 SCROLLS: Final = 4
 TOOL: Final = "reflex"
+DELETE_WORDS: Final = frozenset({"delete", "remove", "erase", "discard", "trash", "unsubscribe"})
+STOPPED_UNSURE: Final = "Stopped: I'm not sure what the banner's button did; check the screen."
+STOPPED_BANNER: Final = "Stopped: the banner's button may have sent or bought something; check the screen."
 DONE: Final = {"window": "Done: it opened in a new tab or window.", "text": "Typed it."}
 
 
@@ -107,7 +113,10 @@ async def _run(runner: Runner, settings: Any, task: str, reflex: Any, trace: Tra
         trace.confidence = plan.confidence
         if not dismissed and (banner := _banner(snap)) is not None and banner.blocks(box(plan.element)):
             dismissed = True
-            if await _dismiss(runner, snap, banner, plan, trace):
+            answered = await _dismiss(runner, snap, banner, plan, trace)
+            if isinstance(answered, Finish):
+                return answered
+            if answered:
                 snap = await mapped()
                 continue
         got = await map_run._act(runner, f"{TOOL}_{state.steps + 1}", None, snap, plan.element, plan.kind,
@@ -117,6 +126,9 @@ async def _run(runner: Runner, settings: Any, task: str, reflex: Any, trace: Tra
         if got.text == unchanged.UNSURE:
             trace.end = "unsure_effectful"
             return Finish(Verb.FAIL, unchanged.UNSURE)
+        if got.is_error and runner.last_sent is None:  # security review M2: denied, declined or held
+            trace.end = "refused"
+            return Finish(Verb.FAIL, got.text)
         if outcome is not None and outcome.outcome == "confirmed":
             trace.end = "done"
             reflex_target.remember(runner, snap, plan.element)
@@ -125,7 +137,10 @@ async def _run(runner: Runner, settings: Any, task: str, reflex: Any, trace: Tra
             dismissed = True
             snap = await mapped()
             banner = _banner(snap) if snap is not None else None
-            if snap is not None and banner is not None and await _dismiss(runner, snap, banner, plan, trace):
+            answered = await _dismiss(runner, snap, banner, plan, trace) if snap and banner else False
+            if isinstance(answered, Finish):
+                return answered
+            if answered:
                 snap = await mapped()
                 continue
         trace.end = "not_done" if outcome is None else "handed_over"
@@ -152,16 +167,38 @@ def _banner(snap: MapResultBody) -> consent.Banner | None:
                         banner=hints.words("consent", "banner"))  # fmt: skip
 
 
+def effectful_label(label: str | None) -> bool:
+    """A label that names a send, a payment, a spend or a delete (the gate's own word lists)."""
+    if not label:
+        return False
+    words = tokens(fold(label))
+    joined = " ".join(words)
+    spends = any(w in SPEND_WORDS or w in DELETE_WORDS for w in words)
+    spends = spends or any(p in joined for p in SPEND_PHRASES)
+    return send_word([label]) or pay_word([label]) or spends
+
+
 async def _dismiss(runner: Runner, snap: MapResultBody, banner: consent.Banner, plan: reflex_target.Plan,
-                   trace: Trace) -> bool:  # fmt: skip
+                   trace: Trace) -> bool | Finish:  # fmt: skip
+    """True when the banner was answered; a Finish when that press must end the task (security review H1:
+    an unconfirmed or effectful press is never followed by more steps)."""
     choice = banner.choice(box(plan.element))
     trace.banner = choice[1] if choice is not None else None
     element = reflex_target.by_id(snap, choice[0]) if choice is not None else None
-    if element is None:
+    if element is None or effectful_label(element.label):
         return False
-    await map_run._act(runner, f"{TOOL}_banner", None, snap, element, "click", "any", None)
+    got = await map_run._act(runner, f"{TOOL}_banner", None, snap, element, "click", "any", None)
+    if got.text == unchanged.UNSURE:
+        trace.end = "unsure_effectful"
+        return Finish(Verb.FAIL, unchanged.UNSURE)
+    if unchanged.effectful(runner.last_decision):
+        trace.end = "unsure_effectful"
+        return Finish(Verb.FAIL, STOPPED_BANNER)
     outcome = getattr(runner.last_sent, "map", None)
-    return outcome is not None and outcome.outcome in ("confirmed", "uncertain")
+    if outcome is not None and outcome.outcome == "uncertain":  # never guess on past a banner press
+        trace.end = "unsure_effectful"
+        return Finish(Verb.FAIL, STOPPED_UNSURE)
+    return outcome is not None and outcome.outcome == "confirmed"
 
 
 async def scroll_up(runner: Runner) -> bool:

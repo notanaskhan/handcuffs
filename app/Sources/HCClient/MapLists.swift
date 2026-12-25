@@ -32,7 +32,7 @@ extension MapReader {
     /// `parents`: the parent links already known (from the previous build: they don't change while the node
     /// lives); the new links are added. Each ancestor is read once per build (its frame may have moved).
     func ancestry(_ nodes: [AXNode], area: AXNode, parents: inout [AXNode: AXNode]) -> (
-        of: [Int?], groups: [MapGroup]
+        of: [Int?], groups: [MapGroup], cut: [Bool]
     ) {
         func parent(_ n: AXNode) -> AXNode? {
             if let p = parents[n] { return p }
@@ -43,9 +43,11 @@ extension MapReader {
         var ids: [AXNode: Int] = [:]
         var groups: [MapGroup] = []
         var of: [Int?] = []
+        var cut: [Bool] = []
         for node in nodes {
             var chain: [Int] = []
             var hit: Int?
+            var broken = false
             var at = parent(node)
             var level = 0
             while let cur = at, cur != area, level < Self.ancestorLevels {
@@ -53,9 +55,15 @@ extension MapReader {
                     hit = id
                     break
                 }
-                guard groups.count < Self.groupLimit else { break }
+                guard groups.count < Self.groupLimit else {
+                    broken = true
+                    break
+                }
                 let r = ax.read(cur)
-                guard r.status == .ok, let role = r.role else { break }
+                guard r.status == .ok, let role = r.role else {
+                    broken = true
+                    break
+                }
                 let id = groups.count + 1
                 groups.append(
                     MapGroup(
@@ -70,8 +78,21 @@ extension MapReader {
                 groups[id - 1].parent = i + 1 < chain.count ? chain[i + 1] : hit
             }
             of.append(chain.first ?? hit)
+            cut.append(broken)
         }
-        return (of, groups)
+        return (of, groups, cut)
+    }
+
+    /// Whether a group chain (up to 8 levels) holds a text field, text area, search field or combo box.
+    static func inField(_ group: Int?, _ groups: [MapGroup]) -> Bool {
+        var at = group
+        var seen = 0
+        while let id = at, id >= 1, id <= groups.count, seen <= ancestorLevels {
+            if MapRoles.text.contains(groups[id - 1].role) { return true }
+            at = groups[id - 1].parent
+            seen += 1
+        }
+        return false
     }
 
     /// Fills `snap`'s groups and texts and each element's group (the elements were read from `nodes`).
@@ -82,7 +103,7 @@ extension MapReader {
         let nodes =
             snap.elements.indices.filter { wanted[$0] }.map { snap.elements[$0].node } + found.map(\.0)
         var parents = previous?.area == area ? previous?.parents ?? [:] : [:]
-        let (got, groups) = ancestry(nodes, area: area, parents: &parents)
+        let (got, groups, cut) = ancestry(nodes, area: area, parents: &parents)
         snap.parents = parents
         var of: [Int?] = []
         var next = 0
@@ -92,9 +113,14 @@ extension MapReader {
         }
         of += got[next...]
         for i in snap.elements.indices { snap.elements[i].group = of[i] }
-        snap.texts = found.enumerated().map { i, pair in
+        let firstText = got.count - found.count
+        snap.texts = found.enumerated().compactMap { i, pair in
+            // security review M1: text inside a field (a draft, a typed card number) never travels, nor
+            // text whose ancestry could not be read
+            let group = of[snap.elements.count + i]
+            if cut[firstText + i] || Self.inField(group, groups) { return nil }
             var text = pair.1
-            text.group = of[snap.elements.count + i]
+            text.group = group
             return text
         }
         snap.groups = groups

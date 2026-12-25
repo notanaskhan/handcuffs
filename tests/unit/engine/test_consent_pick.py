@@ -79,3 +79,22 @@ def test_the_reply_must_be_exactly_the_contract() -> None:
     shrug = {"action": "press", "targetId": None, "confidence": 0.3, "needsUser": True}
     unsure = pick.read_reply(json.dumps(shrug), [4, 5])
     assert unsure is not None and not unsure.usable
+
+
+def test_consent_choices_match_whole_labels_only() -> None:
+    """Security review H1: an effectful button that starts with a consent word is never a choice."""
+    b = MapBuilder()
+    g = b.group(0, 700, 1200, 120, subrole="AXApplicationDialog")
+    b.text("We use cookies and respect your privacy.", 20, 710, 600, 20, group=g)
+    b.element("AXButton", "Accept and send", 900, 740, 120, 40, group=g)
+    b.element("AXButton", "OK, pay now", 1040, 740, 120, 40, group=g)
+    assert consent.find(b.body(), **WORDS) is None
+
+
+def test_privacy_alone_is_no_consent_banner() -> None:
+    b = MapBuilder()
+    g = b.group(0, 700, 1200, 120, subrole="AXApplicationDialog")
+    b.text("Your privacy and tracking settings", 20, 710, 600, 20, group=g)
+    b.element("AXButton", "Accept", 900, 740, 120, 40, group=g)
+    words = {**WORDS, "banner": ("cookie", "consent")}
+    assert consent.find(b.body(), **words) is None

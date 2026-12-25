@@ -98,3 +98,20 @@ import Testing
         #expect(second.groups.count == first.groups.count && second.texts == first.texts)
     }
 }
+
+@Suite struct MapListsFieldTextTests {
+    @Test func textInsideAFieldNeverTravels() throws {
+        let ax = MapListsTests().scene()
+        ax.add(80, role: "AXTextArea", title: "Message", parent: 30)
+        ax.add(81, role: "AXGroup", parent: 80)
+        ax.add(82, role: "AXStaticText", value: "my draft reply", parent: 81)
+        ax.add(83, role: "AXTextField", title: "Card number", parent: 30)
+        ax.add(84, role: "AXStaticText", value: "4242 4242 4242 4242", parent: 83)
+        ax.statics = [51, 52, 82, 84]
+        guard
+            case .map(let snap) = mapReader(ax).build(
+                pid: 42, text: nil, boxes: false, lists: true, previous: nil)
+        else { throw CancellationError() }
+        #expect(snap.texts.map(\.label) == ["$31", "$32"])
+    }
+}
