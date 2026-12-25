@@ -302,16 +302,56 @@ def _check(action: Action, resolver: Any) -> list[str]:
 # and with no pay, send or data-sharing word in its label or near text; never in a system prompt process.
 CONSENT_BOX_ROLES = frozenset({"AXCheckBox", "AXSwitch"})
 CONSENT_GRANTS = frozenset({"accept", "agree", "consent", "acknowledge"})
-CONSENT_CUE_WORDS = frozenset({
-    "terms", "conditions", "policy", "privacy", "agree", "accept", "consent", "acknowledge", "eula",
-    "license", "licence", "rules", "agreement", "read",
-})
-SHARING_WORDS = frozenset({
-    "share", "sharing", "sell", "selling", "marketing", "newsletter", "newsletters", "subscribe",
-    "subscription", "partner", "partners", "third", "offers", "promotions", "promotional", "emails", "sms",
-    "texts", "tracking", "personalised", "personalized", "advertising", "ads", "contact", "contacted",
-    "updates", "renew", "renewal",
-})
+CONSENT_CUE_WORDS = frozenset(
+    {
+        "terms",
+        "conditions",
+        "policy",
+        "privacy",
+        "agree",
+        "accept",
+        "consent",
+        "acknowledge",
+        "eula",
+        "license",
+        "licence",
+        "rules",
+        "agreement",
+        "read",
+    }
+)
+SHARING_WORDS = frozenset(
+    {
+        "share",
+        "sharing",
+        "sell",
+        "selling",
+        "marketing",
+        "newsletter",
+        "newsletters",
+        "subscribe",
+        "subscription",
+        "partner",
+        "partners",
+        "third",
+        "offers",
+        "promotions",
+        "promotional",
+        "emails",
+        "sms",
+        "texts",
+        "tracking",
+        "personalised",
+        "personalized",
+        "advertising",
+        "ads",
+        "contact",
+        "contacted",
+        "updates",
+        "renew",
+        "renewal",
+    }
+)
 
 
 def consent_box(target: TargetInfo, app: object) -> bool:
