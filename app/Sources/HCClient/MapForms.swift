@@ -102,7 +102,8 @@ extension MapActor {
         _ text: String, _ el: MapElement, _ judged: MapJudged, _ snap: MapSnapshot, _ passed: CuChecks.Passed,
         _ pid: Int32, _ timings: inout MapTimings
     ) -> Verdict {
-        guard let want = MapForms.onOff[text], MapRoles.stateValued.contains(el.role) || el.subrole == "AXSwitch",
+        guard let want = MapForms.onOff[text],
+            MapRoles.stateValued.contains(el.role) || el.subrole == "AXSwitch",
             let now = state(el.node)
         else { return .failed(.unsupported) }
         if now == want { return .already }

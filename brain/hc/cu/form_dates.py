@@ -13,6 +13,7 @@ picker), the reflex works the picker the way a person does, role- and position-b
 Every press is a gated `map_act` click (hc.cu.map_run); anything unclear hands over to the planner (None).
 """
 
+import asyncio
 import datetime as dt
 from collections.abc import Awaitable, Callable
 from typing import Any, Final
@@ -29,6 +30,8 @@ NEAR_X: Final = 350
 ROW: Final = 20  # an arrow's centre is within this of the heading's centre (points)
 OPENER_GAP: Final = 80
 TOOL: Final = "reflex_date"
+SETTLES: Final = 2
+SETTLE_S: Final = 0.3
 
 Look = Callable[[], Awaitable[MapResultBody | None]]
 
@@ -65,10 +68,29 @@ def opener(snap: MapResultBody, field: MapElement) -> MapElement:
     return min(row, key=lambda e: e.x) if row else field
 
 
+def chain(snap: MapResultBody, group: int | None, levels: int) -> set[int]:
+    """`group` and its ancestors, `levels` in all (the map's lists ancestry)."""
+    parents = {g.id: g.parent for g in snap.groups}
+    out: set[int] = set()
+    while group is not None and len(out) < levels:
+        out.add(group)
+        group = parents.get(group)
+    return out
+
+
+def inside(snap: MapResultBody, e: MapElement, head: Any) -> bool:
+    """Whether `e` is in the picker the heading belongs to: one of the heading's two nearest ancestors is one
+    of e's three nearest (a day inside the picker's table; a control under the picker, like the next field's
+    own calendar button, is not). Without ancestry (no lists): true."""
+    if not snap.groups or head.group is None:
+        return True
+    return bool(chain(snap, e.group, 3) & chain(snap, head.group, 2))
+
+
 def arrows(snap: MapResultBody, head: Any) -> tuple[MapElement, MapElement] | None:
-    """(earlier, later): the leftmost and rightmost pressable controls on the heading's row near it."""
+    """(earlier, later): the leftmost and rightmost pressable controls on the heading's row in its picker."""
     row = [e for e in snap.elements if resolve.pressable(e) and e.enabled and abs(_cy(e) - _cy(head)) <= ROW
-           and abs(_cx(e) - _cx(head)) <= NEAR_X and e.w <= 80]  # fmt: skip
+           and abs(_cx(e) - _cx(head)) <= NEAR_X and e.w <= 80 and inside(snap, e, head)]  # fmt: skip
     if len(row) < 2:
         return None
     row.sort(key=lambda e: e.x)
@@ -77,7 +99,8 @@ def arrows(snap: MapResultBody, head: Any) -> tuple[MapElement, MapElement] | No
 
 def day_cell(snap: MapResultBody, head: Any, day: dt.date) -> MapElement | None:
     below = [e for e in snap.elements if e.press and e.enabled and not e.sensitive and e.label
-             and head.y < e.y <= head.y + NEAR_Y and abs(_cx(e) - _cx(head)) <= NEAR_X]  # fmt: skip
+             and head.y < e.y <= head.y + NEAR_Y and abs(_cx(e) - _cx(head)) <= NEAR_X
+             and inside(snap, e, head)]  # fmt: skip
     below.sort(key=lambda e: (e.y, e.x))
     full = [e for e in below if dates.day_label(e.label or "", day) == 2]
     if full:
@@ -87,10 +110,20 @@ def day_cell(snap: MapResultBody, head: Any, day: dt.date) -> MapElement | None:
     return numbers[0] if numbers else None
 
 
-async def _press(runner: Any, snap: MapResultBody, e: MapElement) -> bool:
+class Settle(Exception):
+    """A press refused `covered` just after the picker appeared: Chromium's hit test still answers the
+    controls under it for a few hundred ms (live: the field below a fresh picker). Look again, then retry."""
+
+
+async def _press(runner: Any, snap: MapResultBody, e: MapElement, *, quiet: bool = False) -> bool:
+    """A gated click; `quiet`: `noEffect` is fine too (a month arrow redraws only texts, which the client's
+    check doesn't watch: the heading is checked instead, and the date at the end)."""
     got = await map_run._act(runner, f"{TOOL}_{runner.state.steps + 1}", None, snap, e, "click", "any", None)
+    if getattr(runner.last_sent, "reason", None) == "covered":
+        raise Settle
     outcome = getattr(runner.last_sent, "map", None)
-    return not got.is_error and outcome is not None and outcome.outcome == "confirmed"
+    ok = ("confirmed", "no_effect") if quiet else ("confirmed",)
+    return not got.is_error and outcome is not None and outcome.outcome in ok
 
 
 def _same(snap: MapResultBody, e: MapElement) -> MapElement | None:
@@ -100,6 +133,18 @@ def _same(snap: MapResultBody, e: MapElement) -> MapElement | None:
 
 async def calendar(runner: Any, field: MapElement, day: dt.date, look: Look) -> Finish | None:
     """The picker route after `choose` of a date had no effect on `field`; None hands over to the planner."""
+    settles = 0
+    while True:
+        try:
+            return await _calendar(runner, field, day, look)
+        except Settle:
+            settles += 1
+            if settles > SETTLES:
+                return None
+            await asyncio.sleep(SETTLE_S)
+
+
+async def _calendar(runner: Any, field: MapElement, day: dt.date, look: Look) -> Finish | None:
     opened = False
     for _ in range(MONTH_STEPS + 3):
         snap = await look()
@@ -118,7 +163,7 @@ async def calendar(runner: Any, field: MapElement, day: dt.date, look: Look) -> 
         diff = (day.year * 12 + day.month) - (year * 12 + month)
         if diff != 0:
             pair = arrows(snap, node)
-            if pair is None or not await _press(runner, snap, pair[1] if diff > 0 else pair[0]):
+            if pair is None or not await _press(runner, snap, pair[1] if diff > 0 else pair[0], quiet=True):
                 return None
             after = await look()
             moved = heading(after, field_now) if after is not None else None
@@ -126,7 +171,7 @@ async def calendar(runner: Any, field: MapElement, day: dt.date, look: Look) -> 
                 return None  # not one month the right way: not this picker's arrows
             continue
         cell = day_cell(snap, node, day)
-        if cell is None or not await _press(runner, snap, cell):
+        if cell is None or not await _press(runner, snap, cell, quiet=True):
             return None
         return await _confirm(runner, field, day, look)
     return None

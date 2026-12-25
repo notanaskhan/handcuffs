@@ -120,3 +120,35 @@
   "click History" after "click Contents" hid the contents (Wikipedia remembers that), so no exact "History"
   link existed; alone on a fresh article it picks the contents' exact "History". Next / Login still verify
   `uncertain` (the page loads after the 1.6 s verify window).
+- 2026-12-26, Release 2 forms (branch r2-forms, protocol v1.28). `map_act` gains `choose` (value) and `set`
+  (on | off), run whole on the client so lists are polled locally and values never leave the Mac: a native
+  select's NSMenu sits in the window's AX tree outside the web area (found by a bounded walk, its items pressed
+  by real clicks; then wait for the menu to fade, or the next press is `covered` / swallowed); a custom listbox
+  or suggestion list is found by pass B with the value (hits climbed to AXPress, near the control, new since
+  before the action, never inside the control or a field), chosen exact > starts > contains then reading order,
+  and pressed only once the best option reads the same on two polls 100 ms apart. Suggestion fields are typed
+  one key per event; no list within 1.5 s (popup / autocomplete attributes) or 0.6 s (plain field) means the
+  typed text is the result. Choosing into a text field is judged by the gate as typing (`put`), so card-number
+  and credential rules apply; elsewhere it is a pick of the value. `set` reads the state first and never
+  presses a radio to unset it.
+- Typing: Chrome dropped a select-all right after the focusing click (the text went into the middle of what the
+  field held: "Dubai (DXBDub)"), so select-all is now confirmed (AXSelectedTextRange covers AXNumberOfCharacters)
+  and retried, else nothing is typed. A retype over a field that already contained the text confirms on the
+  changed value (the verifier compared "contains" only).
+- Dates: a native `<input type=date>` is AXDateField with three AXIncrementor segments (named "Day / Month /
+  Year <label>" in English; else the locale's order); Chromium's hit test at a segment answers the field or the
+  segment, so the field is clicked inside the first segment's box and the digits typed. A text field gets the
+  placeholder's format (else the locale's) and must read back as the date. A read-only field is `noEffect`; the
+  brain then works the calendar (hc.cu.form_dates): heading "<Month> <Year>", the leftmost / rightmost controls
+  on its row inside its picker (same ancestry: a calendar button of the next field lay under the picker on the
+  heading's row and was `covered`), a day named with the full date beats a bare number, a bare number counts
+  after the month's "1". Month arrows redraw only texts, which the verifier doesn't watch: they read
+  `noEffect` (~830 ms each) and the heading is checked instead. Next: text changes in the verifier.
+- Chromium's AX hit test over a freshly shown absolutely placed picker answered controls beneath it at some
+  points of a small button (the centre gave the field below): the click point now also tries the quarter points
+  (strict: the target or inside it only).
+- Live (`PAGE=forms.html tools/engine_smoke.sh`, separate Chrome, self-made page): 13/13 right end states.
+  Said -> done: suggestions 840-890 ms (typing one key per event ~250-330 ms, list settle ~350-520 ms), native
+  select 890 ms (menu fade ~500 ms), custom listbox 540 ms, checkbox / radio / switch 220 ms (already set: 23 ms,
+  nothing pressed), native date 270 ms, typed date 280 ms, calendar pickers 1.8 s (1 month) and 3.1 s (3
+  months); a password field is never a target and `choose` / `type` on one is refused `secure_field`.

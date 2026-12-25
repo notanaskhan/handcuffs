@@ -1,7 +1,9 @@
 <!doctype html>
 <!-- Forms test page (docs/engine/plan.md § 5 R2.3, § 10.5): a field with an ARIA suggestion list, a field with
      plain-div suggestions (no ARIA), a native select, a custom listbox, a checkbox, radios, a switch, a native
-     date input, two calendar pickers of different shapes and a password field the agent must refuse. Served on
+     date input, a typed date field, two read-only fields with calendar pickers of different shapes (a dialog of
+     day buttons named by date, arrows around the month; a table of bare day numbers, arrows after the month)
+     and a password field the agent must refuse. Served on
      127.0.0.1 only; no network, no scripts from elsewhere. Nothing is ever submitted. -->
 <html lang="en">
 <head>
@@ -64,6 +66,13 @@
       <span id="cal2-head"></span> <span class="nav" onclick="cal2.move(-1)" title="Earlier">«</span>
       <span class="nav" onclick="cal2.move(1)" title="Later">»</span>
       <table id="cal2-grid"></table></div></div>
+  <div class="row"><label for="checkout">Check-out</label>
+    <input id="checkout" readonly placeholder="DD/MM/YYYY">
+    <button type="button" id="checkout-open" aria-label="Show dates">🗓</button>
+    <div id="cal3" class="cal" hidden>
+      <span id="cal3-head"></span> <span class="nav" onclick="cal3.move(-1)" title="Earlier">«</span>
+      <span class="nav" onclick="cal3.move(1)" title="Later">»</span>
+      <table id="cal3-grid"></table></div></div>
   <div class="row"><label for="pw">Password</label><input id="pw" type="password"></div>
   <div class="row"><button type="submit">Search flights</button></div>
 </form>
@@ -75,7 +84,7 @@
                   'October', 'November', 'December'];
   const $ = id => document.getElementById(id);
   function show() {
-    $('status').textContent = ['from', 'to', 'cabin', 'depart', 'back', 'checkin']
+    $('status').textContent = ['from', 'to', 'cabin', 'depart', 'back', 'checkin', 'checkout']
       .map(k => k + '=' + $(k).value).join('\n') + '\nseat=' + $('seat').textContent + '\nagree=' +
       $('agree').checked + '\nflex=' + $('flex').getAttribute('aria-checked') + '\ntrip=' +
       document.querySelector('[name=trip]:checked').value;
@@ -151,6 +160,7 @@
   }
   const cal1 = calendar('back', 'cal1', 'cal1-head', 'cal1-grid', 'back', 'buttons');
   const cal2 = calendar('checkin', 'cal2', 'cal2-head', 'cal2-grid', 'checkin-open', 'table');
+  const cal3 = calendar('checkout', 'cal3', 'cal3-head', 'cal3-grid', 'checkout-open', 'table');
   for (const id of ['from', 'to', 'cabin', 'agree', 'depart', 'checkin'])
     $(id).addEventListener('change', show);
   document.querySelectorAll('[name=trip]').forEach(r => r.addEventListener('change', show));

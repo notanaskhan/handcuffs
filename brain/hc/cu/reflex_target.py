@@ -179,7 +179,7 @@ def today() -> dt.date:
 async def _choose(runner: Any, settings: Any, said: str, name: str, value: str,
                   snap: MapResultBody) -> Plan | None:  # fmt: skip
     """choose / set: the control named, set to the value (a date becomes ISO for the client)."""
-    day = dates.parse(value, today())
+    day = dates.spoken(value, today())
     roles = DATES if day is not None else CHOOSABLE
     pool = [e for e in snap.elements if e.role in roles and not e.sensitive and e.enabled]
     m = resolve.match(name, pool, view=snap.view, accept=lambda e: True)

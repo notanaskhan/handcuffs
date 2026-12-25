@@ -15,7 +15,10 @@ extension MapActor {
         let fractions: [(Double, Double)] = [(0.5, 0.5), (0.25, 0.5), (0.75, 0.5), (0.5, 0.25), (0.5, 0.75)]
         // a link wrapped over two lines: its box centre can fall between the lines, where only a wrapper
         // answers and a click does nothing; first look for a point on the target's own text
-        let own: [(Double, Double)] = fractions + [(0.15, 0.25), (0.15, 0.75)]
+        // 2026-12-26 (forms): over an absolutely placed picker, Chromium's hit test answers controls beneath it
+        // at some points of a small button and the button itself at others: the quarter points are tried too
+        let quarters: [(Double, Double)] = [(0.75, 0.75), (0.25, 0.75), (0.75, 0.25), (0.25, 0.25)]
+        let own: [(Double, Double)] = fractions + quarters + [(0.15, 0.25), (0.15, 0.75)]
         let parent = ax.parent(target)
         func at(_ p: InputPoint, strict: Bool) -> AXNode? {
             let hit = hitAt(pid, p.x, p.y)

@@ -109,7 +109,9 @@ final class FakeMapAX: MapAX, @unchecked Sendable {
     func loadingProgress(_ area: AXNode) -> Double? { lock.withLock { progress } }
     /// v1.28: other attributes by node id and name (AXSelectedTextRange "0,5", AXHasPopup "1", ...)
     var attrs: [Int: [String: String]] = [:]
-    func setAttr(_ id: Int, _ name: String, _ v: String?) { lock.withLock { attrs[id, default: [:]][name] = v } }
+    func setAttr(_ id: Int, _ name: String, _ v: String?) {
+        lock.withLock { attrs[id, default: [:]][name] = v }
+    }
     func attribute(_ node: AXNode, _ name: String, max: Int) -> String? {
         lock.withLock { attrs[Self.id(node)]?[name] }
     }

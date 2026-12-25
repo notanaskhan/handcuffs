@@ -72,9 +72,14 @@ enum MapDates {
     /// name (in English or the locale's language). Day/month order comes only from the field or the locale.
     static func reads(_ value: String?, as day: Day, numeric: String) -> Bool {
         guard let value = value?.trimmingCharacters(in: .whitespaces), !value.isEmpty else { return false }
-        let named = ["d MMMM yyyy", "MMMM d, yyyy", "d MMM yyyy", "MMM d, yyyy", "EEE, d MMM yyyy",
-                     "EEEE, MMMM d, yyyy", "EEEE d MMMM yyyy"]
-        for (fmt, locales) in [(numeric, [Locale(identifier: "en_US_POSIX")]), ("yyyy-MM-dd", [Locale(identifier: "en_US_POSIX")])]
+        let named = [
+            "d MMMM yyyy", "MMMM d, yyyy", "d MMM yyyy", "MMM d, yyyy", "EEE, d MMM yyyy",
+            "EEEE, MMMM d, yyyy", "EEEE d MMMM yyyy",
+        ]
+        for (fmt, locales) in [
+            (numeric, [Locale(identifier: "en_US_POSIX")]),
+            ("yyyy-MM-dd", [Locale(identifier: "en_US_POSIX")]),
+        ]
             + named.map({ ($0, [Locale(identifier: "en_US_POSIX"), Locale.current]) })
         {
             for locale in locales {
@@ -123,8 +128,9 @@ extension MapActor {
         let seen = waitFor(Self.verifyFormMs / 2, passed) {
             MapDates.reads(ax.value(el.node, max: 80), as: day, numeric: numeric)
         }
-        return Verdict(outcome: seen == true ? .confirmed : seen == nil ? .uncertain : .noEffect,
-                       effect: seen == true ? .text : .none, verifyMs: nowMs() - v0)
+        return Verdict(
+            outcome: seen == true ? .confirmed : seen == nil ? .uncertain : .noEffect,
+            effect: seen == true ? .text : .none, verifyMs: nowMs() - v0)
     }
 
     /// The date field's segments (incrementors, left to right) with what each stands for.
@@ -160,7 +166,9 @@ extension MapActor {
         // the field itself is clicked, on its first segment (Chromium's hit test answers the field or the
         // segment there; both are the judged field or inside it), then the digits go to the focused segment
         guard let box = ax.read(first).frame, box.isUsable else { return .failed(.stale) }
-        if let refusal = click(el, judged, snap, passed, pid, &timings, within: box) { return .failed(refusal) }
+        if let refusal = click(el, judged, snap, passed, pid, &timings, within: box) {
+            return .failed(refusal)
+        }
         let app = ax.application(pid: pid)
         guard waitFor(Self.focusWaitMs, passed, { holdsFocus(ax.focused(app), el.node) }) == true else {
             return .failed(.failed)
@@ -170,7 +178,8 @@ extension MapActor {
             for ch in digits {
                 if let refusal = input.held(passed) { return .failed(refusal) }
                 if let refusal = still(el, judged, pid) { return .failed(refusal) }
-                if case .failure(let why) = input.stroke(.key(0), text: Array(String(ch).utf16), passed, pid) {
+                if case .failure(let why) = input.stroke(.key(0), text: Array(String(ch).utf16), passed, pid)
+                {
                     return .failed(why)
                 }
                 world.sleepMs(Self.eventGapMs)
@@ -178,7 +187,8 @@ extension MapActor {
         }
         let v0 = nowMs()
         let seen = waitFor(Self.verifyFormMs, passed) { shows() }
-        return Verdict(outcome: seen == true ? .confirmed : seen == nil ? .uncertain : .noEffect,
-                       effect: seen == true ? .control : .none, verifyMs: nowMs() - v0)
+        return Verdict(
+            outcome: seen == true ? .confirmed : seen == nil ? .uncertain : .noEffect,
+            effect: seen == true ? .control : .none, verifyMs: nowMs() - v0)
     }
 }

@@ -4,6 +4,7 @@
 # that Chrome's pid, then quit it and stop the server. Moves the real pointer over that window only.
 #   tools/engine_smoke.sh [scratch-dir]
 #   PAGE=results.html tools/engine_smoke.sh   # reflexes: the brain's Lists and Resolver on the real map
+#   PAGE=forms.html tools/engine_smoke.sh     # forms: suggestions, dropdowns, checkboxes, dates, a password
 set -u
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 SCRATCH="${1:-/private/tmp/claude-501/hc-engine-smoke}"
@@ -27,6 +28,14 @@ sleep 4
 osascript -e "tell application \"System Events\" to set frontmost of (first process whose unix id is $BROWSER) to true" \
   >/dev/null 2>&1
 sleep 1
+if [ "$PAGE" = "forms.html" ]; then
+  (cd "$ROOT" && uv run --locked python tools/engine_forms_smoke.py "$ROOT/app/.build/debug/hc-map-check" \
+    "$BROWSER" "type Dubai in From" "type Lon in To" "choose Business from the cabin menu" \
+    "choose Window from the seat menu" "tick I agree" "tick return trip" "turn flexible dates on" \
+    "turn flexible dates on" "set depart to 3 January" "set check-in to 5 January" \
+    "set the return date to 7 February" "set check-out to 3 March" "type hunter2 in Password")
+  exit $?
+fi
 if [ "$PAGE" = "results.html" ]; then
   (cd "$ROOT" && uv run --locked python tools/engine_reflex_smoke.py "$ROOT/app/.build/debug/hc-map-check" \
     "$BROWSER" "$FLAG" "select the first option" "the cheapest" "select the second option" "the earliest" \

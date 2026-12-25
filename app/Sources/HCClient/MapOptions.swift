@@ -26,7 +26,8 @@ extension MapActor {
     /// A field with suggestions (or none): typed one character at a time, then the matching suggestion pressed.
     /// No list: the typed text is the result (effect `text`); a pressed suggestion: effect `control`.
     func suggest(
-        _ value: String, _ el: MapElement, _ judged: MapJudged, _ snap: MapSnapshot, _ passed: CuChecks.Passed,
+        _ value: String, _ el: MapElement, _ judged: MapJudged, _ snap: MapSnapshot,
+        _ passed: CuChecks.Passed,
         _ pid: Int32, _ timings: inout MapTimings
     ) -> Verdict {
         if let v = ax.value(el.node, max: 400), MapForms.same(v, value) { return .already }
@@ -35,18 +36,21 @@ extension MapActor {
         if let refusal = type(value, el, judged, passed, pid, oneByOne: true) { return .failed(refusal) }
         let v0 = nowMs()
         let wait = hasList(el) ? Self.listWaitMs : Self.quietWaitMs
-        guard let option = settledOption(value, for: el, snap, pid, before: before, maxMs: wait, passed) else {
+        guard let option = settledOption(value, for: el, snap, pid, before: before, maxMs: wait, passed)
+        else {
             if input.held(passed) != nil { return Verdict(outcome: .uncertain, verifyMs: nowMs() - v0) }
             let typed = MapForms.holds(ax.value(el.node, max: 400), value)
-            return Verdict(outcome: typed ? .confirmed : .noEffect, effect: typed ? .text : .none,
-                           verifyMs: nowMs() - v0)
+            return Verdict(
+                outcome: typed ? .confirmed : .noEffect, effect: typed ? .text : .none,
+                verifyMs: nowMs() - v0)
         }
         return pressOption(option, control: el, snap, passed, pid, &timings, since: v0)
     }
 
     /// A native select, a custom listbox button or a menu button: opened by a click, then the option pressed.
     func dropdown(
-        _ value: String, _ el: MapElement, _ judged: MapJudged, _ snap: MapSnapshot, _ passed: CuChecks.Passed,
+        _ value: String, _ el: MapElement, _ judged: MapJudged, _ snap: MapSnapshot,
+        _ passed: CuChecks.Passed,
         _ pid: Int32, _ timings: inout MapTimings
     ) -> Verdict {
         if let v = ax.value(el.node, max: 400), MapForms.same(v, value) { return .already }
@@ -105,7 +109,9 @@ extension MapActor {
                     let label = verifier.reader.label(item, r).0
                 else { continue }
                 let s = MapForms.score(value, label)
-                if s > 0 { out.append(MapOption(node: item, label: label, frame: f, menu: true, score: s * 1000 - n)) }
+                if s > 0 {
+                    out.append(MapOption(node: item, label: label, frame: f, menu: true, score: s * 1000 - n))
+                }
             }
             if !out.isEmpty { return out.sorted { $0.score > $1.score } }
         }
@@ -113,11 +119,14 @@ extension MapActor {
         let hits = ax.search(area, keys: [.anyType], text: value, visibleOnly: true, limit: 60) ?? []
         var seen = Set<AXNode>()
         for hit in hits where !verifier.reader.inField(hit) {
-            guard let node = pressable(hit, control: el.node), !before.contains(node), seen.insert(node).inserted
+            guard let node = pressable(hit, control: el.node), !before.contains(node),
+                seen.insert(node).inserted
             else { continue }
             let r = ax.read(node)
-            guard r.status == .ok, !r.secure, r.enabled != false, let role = r.role, !MapRoles.text.contains(role),
-                let f = r.frame, f.width >= 8, f.height >= 8, snap.visible.map({ f.intersection($0) != nil }) ?? true,
+            guard r.status == .ok, !r.secure, r.enabled != false, let role = r.role,
+                !MapRoles.text.contains(role),
+                let f = r.frame, f.width >= 8, f.height >= 8,
+                snap.visible.map({ f.intersection($0) != nil }) ?? true,
                 Self.near(f, control), let label = verifier.reader.label(node, r).0
             else { continue }
             let s = MapForms.score(value, label)
@@ -170,7 +179,8 @@ extension MapActor {
 
     /// Presses the option (a real click, re-checked like any target), then waits for the control to show it.
     func pressOption(
-        _ option: MapOption, control el: MapElement, _ snap: MapSnapshot, _ passed: CuChecks.Passed, _ pid: Int32,
+        _ option: MapOption, control el: MapElement, _ snap: MapSnapshot, _ passed: CuChecks.Passed,
+        _ pid: Int32,
         _ timings: inout MapTimings, since v0: Int
     ) -> Verdict {
         let r = ax.read(option.node)
@@ -185,7 +195,8 @@ extension MapActor {
         let judged = MapJudged(role: role, label: label, near: near, inferred: inferred, sensitive: false)
         let waited = nowMs() - v0
         let before = shows(el)
-        if let refusal = click(target, judged, snap, passed, pid, &timings, within: option.menu ? option.frame : nil)
+        if let refusal = click(
+            target, judged, snap, passed, pid, &timings, within: option.menu ? option.frame : nil)
         {
             return .failed(refusal)
         }

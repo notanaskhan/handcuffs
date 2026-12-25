@@ -16,12 +16,12 @@ TODAY = dt.date(2026, 12, 26)
     ("tomorrow", dt.date(2026, 12, 27)), ("2027-02-01", dt.date(2027, 2, 1)), ("sept 9", dt.date(2027, 9, 9)),
 ])  # fmt: skip
 def test_spoken_days_are_the_next_such_day(said: str, day: dt.date) -> None:
-    assert dates.parse(said, TODAY) == day
+    assert dates.spoken(said, TODAY) == day
 
 
 @pytest.mark.parametrize("said", ["31 February", "next week", "3/1", "economy", "13th month"])
 def test_anything_else_is_not_a_date(said: str) -> None:
-    assert dates.parse(said, TODAY) is None
+    assert dates.spoken(said, TODAY) is None
 
 
 def test_headings_and_day_cells() -> None:

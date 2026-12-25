@@ -30,7 +30,7 @@ def _make(year: int | None, month: int, day: int, today: dt.date) -> dt.date | N
         return None
 
 
-def parse(text: str, today: dt.date) -> dt.date | None:
+def spoken(text: str, today: dt.date) -> dt.date | None:
     """The day `text` names, or None."""
     t = " ".join(text.casefold().replace(".", " ").split()).removeprefix("the ").strip()
     if t in ("today",):
@@ -69,4 +69,4 @@ def day_label(label: str, day: dt.date) -> int:
     return 0
 
 
-__all__ = ["MONTHS", "day_label", "parse", "shown_month"]
+__all__ = ["MONTHS", "day_label", "shown_month", "spoken"]

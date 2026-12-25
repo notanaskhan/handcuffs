@@ -29,10 +29,13 @@ import Testing
     }
 
     @Test func aCheckboxIsPressedOnlyWhenItsStateDiffersThenItsStateIsRead() throws {
-        let off = rig({ ax in
-            ax.add(20, role: "AXCheckBox", title: "I agree", frame: AXRect(x: 100, y: 600, width: 14, height: 14),
-                   value: "0")
-        }, controls: [20])
+        let off = rig(
+            { ax in
+                ax.add(
+                    20, role: "AXCheckBox", title: "I agree",
+                    frame: AXRect(x: 100, y: 600, width: 14, height: 14),
+                    value: "0")
+            }, controls: [20])
         let ax = off.ax
         off.cu.sink.afterPost = { e in if e.input == .button(.left), !e.down { ax.setValue(20, "1") } }
         let done = try off.act("set", "I agree", role: "AXCheckBox", expected: "control", text: "on")
@@ -43,46 +46,58 @@ import Testing
         #expect(again.outcome?.outcome == .confirmed && again.outcome?.effectSeen == MapEffect.none)
         #expect(ups(off).count == 1)
         // a radio is never "unticked" by pressing it; an unknown state value is never guessed
-        let radio = rig({ ax in
-            ax.add(21, role: "AXRadioButton", title: "Return trip", value: "1")
-            ax.add(22, role: "AXCheckBox", title: "Mixed", value: "2")
-        }, controls: [21, 22])
-        let unset = try radio.act("set", "Return trip", role: "AXRadioButton", expected: "control", text: "off")
+        let radio = rig(
+            { ax in
+                ax.add(21, role: "AXRadioButton", title: "Return trip", value: "1")
+                ax.add(22, role: "AXCheckBox", title: "Mixed", value: "2")
+            }, controls: [21, 22])
+        let unset = try radio.act(
+            "set", "Return trip", role: "AXRadioButton", expected: "control", text: "off")
         #expect(unset.reason == .unsupported && radio.cu.sink.events.isEmpty)
         let mixed = try radio.act("set", "Mixed", role: "AXCheckBox", expected: "control", text: "on")
         #expect(mixed.reason == .unsupported && radio.cu.sink.events.isEmpty)
     }
 
     @Test func aDeadCheckboxIsNoEffect() throws {
-        let r = rig({
-            $0.add(20, role: "AXCheckBox", title: "Terms", frame: AXRect(x: 100, y: 600, width: 14, height: 14),
-                   value: "0")
-        }, controls: [20])
+        let r = rig(
+            {
+                $0.add(
+                    20, role: "AXCheckBox", title: "Terms",
+                    frame: AXRect(x: 100, y: 600, width: 14, height: 14),
+                    value: "0")
+            }, controls: [20])
         let done = try r.act("set", "Terms", role: "AXCheckBox", expected: "control", text: "on")
         #expect(done.outcome?.outcome == .noEffect && ups(r).count == 1)
     }
 
     @Test func aNativeSelectOpensItsMenuAndTheNamedItemIsPressedThenTheValueRead() throws {
-        let r = rig({ ax in
-            ax.add(20, role: "AXPopUpButton", title: "Cabin", frame: AXRect(x: 100, y: 600, width: 130, height: 20),
-                   value: "Economy")
-        }, controls: [20])
+        let r = rig(
+            { ax in
+                ax.add(
+                    20, role: "AXPopUpButton", title: "Cabin",
+                    frame: AXRect(x: 100, y: 600, width: 130, height: 20),
+                    value: "Economy")
+            }, controls: [20])
         let ax = r.ax
         let items = [("Economy", 31), ("Premium economy", 32), ("Business", 33)]
         r.cu.sink.afterPost = { e in
             guard e.input == .button(.left), !e.down, let p = e.location else { return }
-            if ax.frame(20)?.contains(p.x, p.y) == true {  // the click opens the native menu (outside the page)
+            // the click opens the native menu (outside the page)
+            if ax.frame(20)?.contains(p.x, p.y) == true {
                 ax.add(30, role: "AXMenu", frame: AXRect(x: 90, y: 595, width: 160, height: 80), parent: 2)
                 for (n, (title, id)) in items.enumerated() {
-                    ax.add(id, role: "AXMenuItem", title: title,
-                           frame: AXRect(x: 90, y: 600 + Double(24 * n), width: 160, height: 24), parent: 30)
+                    ax.add(
+                        id, role: "AXMenuItem", title: title,
+                        frame: AXRect(x: 90, y: 600 + Double(24 * n), width: 160, height: 24), parent: 30)
                 }
             } else if ax.frame(33)?.contains(p.x, p.y) == true {
                 ax.setValue(20, "Business")
             }
         }
         let done = try r.act("choose", "Cabin", role: "AXPopUpButton", expected: "control", text: "business")
-        #expect(done.status == .done && done.outcome?.outcome == .confirmed && done.outcome?.effectSeen == .control)
+        #expect(
+            done.status == .done && done.outcome?.outcome == .confirmed
+                && done.outcome?.effectSeen == .control)
         let clicks = ups(r)
         #expect(clicks.count == 2 && ax.frame(33)?.contains(clicks[1].x, clicks[1].y) == true)
         // already Business: no click at all
@@ -92,19 +107,25 @@ import Testing
     }
 
     @Test func aDropdownWithoutTheValueIsClosedAndNoEffect() throws {
-        let r = rig({ ax in
-            ax.add(20, role: "AXPopUpButton", title: "Seat", frame: AXRect(x: 100, y: 600, width: 130, height: 20))
-        }, controls: [20])
+        let r = rig(
+            { ax in
+                ax.add(
+                    20, role: "AXPopUpButton", title: "Seat",
+                    frame: AXRect(x: 100, y: 600, width: 130, height: 20))
+            }, controls: [20])
         let done = try r.act("choose", "Seat", role: "AXPopUpButton", expected: "control", text: "Window")
         #expect(done.outcome?.outcome == .noEffect && ups(r).count == 1)
         #expect(r.cu.sink.events.contains { $0.down && $0.input != .button(.left) })  // Escape closed it
     }
 
     @Test func aSuggestionFieldIsTypedKeyByKeyAndTheMatchingSuggestionPressedNeverReturn() throws {
-        let r = rig({ ax in
-            ax.add(20, role: "AXComboBox", title: "From", frame: AXRect(x: 100, y: 700, width: 150, height: 22),
-                   value: "")
-        }, controls: [20])
+        let r = rig(
+            { ax in
+                ax.add(
+                    20, role: "AXComboBox", title: "From",
+                    frame: AXRect(x: 100, y: 700, width: 150, height: 22),
+                    value: "")
+            }, controls: [20])
         let ax = r.ax
         let typed = Locked<[UInt16]>([])
         r.cu.sink.afterPost = { e in
@@ -117,10 +138,12 @@ import Testing
                 ax.setValue(20, String(decoding: typed.get(), as: UTF16.self))
                 if typed.get().count == 5 {  // the list shows once the whole word is in
                     ax.add(40, role: "AXList", frame: AXRect(x: 100, y: 725, width: 220, height: 60))
-                    ax.add(41, role: "AXStaticText", frame: AXRect(x: 100, y: 726, width: 220, height: 28),
-                           value: "Dubai World Central (DWC)", parent: 40, actions: ["AXPress"])
-                    ax.add(42, role: "AXStaticText", frame: AXRect(x: 100, y: 755, width: 220, height: 28),
-                           value: "Dublin (DUB)", parent: 40, actions: ["AXPress"])
+                    ax.add(
+                        41, role: "AXStaticText", frame: AXRect(x: 100, y: 726, width: 220, height: 28),
+                        value: "Dubai World Central (DWC)", parent: 40, actions: ["AXPress"])
+                    ax.add(
+                        42, role: "AXStaticText", frame: AXRect(x: 100, y: 755, width: 220, height: 28),
+                        value: "Dublin (DUB)", parent: 40, actions: ["AXPress"])
                     ax.lock.withLock { ax.named["Dubai"] = [20, 41] }
                 }
             }
@@ -129,7 +152,8 @@ import Testing
         #expect(done.outcome?.outcome == .confirmed && done.outcome?.effectSeen == .control)
         let chars = r.cu.sink.events.filter { $0.down && !$0.text.isEmpty }
         #expect(chars.count == 5)  // one character per event
-        #expect(!r.cu.sink.events.contains { $0.down && $0.text.isEmpty && $0.input == .key(36) })  // no Return
+        // never Return to accept
+        #expect(!r.cu.sink.events.contains { $0.down && $0.text.isEmpty && $0.input == .key(36) })
         #expect(ups(r).count == 2)
     }
 
@@ -172,14 +196,21 @@ import Testing
     }
 
     @Test func aNativeDateFieldGetsItsSegmentsTypedInTheirOrder() throws {
-        let r = rig({ ax in
-            ax.add(20, role: "AXDateField", title: "Depart", frame: AXRect(x: 100, y: 600, width: 125, height: 22))
-            ax.add(21, role: "AXGroup", frame: AXRect(x: 102, y: 602, width: 100, height: 18), parent: 20)
-            for (n, (id, name)) in [(22, "Day Depart"), (23, "Month Depart"), (24, "Year Depart")].enumerated() {
-                ax.add(id, role: "AXIncrementor", title: name,
-                       frame: AXRect(x: 102 + Double(30 * n), y: 602, width: 20, height: 18), value: "0", parent: 21)
-            }
-        }, controls: [20])
+        let r = rig(
+            { ax in
+                ax.add(
+                    20, role: "AXDateField", title: "Depart",
+                    frame: AXRect(x: 100, y: 600, width: 125, height: 22))
+                ax.add(21, role: "AXGroup", frame: AXRect(x: 102, y: 602, width: 100, height: 18), parent: 20)
+                for (n, (id, name)) in [(22, "Day Depart"), (23, "Month Depart"), (24, "Year Depart")]
+                    .enumerated()
+                {
+                    ax.add(
+                        id, role: "AXIncrementor", title: name,
+                        frame: AXRect(x: 102 + Double(30 * n), y: 602, width: 20, height: 18), value: "0",
+                        parent: 21)
+                }
+            }, controls: [20])
         let ax = r.ax
         let typed = Locked<String>("")
         r.cu.sink.afterPost = { e in
@@ -194,7 +225,8 @@ import Testing
         }
         let done = try r.act("choose", "Depart", role: "AXDateField", expected: "control", text: "2027-01-03")
         #expect(done.outcome?.outcome == .confirmed && typed.get() == "03012027")
-        let again = try r.act("choose", "Depart", role: "AXDateField", expected: "control", text: "2027-01-03")
+        let again = try r.act(
+            "choose", "Depart", role: "AXDateField", expected: "control", text: "2027-01-03")
         #expect(again.outcome?.effectSeen == MapEffect.none)
     }
 
@@ -215,7 +247,8 @@ import Testing
         let readOnly = MapRig()
         let rax = readOnly.ax
         readOnly.cu.sink.afterPost = { e in if e.input == .button(.left), !e.down { rax.setFocus(13) } }
-        let ignored = try readOnly.act("choose", "Search", role: "AXTextField", expected: "control", text: "2027-01-03")
+        let ignored = try readOnly.act(
+            "choose", "Search", role: "AXTextField", expected: "control", text: "2027-01-03")
         #expect(ignored.outcome?.outcome == .noEffect)
     }
 
@@ -237,7 +270,9 @@ import Testing
         #expect(MapDates.reads("03/01/2027", as: day, numeric: "dd/MM/yyyy"))
         #expect(!MapDates.reads("03/01/2027", as: day, numeric: "MM/dd/yyyy"))
         #expect(MapDates.order(names: ["Month x", "Day x", "Year x"]) == ["M", "d", "y"])
-        #expect(MapDates.order(names: ["a", "b", "c"], locale: Locale(identifier: "en_US")) == ["M", "d", "y"])
-        #expect(MapDates.order(names: ["a", "b", "c"], locale: Locale(identifier: "en_GB")) == ["d", "M", "y"])
+        #expect(
+            MapDates.order(names: ["a", "b", "c"], locale: Locale(identifier: "en_US")) == ["M", "d", "y"])
+        #expect(
+            MapDates.order(names: ["a", "b", "c"], locale: Locale(identifier: "en_GB")) == ["d", "M", "y"])
     }
 }

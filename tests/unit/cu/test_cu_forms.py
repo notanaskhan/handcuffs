@@ -129,3 +129,23 @@ async def test_a_calendar_whose_arrows_dont_move_it_hands_over() -> None:
         ("done", None, outcome("no_effect", "none")), done("control")])  # fmt: skip
     assert acts(run)[:2] == [("choose", "Return date", "2027-01-03"), ("click", "Next month", None)]
     assert ("click", "3", None) not in acts(run)
+
+
+async def test_a_control_under_the_picker_on_the_headings_row_is_not_an_arrow() -> None:
+    from hc.cu import form_dates
+
+    b = MapBuilder()
+    form_row = b.group(230, 515, 1068, 24)  # the next field's row, under the open picker
+    dialog = b.group(360, 513, 300, 120, role="AXGroup", subrole="AXApplicationDialog")
+    strong = b.group(400, 520, 110, 20, parent=dialog)
+    b.element("AXTextField", "Return date", 360, 483, 147, 22, group=None, press=False)
+    b.element("AXButton", "Previous month", 370, 520, 20, 20, group=dialog)
+    b.text("December 2026", 400, 520, 110, 20, group=strong)
+    b.element("AXButton", "Next month", 520, 520, 20, 20, group=dialog)
+    b.element("AXButton", "Open calendar", 540, 515, 30, 24, group=form_row)  # beneath, further right
+    snap = b.body()
+    field = snap.elements[0]
+    head = form_dates.heading(snap, field)
+    assert head is not None and head[:2] == (2026, 12)
+    pair = form_dates.arrows(snap, head[2])
+    assert pair is not None and (pair[0].label, pair[1].label) == ("Previous month", "Next month")
