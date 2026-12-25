@@ -5,12 +5,14 @@ One WebSocket per listening stretch: `wss://api.deepgram.com/v2/listen` with `mo
 transcript from the request: it leaves the Model Improvement Program), optional `eot_threshold`,
 `eager_eot_threshold`, `eot_timeout_ms` and up to `MAX_KEYTERMS` `keyterm` values (app names and, with
 Contacts granted, first names). Audio goes as binary frames; `ForceEndTurn` ends a turn when the
-client's pause ended the utterance; `CloseStream` ends the stream. Flux rejects the `KeepAlive` message, so liveness is the library's WebSocket pings.
+client's pause ended the utterance; `CloseStream` ends the stream. Flux rejects the
+`KeepAlive` message, so liveness is the library's WebSocket pings.
 
 Docs checked 2026-12-25: https://developers.deepgram.com/docs/flux/quickstart,
 https://developers.deepgram.com/reference/speech-to-text/listen-flux (models incl. `flux-general-en-v1.5`,
 `keyterm`, `mip_opt_out`, TurnInfo events, `ForceEndTurn`, `CloseStream`, `FatalError`),
-https://developers.deepgram.com/docs/keyterm, https://developers.deepgram.com/docs/the-deepgram-model-improvement-partnership-program,
+https://developers.deepgram.com/docs/keyterm,
+https://developers.deepgram.com/docs/the-deepgram-model-improvement-partnership-program,
 https://developers.deepgram.com/docs/audio-keep-alive. websockets 17.4 (pinned; PyPI 2026-10-30):
 https://websockets.readthedocs.io/en/stable/reference/asyncio/client.html.
 
