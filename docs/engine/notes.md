@@ -113,3 +113,10 @@
   (slow network, the redirect hop) changes nothing in AX before it commits, so it would read as `noEffect`.
   Next: measure on a throttled network whether Chrome's AXLoadingProgress / AXLoaded shows the pending
   navigation before commit; if it does, keep waiting while loading for `page`.
+- 2026-12-26, lists-pass2 after merging click-point (v1.27 on top of main's 26): the same 12 commands on 5 public
+  sites, full width (window 1200 wide at x 80, over the Teams click-through layer at x >= 1114): 11/12 right,
+  request -> first action p50 277 ms, p90 307 ms, no `stale` / `covered` (Login and the rightmost book press
+  through the layer). Pinned clear of it (1110 at x 0): 11/12, p50 249 ms, p90 286 ms. The miss in both is
+  "click History" after "click Contents" hid the contents (Wikipedia remembers that), so no exact "History"
+  link existed; alone on a fresh article it picks the contents' exact "History". Next / Login still verify
+  `uncertain` (the page loads after the 1.6 s verify window).
