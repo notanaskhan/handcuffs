@@ -4,8 +4,8 @@ One WebSocket per listening stretch: `wss://api.deepgram.com/v2/listen` with `mo
 `encoding=linear16`, `sample_rate=16000`, **`mip_opt_out=true` always** (Deepgram keeps no audio or
 transcript from the request: it leaves the Model Improvement Program), optional `eot_threshold`,
 `eager_eot_threshold`, `eot_timeout_ms` and up to `MAX_KEYTERMS` `keyterm` values (app names and, with
-Contacts granted, first names). Audio goes as binary frames; `ForceEndTurn` ends a turn when the client's pause ended the utterance; `CloseStream` ends the stream.
-Flux rejects the `KeepAlive` message, so liveness is the library's WebSocket pings.
+Contacts granted, first names). Audio goes as binary frames; `ForceEndTurn` ends a turn when the
+client's pause ended the utterance; `CloseStream` ends the stream. Flux rejects the `KeepAlive` message, so liveness is the library's WebSocket pings.
 
 Docs checked 2026-12-25: https://developers.deepgram.com/docs/flux/quickstart,
 https://developers.deepgram.com/reference/speech-to-text/listen-flux (models incl. `flux-general-en-v1.5`,
