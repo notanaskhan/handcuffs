@@ -132,6 +132,7 @@ async def _run(runner: Runner, settings: Any, task: str, reflex: Any, trace: Tra
         if plan is None:
             trace.end = "no_target"
             return None
+        snap = plan.snap or snap  # a sweep that waited for its scroll mapped again
         trace.confidence = plan.confidence
         if not dismissed and (banner := _banner(snap)) is not None and banner.blocks(box(plan.element)):
             dismissed = True

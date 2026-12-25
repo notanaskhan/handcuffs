@@ -168,6 +168,18 @@ public struct RealMapAX: MapAX {
         return n.doubleValue
     }
 
+    public func busy(_ area: AXNode) -> Bool {
+        guard let element = Self.element(area) else { return false }
+        func flag(_ name: String) -> Bool? {
+            var value: CFTypeRef?
+            guard AXUIElementCopyAttributeValue(element, name as CFString, &value) == .success else {
+                return nil
+            }
+            return (value as? NSNumber)?.boolValue
+        }
+        return flag("AXElementBusy") == true || flag("AXLoaded") == false
+    }
+
     static func point(_ value: AnyObject) -> CGPoint? {
         guard CFGetTypeID(value) == AXValueGetTypeID() else { return nil }
         let ax = unsafeDowncast(value, to: AXValue.self)
