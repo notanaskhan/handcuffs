@@ -42,6 +42,7 @@ final class MapRig: @unchecked Sendable {
     }
 
     func judgedNear(_ id: Int) -> String? { store.current(CuRig.pid)?.element(id)?.near }
+    func inferred(_ id: Int) -> Bool { store.current(CuRig.pid)?.element(id)?.labelIsInferred ?? false }
 
     func id(_ label: String) -> Int {
         store.current(CuRig.pid)?.elements.first { $0.label == label }?.id ?? 0
@@ -56,9 +57,8 @@ final class MapRig: @unchecked Sendable {
             "expected": expected,
             "judged": [
                 "role": role, "label": label, "sensitive": sensitive,
-                "near": judgedNear(elementId ?? id(label)) ?? NSNull(),
-                "inferred": store.current(CuRig.pid)?.element(elementId ?? id(label))?.labelIsInferred
-                    ?? false,
+                "near": judgedNear(elementId ?? id(label)).map { $0 as Any } ?? NSNull(),
+                "inferred": inferred(elementId ?? id(label)),
             ],
         ]
         let message = try cu.message("map_act", args: ["map": map, "text": text ?? NSNull()])
