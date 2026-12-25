@@ -13,9 +13,8 @@ enum MapWiring {
         let store = MapStore(reader: reader, nowMs: nowMs)
         let actor = MapActor(
             input: cu.input, store: store, ax: ax, verifier: MapVerifier(ax: ax, reader: reader),
-            hitAt: { pid, x, y in
-                CuIdentityWiring.hit(hitTest, presser, pid: pid, point: InputPoint(x: x, y: y), timeout: 0.1)
-            }, nowMs: nowMs)
+            // security review: the raw hit-test answer only (no geometry guess: it knows no z-order)
+            hitAt: { pid, x, y in hitTest.element(pid: pid, x: x, y: y, timeout: 0.1) }, nowMs: nowMs)
         cu.map = MapService(
             store: store, checks: cu.checks, input: cu.input, actor: actor, nowMs: nowMs, send: cu.send)
     }

@@ -230,7 +230,7 @@ Major version `v` lives in every message envelope (plan.md section 3). Additive 
   ancestor's label (the AX / vision path's `near`, so the money and send rules read a price beside a final
   button); element labels, `near` and `judged.label` reject control characters (no fake lines inside a fence),
   and `title` too; also C1 controls, bidi controls (U+202A-202E, U+2066-2069) and zero-width characters
-  (U+200B-200F, U+FEFF). `judged` gains `near` and `inferred` (the client re-checks both before posting).
+  (U+200B-200F, U+FEFF), line and paragraph separators, U+061C, U+180E and U+2060-2064. `judged` gains `near` and `inferred` (the client re-checks both before posting).
   Fixtures: valid `map_result--near`; invalid `map_result--label-newline`, `map_result--label-bidi`,
   `input--map-judged-near-missing`.
 

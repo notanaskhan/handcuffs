@@ -1,17 +1,22 @@
 import Dispatch
 import Foundation
+import HCInput
 import HCProtocol
-
-@testable import HCClient
+import HCStop
 
 /// Reflex smoke (tools/engine_reflex_smoke.py): the probe as a tiny line server on stdin / stdout, so the
 /// brain's own Lists and Resolver run against the real map and their pick is pressed by the real actor and
 /// verifier. Only for self-made test targets; never bundled, never run by tests. Requests:
 ///   {"op": "map", "lists": true, "text": null}            -> one `map_result` message line
 ///   {"op": "act", "version": 7, "id": 3, "kind": "click", "expect": "page"}  -> {"outcome": ..., timings}
-extension MapProbe {
-    public static func serve(pid: Int32, boxes: Bool, read: () -> String?, print out: (String) -> Void) {
-        guard let map = wire(pid: pid, boxes: boxes) else { return out(line(["error": "no map"])) }
+@_spi(MapProbe) extension MapProbe {
+    public static func serve(
+        latch: StopLatch, arming: LiveArming, armTag: ArmTag, ledger: HeldLedger, pid: Int32, boxes: Bool,
+        read: () -> String?, print out: (String) -> Void
+    ) {
+        guard let map = wire(latch: latch, arming: arming, armTag: armTag, ledger: ledger) else {
+            return out(line(["error": "no map"]))
+        }
         let app = CuApp(pid: pid, bundleID: "probe.target", name: "probe")
         while let request = read() {
             guard let data = request.data(using: .utf8),

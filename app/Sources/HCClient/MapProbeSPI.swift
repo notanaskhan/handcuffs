@@ -7,14 +7,10 @@ import HCProtocol
 import HCReach
 import HCStop
 
-@testable import HCClient
-
 /// Live map smoke (tools/engine_smoke.sh): the real map, actor and verifier on one app, with the client's own
 /// wiring (CuWiring.live) and real input, outside a brain session. Only for self-made test targets; never
-/// bundled, never run by tests. Lives in this executable (never in HCClient): it builds its own latch,
-/// ledger and real sink, which the client's guardrails allow only in ClientApp. Prints JSON lines with closed
-/// values and timings (no labels of other apps).
-public enum MapProbe {
+/// bundled, never run by tests. A small SPI (`@_spi(MapProbe)`), so the executable builds in release too. Prints JSON lines with closed values and timings (no labels of other apps).
+@_spi(MapProbe) public enum MapProbe {
     public struct Step: Sendable {
         public var label: String
         public var kind: String
@@ -38,16 +34,10 @@ public enum MapProbe {
         return String(decoding: data, as: UTF8.self)
     }
 
-    /// The client's own live wiring for the probe's target (nil: no map service).
-    static func wire(pid: Int32, boxes: Bool) -> MapService? {
-        let latch = StopLatch()
-        let arming = LiveArming()
-        _ = arming.tryArm()
-        let armTag = ArmTag()
-        _ = armTag.setOnce("msg_mapprobe0001")
-        let ledger = StopRelease.ledger(
-            sink: RealEventSink(), latch: latch, processStart: ProcessFacts.processStart(pid:),
-            isLive: { arming.isLive })
+    /// The caller (the hc-map-check executable, its own process) builds the latch, the Live state, the arm tag
+    /// and the ledger on the real sink: the client builds those only in ClientApp.
+    static func wire(latch: StopLatch, arming: LiveArming, armTag: ArmTag, ledger: HeldLedger) -> MapService?
+    {
         let workspace = RealWorkspace()
         let own = OwnApps.current()
         let screen = CuWiring.screenOwner(
@@ -61,8 +51,13 @@ public enum MapProbe {
         return cu.map
     }
 
-    public static func run(pid: Int32, boxes: Bool, steps: [Step], print out: (String) -> Void) {
-        guard let map = wire(pid: pid, boxes: boxes) else { return out(line(["error": "no map"])) }
+    public static func run(
+        latch: StopLatch, arming: LiveArming, armTag: ArmTag, ledger: HeldLedger, pid: Int32, boxes: Bool,
+        steps: [Step], print out: (String) -> Void
+    ) {
+        guard let map = wire(latch: latch, arming: arming, armTag: armTag, ledger: ledger) else {
+            return out(line(["error": "no map"]))
+        }
         for pass in ["cold", "warm"] {
             let t0 = now()
             let snap = map.store.queue(pid).sync { map.store.build(pid: pid, text: nil, boxes: boxes) }
@@ -140,7 +135,7 @@ public enum MapProbe {
         let body: [String: Any] = [
             "action_id": "act_probe\(Int.random(in: 0...99999))", "decision_id": "dec_probe",
             "ticket": String(repeating: "a", count: 64), "arm_id": "msg_mapprobe0001",
-            // the probe's own ticket; a full-tree Chrome (the smoke's flag) reads slowly
+            // the probe's own ticket; a slow page may read for a while
             "expires_ns": Int64(clamping: DispatchTime.now().uptimeNanoseconds) + 10_000_000_000,
             "task_seq": 1,
             "shot_id": "shot_00000000", "member": "map_act", "args": args,
