@@ -10,11 +10,14 @@ enum CuIdentityWiring {
     static let batch = RealAXBatchRead()
 
     /// The hit element (`hit`, CuWiring's one hit-test) and its ancestors.
-    static func chain(_ hit: AXNode?) -> [CuLink] {
+    static func chain(_ hit: AXNode?, actions: (AXNode) -> [String]?) -> [CuLink] {
         let nodes = hit.map { batch.chain(from: $0, depth: chainDepth, timeout: timeout) } ?? []
         return nodes.map { node in
             let facts = batch.read(node, maxChildren: 0, timeout: timeout)
-            return CuLink(node: node, role: facts?.role, label: facts?.label)
+            let role = facts?.role ?? ""
+            let inert = role == "AXGroup" && CuControl.passes(node, role, { _ in facts?.label }, actions)
+            return CuLink(
+                node: node, role: facts?.role, label: facts?.label, inert: inert, frame: facts?.frame)
         }
     }
 

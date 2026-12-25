@@ -61,6 +61,7 @@ from hc.safety.confirm_rules import SEND_RULE, Asks
 from hc.safety.gate import NOTE, GateContext, Outcome, StageResult
 from hc.safety.hard_deny import vision_pointer, vision_typing
 from hc.safety.intent import EDITABLE_ROLES, TargetInfo, is_named, lookup, normalise_combo
+from hc.safety.long_text import BIDI_CONTROLS as BIDI_CONTROLS
 from hc.safety.long_text import long_text_tap
 
 FLOOR_WORDS = ("send", "delete", "pay", "submit")  # rule id order
@@ -72,7 +73,7 @@ RUN_ON_SUFFIXES = frozenset({"now", "all", "message", "messages", "order", "orde
                              "request", "email", "mail", "item", "items", "file", "files", "account",
                              "money"})  # fmt: skip
 PRESS_KEYS = frozenset({"space", "return"})
-BIDI_CONTROLS = frozenset("‪‫‬‭‮⁦⁧⁨⁩")
+
 COMBO_MAX = 200
 _WORDS = "|".join(FLOOR_WORDS)
 _TAILS = "|".join(sorted(RUN_ON_SUFFIXES, key=len, reverse=True))

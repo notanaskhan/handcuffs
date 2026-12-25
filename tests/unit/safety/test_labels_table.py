@@ -29,7 +29,7 @@ from unit.safety.label_support import stage as run
 DENY, ALLOW = Outcome.DENY, Outcome.ALLOW
 NEUTRAL = {"e1": TargetInfo(BUTTON, "Open"), "e2": TargetInfo(FIELD, "Title"),
            "e3": TargetInfo(POPUP, "Actions")}  # fmt: skip
-SPOOFS = ["‮DNES", "Open⁦", "a" * (FIELD_CAP + 1), "Отправить", "送信"]  # bidi, oversized, scripts
+SPOOFS = ["‮DNES", "Open⁧", "a" * (FIELD_CAP + 1), "Отправить", "送信"]  # bidi, oversized, scripts
 
 
 def neutral(verb: Verb) -> Action:

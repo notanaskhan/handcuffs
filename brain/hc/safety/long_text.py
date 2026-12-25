@@ -16,7 +16,11 @@ from hc.core.match import FIELD_CAP
 from hc.safety.intent import TargetInfo
 
 LONG_TEXT_ROLES = frozenset({"AXTextArea", "AXTextField"})
-BIDI_CONTROLS = frozenset("\u202a\u202b\u202c\u202d\u202e\u2066\u2067\u2068\u2069")
+# Controls that can make text display right to left (RLE, RLO, RLI, FSI): "<RLO>DNES" shows as "SEND". The
+# left-to-right ones (LRE, LRO, LRI, PDF, PDI) can't reverse a word and are routine (live 2026-12-25: a mail
+# app's Send button is "Send <LRE>(Cmd+Enter)<PDF>"), so they no longer make a name unreadable. The one set
+# (hc.safety.name_floor re-exports it).
+BIDI_CONTROLS = frozenset("\u202b\u202e\u2067\u2068")
 
 
 def _normal_view(ctx: Any) -> bool:

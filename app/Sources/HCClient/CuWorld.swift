@@ -39,6 +39,9 @@ public struct CuElement: Sendable, Equatable {
     public var window: AXNode?
     /// Security pass HIGH 2/3: the element's `AXParent` (its row, its pane): a twin must share it.
     public var parent: AXNode?
+    /// 2026-12-25 (live: icon children of buttons were judged, unnamed and hover-swapped): the elements between
+    /// the deepest one at the point and this judged control, read at judge time (they are part of it).
+    public var inside: [AXNode] = []
 
     public init(
         role: String?, subrole: String?, label: String?, near: String? = nil, value: String? = nil,
