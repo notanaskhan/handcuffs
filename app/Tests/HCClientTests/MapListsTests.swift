@@ -77,3 +77,24 @@ import Testing
         #expect(snap.groups[0].body.subrole == nil && snap.groups[3].body.subrole == "AXLandmarkNavigation")
     }
 }
+
+@Suite struct MapListsCacheTests {
+    @Test func parentLinksAreReadOncePerAreaAndTextFieldsHaveNoAncestry() throws {
+        let ax = MapListsTests().scene()
+        ax.add(70, role: "AXTextField", title: "Search", parent: 30)
+        ax.controls = [41, 42, 61, 62, 70]
+        let reader = mapReader(ax)
+        guard
+            case .map(let first) = reader.build(pid: 42, text: nil, boxes: false, lists: true, previous: nil)
+        else { throw CancellationError() }
+        #expect(first.elements.first { $0.role == "AXTextField" }?.group == nil)
+        let firstReads = ax.parentReads
+        guard
+            case .map(let second) = reader.build(
+                pid: 42, text: nil, boxes: false, lists: true, previous: first)
+        else { throw CancellationError() }
+        // the ancestry's links come from the cache (only the reader's own near-text walk reads again)
+        #expect(ax.parentReads - firstReads < firstReads)
+        #expect(second.groups.count == first.groups.count && second.texts == first.texts)
+    }
+}

@@ -97,10 +97,21 @@ struct MapActor {
     /// found again only in place (security review H3: same role and label, every frame edge within 4 points
     /// and the same neighbours in map order), exactly one, or nil. The fresh map repeats the passes the judged
     /// version was built with, so the version doesn't move for nothing.
+    /// A map younger than this (ms) with the judged version is reused as is (no full rebuild before a press).
+    static let reuseMs = 150
+
     func locate(_ pid: Int32, _ args: MapActArgs) -> (MapSnapshot, MapElement)? {
         guard let old = store.snapshot(pid, version: args.mapVersion),
             let judged = old.element(args.elementId)
         else { return nil }
+        // speed: a map of the judged version built moments ago (the brain just read it) is not rebuilt when
+        // the judged node is still there; `same` and the pre-down hit check still re-read the live element
+        if let young = store.current(pid), young.version == args.mapVersion, !young.stale,
+            nowMs() - young.builtAtMs <= Self.reuseMs, let same = young.element(args.elementId),
+            same.node == judged.node, ax.read(same.node).status == .ok
+        {
+            return (young, same)
+        }
         let fresh = store.build(pid: pid, text: old.text, boxes: old.boxes) ?? store.current(pid)
         guard let snap = fresh, !snap.stale else { return nil }
         // the same version keeps ids for look-alike elements: the node itself must be the judged one

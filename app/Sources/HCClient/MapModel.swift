@@ -106,6 +106,10 @@ public struct MapSnapshot: Equatable, Sendable {
     public var boxes: Bool
     /// v1.26: whether this build read the ancestry and texts (a refresh repeats it).
     public var lists: Bool = false
+    /// When the store recorded this build (its clock, ms): the actor reuses a young map instead of rebuilding.
+    public var builtAtMs: Int = 0
+    /// Lists: parent links read so far for this web area (kept across builds; a node's parent doesn't change).
+    public var parents: [AXNode: AXNode] = [:]
     public var groups: [MapGroup] = []
     public var texts: [MapText] = []
 

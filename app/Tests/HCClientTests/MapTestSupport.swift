@@ -21,6 +21,7 @@ final class FakeMapAX: MapAX, @unchecked Sendable {
     var controls: [Int]? = []
     var anyType: [Int] = []
     var statics: [Int] = []
+    var parentReads = 0
     var named: [String: [Int]] = [:]
     var focusedID: Int?
     var hit: (Double, Double) -> Int? = { _, _ in nil }
@@ -83,7 +84,12 @@ final class FakeMapAX: MapAX, @unchecked Sendable {
     func children(_ node: AXNode, max: Int) -> [AXNode]? {
         lock.withLock { kids[Self.id(node)].map { $0.prefix(max).map(mn) } }
     }
-    func parent(_ node: AXNode) -> AXNode? { lock.withLock { parents[Self.id(node)].map(mn) } }
+    func parent(_ node: AXNode) -> AXNode? {
+        lock.withLock {
+            parentReads += 1
+            return parents[Self.id(node)].map(mn)
+        }
+    }
     func actions(_ node: AXNode) -> [String]? { lock.withLock { acts[Self.id(node)] } }
     func search(_ root: AXNode, keys: [MapSearchKey], text: String?, visibleOnly: Bool, limit: Int)
         -> [AXNode]?

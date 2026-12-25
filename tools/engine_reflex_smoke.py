@@ -24,8 +24,9 @@ from hc.wire.map import MapElement, MapResultBody
 
 
 class Probe:
-    def __init__(self, exe: str, pid: int) -> None:
-        self.proc = subprocess.Popen([exe, str(pid), "--serve", "--boxes"], stdin=subprocess.PIPE,
+    def __init__(self, exe: str, pid: int, flag: str) -> None:
+        extra = ["--enhanced"] if flag == "enhanced" else []
+        self.proc = subprocess.Popen([exe, str(pid), "--serve", "--boxes", *extra], stdin=subprocess.PIPE,
                                      stdout=subprocess.PIPE, text=True, bufsize=1)  # fmt: skip
 
     def ask(self, request: dict[str, Any]) -> str:
@@ -80,9 +81,20 @@ def banner_of(body: MapResultBody) -> consent.Banner | None:
     return consent.find(body, reject=w["reject"], close=w["close"], accept=w["accept"], banner=w["banner"])
 
 
+def _p50(rows: list[dict[str, Any]]) -> dict[str, int]:
+    keys = ("map_ms", "find_ms", "check_ms", "act_ms", "verify_ms", "said_to_first_action_ms")
+    out = {}
+    for k in keys:
+        vals = sorted(int(r[k]) for r in rows if isinstance(r.get(k), int))
+        if vals:
+            out[k] = vals[len(vals) // 2]
+    return out
+
+
 def main() -> int:
-    exe, pid, said_list = sys.argv[1], int(sys.argv[2]), sys.argv[3:]
-    probe = Probe(exe, pid)
+    exe, pid, flag, said_list = sys.argv[1], int(sys.argv[2]), sys.argv[3], sys.argv[4:]
+    probe = Probe(exe, pid, flag)
+    rows: list[dict[str, Any]] = []
     for said in said_list:
         t0 = time.monotonic()
         body, map_ms = probe.map()
@@ -121,13 +133,17 @@ def main() -> int:
         sent = time.monotonic()
         row["said_to_act_sent_ms"] = int((sent - t0) * 1000)
         done = probe.act(body, target, expect)
-        row |= {k: done.get(k) for k in ("status", "outcome", "effect", "find_ms", "check_ms", "act_ms", "verify_ms",
-                                         "reason")}  # fmt: skip
+        keys = ("status", "outcome", "effect", "find_ms", "check_ms", "act_ms", "verify_ms", "reason")
+        row |= {k: done.get(k) for k in keys}
         row["said_to_first_action_ms"] = row["said_to_act_sent_ms"] + sum(
             done.get(k, 0) for k in ("find_ms", "check_ms", "act_ms")
         )  # the up event lands at the end of act
+        if done.get("outcome") != "confirmed" and os.environ.get("SMOKE_DEBUG"):
+            row["raw"] = done
         print(json.dumps(row))
+        rows.append(row)
         time.sleep(0.3)
+    print(json.dumps({"flag": flag, "p50": _p50(rows)}))
     after, _ = probe.map()
     print(json.dumps({"after": "map", "elements": len(after.elements), "title": (after.title or "")[:40]}))
     assert probe.proc.stdin is not None

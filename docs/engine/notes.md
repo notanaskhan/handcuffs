@@ -62,3 +62,11 @@
   ancestry only for elements that can be list items, and let the actor reuse a map that is younger than ~100 ms.
 - Steps log `reflex` line (closed values only): kind, end (done, no_map, no_target, handed_over, ...), list
   confidence bucket (high >= 0.8, medium >= 0.6, low, none), the judged outcome, the consent choice, timings.
+- Speed (after the engine-core hit-test merge): the actor reuses the current map for a press when it is the
+  judged version, under 150 ms old and the judged node still reads (the element's own re-read and the pre-down
+  hit check run as before); otherwise it rebuilds. Lists keep parent links per web area across builds (a
+  node's parent doesn't change while it lives; ancestry is only a list hint) and skip text fields. The smoke
+  now matches the app: FLAG=enhanced (default) sets AXEnhancedUserInterface like the app's lease; FLAG=force
+  starts Chrome with --force-renderer-accessibility. 8 commands each, p50: enhanced map 37 -> 35 ms, find 16 ->
+  1 ms, check 55, act 40, request -> first action 151 -> 143 ms; force map 35 -> 39, find 13 -> 1, total 149 ->
+  142 ms. The first command of a run is slower (cold page wake: 239-722 ms).

@@ -14,8 +14,12 @@ mkdir -p "$SCRATCH"
 PROFILE="$(mktemp -d "$SCRATCH/chrome.XXXXXX")"
 python3 -m http.server "$PORT" --bind 127.0.0.1 --directory "$ROOT/tests/fixtures/engine" >/dev/null 2>&1 &
 SERVER=$!
-# --force-renderer-accessibility: the fuller tree the client otherwise leases (pass C needs it)
-"$CHROME" --user-data-dir="$PROFILE" --no-first-run --no-default-browser-check --disable-sync --force-renderer-accessibility \
+# FLAG=enhanced (default): the probe sets AXEnhancedUserInterface on Chrome, as the app's lease does;
+# FLAG=force: Chrome starts with --force-renderer-accessibility (the full tree, slower to read)
+FLAG="${FLAG:-enhanced}"
+EXTRA=""
+[ "$FLAG" = "force" ] && EXTRA="--force-renderer-accessibility"
+"$CHROME" --user-data-dir="$PROFILE" --no-first-run --no-default-browser-check --disable-sync $EXTRA \
   --window-position=80,80 --window-size=1100,900 "http://127.0.0.1:$PORT/$PAGE" >/dev/null 2>&1 &
 BROWSER=$!
 cleanup() { kill "$BROWSER" 2>/dev/null; kill "$SERVER" 2>/dev/null; sleep 1; rm -rf "$PROFILE"; }
@@ -26,10 +30,13 @@ osascript -e "tell application \"System Events\" to set frontmost of (first proc
 sleep 1
 if [ "$PAGE" = "results.html" ]; then
   (cd "$ROOT" && uv run --locked python tools/engine_reflex_smoke.py "$ROOT/app/.build/debug/hc-map-check" \
-    "$BROWSER" "select the first option" "the cheapest" "click Continue")
+    "$BROWSER" "$FLAG" "select the first option" "the cheapest" "select the second option" "the earliest" \
+    "the third one" "the cheapest" "select the first option" "click Continue")
   exit $?
 fi
-"$ROOT/app/.build/debug/hc-map-check" "$BROWSER" --boxes \
+PROBE_FLAG=""
+[ "$FLAG" = "enhanced" ] && PROBE_FLAG="--enhanced"
+"$ROOT/app/.build/debug/hc-map-check" "$BROWSER" --boxes $PROBE_FLAG \
   "click:any:Does nothing" "click:page:Book now" \
   "click:control:I agree to the terms" \
   "click:menu:Open details" \

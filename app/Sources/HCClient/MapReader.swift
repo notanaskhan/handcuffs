@@ -111,7 +111,8 @@ public struct MapReader: Sendable {
         snap.elements = assigned
         snap.controlsFingerprint = MapFingerprint.of(Array(assigned.prefix(controls.count)))
         snap.fingerprint = MapFingerprint.of(assigned)
-        if lists { addLists(&snap, area: area) }
+        if let previous, previous.area == area { snap.parents = previous.parents }  // kept for the next lists
+        if lists { addLists(&snap, area: area, previous: previous) }
         if let previous, previous.fingerprint == snap.fingerprint, previous.readiness == .ready {
             snap.version = previous.version
         } else {

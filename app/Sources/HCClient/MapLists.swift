@@ -8,6 +8,7 @@ extension MapReader {
     static let ancestorLevels = 8
     static let groupLimit = 1000
     static let textLimit = 300
+    static let parentCacheLimit = 4000
 
     /// The visible static texts of the web area (never a secure field's value), unassigned to groups yet.
     func texts(_ area: AXNode) -> [(AXNode, MapText)] {
@@ -28,14 +29,24 @@ extension MapReader {
     }
 
     /// Each node's nearest ancestor id, and the ancestors (ids from 1, parents linked), stopping at `area`.
-    func ancestry(_ nodes: [AXNode], area: AXNode) -> (of: [Int?], groups: [MapGroup]) {
+    /// `parents`: the parent links already known (from the previous build: they don't change while the node
+    /// lives); the new links are added. Each ancestor is read once per build (its frame may have moved).
+    func ancestry(_ nodes: [AXNode], area: AXNode, parents: inout [AXNode: AXNode]) -> (
+        of: [Int?], groups: [MapGroup]
+    ) {
+        func parent(_ n: AXNode) -> AXNode? {
+            if let p = parents[n] { return p }
+            let p = ax.parent(n)
+            if let p, parents.count < Self.parentCacheLimit { parents[n] = p }
+            return p
+        }
         var ids: [AXNode: Int] = [:]
         var groups: [MapGroup] = []
         var of: [Int?] = []
         for node in nodes {
             var chain: [Int] = []
             var hit: Int?
-            var at = ax.parent(node)
+            var at = parent(node)
             var level = 0
             while let cur = at, cur != area, level < Self.ancestorLevels {
                 if let id = ids[cur] {
@@ -52,7 +63,7 @@ extension MapReader {
                         frame: r.frame ?? AXRect(x: 0, y: 0, width: 0, height: 0)))
                 ids[cur] = id
                 chain.append(id)
-                at = ax.parent(cur)
+                at = parent(cur)
                 level += 1
             }
             for (i, id) in chain.enumerated() {
@@ -64,10 +75,22 @@ extension MapReader {
     }
 
     /// Fills `snap`'s groups and texts and each element's group (the elements were read from `nodes`).
-    func addLists(_ snap: inout MapSnapshot, area: AXNode) {
+    /// Text fields never are a list item's action: their ancestry is not read.
+    func addLists(_ snap: inout MapSnapshot, area: AXNode, previous: MapSnapshot?) {
         let found = texts(area)
-        let nodes = snap.elements.map(\.node) + found.map(\.0)
-        let (of, groups) = ancestry(nodes, area: area)
+        let wanted = snap.elements.map { !MapRoles.text.contains($0.role) }
+        let nodes =
+            snap.elements.indices.filter { wanted[$0] }.map { snap.elements[$0].node } + found.map(\.0)
+        var parents = previous?.area == area ? previous?.parents ?? [:] : [:]
+        let (got, groups) = ancestry(nodes, area: area, parents: &parents)
+        snap.parents = parents
+        var of: [Int?] = []
+        var next = 0
+        for keep in wanted {
+            of.append(keep ? got[next] : nil)
+            if keep { next += 1 }
+        }
+        of += got[next...]
         for i in snap.elements.indices { snap.elements[i].group = of[i] }
         snap.texts = found.enumerated().map { i, pair in
             var text = pair.1

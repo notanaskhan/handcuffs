@@ -58,7 +58,8 @@ public final class MapStore: @unchecked Sendable {
     public func build(pid: Int32, text: String?, boxes: Bool, lists: Bool = false) -> MapSnapshot? {
         let previous = current(pid)
         switch reader.build(pid: pid, text: text, boxes: boxes, lists: lists, previous: previous) {
-        case .map(let snap):
+        case .map(var snap):
+            snap.builtAtMs = nowMs()
             record(snap)
             return snap
         case .busy:
