@@ -32,6 +32,8 @@ public final class VoiceWiring<C: Clock>: @unchecked Sendable where C.Duration =
     /// ADR 0083: the id whose latest status is `listening`: a mid-utterance echo fallback is re-reported for it.
     private var listeningNow: String?
     private var probed = false
+    /// 2026-12-26: told the startup probe's facts (the locale log line); nil: nobody.
+    private var probeObserver: (@Sendable (SpeechProbe) -> Void)?
     private var tasks: [Task<Void, Never>] = []
     /// One per `listen{start}`, removed when its begin returns: hands-free starts an utterance per command, so
     /// finished begins must not pile up (ADR 0068 amendment 2026-12-23).
@@ -212,12 +214,18 @@ public final class VoiceWiring<C: Clock>: @unchecked Sendable where C.Duration =
     // --- the hello ------------------------------------------------------------------------------------------
 
     /// One engine probe in the background; the hello never waits for it (Rev 3 S8).
+    /// Set before `configure()`: the startup probe's facts go here too (closed values only are logged).
+    public func observeProbe(_ observer: @escaping @Sendable (SpeechProbe) -> Void) {
+        lock.withLock { probeObserver = observer }
+    }
+
     public func startProbe() {
         let speech = speech
         let locale = locale
         track(
             Task { [weak self] in
                 let probe = await speech.probe(locale: locale)
+                if let observer = self?.lock.withLock({ self?.probeObserver }) { observer(probe) }
                 guard !Task.isCancelled, Self.advertises(SpeechCapability.choose(probe)) else { return }
                 self?.lock.withLock { self?.probed = true }
             })

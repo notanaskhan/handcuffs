@@ -11,8 +11,11 @@ extension VoiceWiring where C == ContinuousClock {
     /// amendment). The app's watchdog and countdown are pinned to it (PushToTalkReservedTests).
     static var liveConfig: ListenConfig { .voiceKey }
 
+    /// `labels`: the front app's map labels (bound late by `ClientApp`, empty in Private mode); `log`: the
+    /// client event log (the locale and hint-count lines).
     static func live(
-        latch: StopLatch, privacy: PrivateLatch.State, send: @escaping @Sendable (HCMessage) -> Bool
+        latch: StopLatch, privacy: PrivateLatch.State, send: @escaping @Sendable (HCMessage) -> Bool,
+        labels: @escaping @Sendable () -> [String] = { [] }, log: ClientEventLog? = nil
     ) -> VoiceWiring<ContinuousClock> {
         let listenPrivacy: ListenPrivacy =
             switch privacy {
@@ -25,22 +28,34 @@ extension VoiceWiring where C == ContinuousClock {
             config: liveConfig,
             privacy: listenPrivacy, isStopped: { latch.isStopped },
             uptimeNs: { Int64(clamping: DispatchTime.now().uptimeNanoseconds) }, send: send)
-        voice.enableCloud(cloudSender(send: send))
+        let keyterms = liveKeyterms()
+        voice.enableCloud(cloudSender(send: send, keyterms: keyterms))
+        let hints = SpeechHintSource(
+            terms: { keyterms.parts() }, labels: labels, onCounts: { log?.recordSpeechHints($0) })
+        voice.controller.setHintSource { hints.current() }
+        if let log { voice.observeProbe { log.recordSpeechLocale($0) } }
         voice.configure()
         return voice
     }
 }
 
 extension VoiceWiring {
-    /// ADR 0088: the real cloud audio sender: the bridge's backlog, keyterms from the installed apps and (only
-    /// with Contacts granted) first names. Audio goes only to the brain socket; this process opens nothing else.
-    static func cloudSender(send: @escaping @Sendable (HCMessage) -> Bool) -> CloudAudioSender {
+    /// Installed app names and (only with Contacts already granted; never a prompt) first names, cached: the
+    /// cloud keyterms and the on-device hints share it.
+    static func liveKeyterms() -> KeytermSource {
         let catalog = AppCatalogBuilder.live()
         let store = EventKitStore()
-        let keyterms = KeytermSource(
+        return KeytermSource(
             apps: { catalog.build().entries.compactMap(\.name) }, names: { store.firstNames(limit: $0) },
             contactsAllowed: { store.access(.contacts) == .granted })
-        return CloudAudioSender(
+    }
+
+    /// ADR 0088: the real cloud audio sender: the bridge's backlog, keyterms from the installed apps and (only
+    /// with Contacts granted) first names. Audio goes only to the brain socket; this process opens nothing else.
+    static func cloudSender(
+        send: @escaping @Sendable (HCMessage) -> Bool, keyterms: KeytermSource
+    ) -> CloudAudioSender {
+        CloudAudioSender(
             send: send, backlog: { HCBridge.HCClient.backlogBytes() }, keyterms: { keyterms.current() },
             uptimeNs: { Int64(clamping: DispatchTime.now().uptimeNanoseconds) })
     }

@@ -1,0 +1,130 @@
+import Foundation
+import HCAccess
+import HCAudio
+import Testing
+
+@testable import HCClient
+
+/// 2026-12-26: the on-device recognizer's hints from the app catalog, Contacts (only when already granted) and
+/// the front app's map. Fakes only; no Contacts, no AX.
+@Suite struct SpeechHintSourceTests {
+    final class Counter: @unchecked Sendable {
+        private let lock = NSLock()
+        private var value = 0
+        var count: Int { lock.withLock { value } }
+        func bump() { lock.withLock { value += 1 } }
+    }
+
+    final class Recorder<T: Sendable>: @unchecked Sendable {
+        private let lock = NSLock()
+        private var items: [T] = []
+        var all: [T] { lock.withLock { items } }
+        func add(_ item: T) { lock.withLock { items.append(item) } }
+    }
+
+    static func element(_ id: Int, _ label: String?, inferred: Bool = false, secure: Bool = false)
+        -> MapElement
+    {
+        MapElement(
+            id: id, role: "AXButton", subrole: nil, label: label, labelIsInferred: inferred,
+            frame: AXRect(x: 0, y: 0, width: 10, height: 10), enabled: true, focused: false, selected: nil,
+            expanded: nil, canPress: true, isSensitive: secure, window: 0, node: node(id))
+    }
+
+    static func snapshot(_ elements: [MapElement]) -> MapSnapshot {
+        MapSnapshot(
+            pid: 42, version: 1, fingerprint: 0, controlsFingerprint: 0, elements: elements,
+            readiness: .ready,
+            url: nil, title: nil, visible: nil, area: nil, stale: false, truncated: false, ms: 0, text: nil,
+            boxes: false)
+    }
+
+    @Test func theHintsJoinNamesMapLabelsAndApps() {
+        let terms = KeytermSource(apps: { ["Granola", "Safari"] }, names: { _ in ["Anas"] })
+        _ = terms.parts()
+        terms.settle()
+        let map = Self.snapshot([
+            Self.element(1, "First name"), Self.element(2, "Password", secure: true),
+            Self.element(3, "guessed", inferred: true), Self.element(4, nil), Self.element(5, "Granola"),
+        ])
+        let source = SpeechHintSource(terms: { terms.parts() }, labels: { SpeechHintSource.labels(map) })
+        #expect(source.current() == ["Anas", "First name", "Granola", "Safari"])
+        #expect(SpeechHintSource.labels(nil).isEmpty)
+    }
+
+    @Test func contactsNotGrantedMeansNoNamesAndNoContactsRead() {
+        let reads = Counter()
+        let terms = KeytermSource(
+            apps: { ["Notes"] },
+            names: { _ in
+                reads.bump()
+                return ["Sam"]
+            }, contactsAllowed: { false })
+        _ = terms.parts()
+        terms.settle()
+        let source = SpeechHintSource(terms: { terms.parts() }, labels: { [] })
+        #expect(source.current() == ["Notes"])
+        #expect(reads.count == 0)  // the store is never asked (it would be the only path to a prompt)
+    }
+
+    @Test func countsAreReportedOnlyWhenTheyChangeAndCarryNoWords() {
+        let labels = Recorder<String>()
+        labels.add("Compose")
+        let counts = Recorder<SpeechHints.Counts>()
+        let source = SpeechHintSource(
+            terms: { (apps: ["Granola"], names: ["Anas"]) }, labels: { labels.all },
+            onCounts: { counts.add($0) })
+        _ = source.current()
+        _ = source.current()
+        #expect(counts.all == [SpeechHints.Counts(apps: 1, names: 1, labels: 1)])
+        labels.add("Send")
+        _ = source.current()
+        #expect(counts.all.count == 2)
+        let line = ClientEventLog.speechHintsLine(counts.all[1], tsNs: 7)
+        #expect(
+            line
+                == "{\"apps\":1,\"event\":\"speech_hints\",\"labels\":2,\"names\":1,\"total\":4,\"ts_ns\":7,\"v\":1}\n"
+        )
+        for word in ["Granola", "Anas", "Compose", "Send"] { #expect(!line.contains(word)) }
+    }
+
+    @Test func theLocaleLineIsClosedValues() {
+        let probe = SpeechProbe(
+            transcriberAvailable: true, transcriberLocale: Locale(identifier: "en_US"),
+            transcriberAssets: .installed,
+            dictationLocale: Locale(identifier: "en_GB"), dictationAssets: .supported,
+            transcriberLocaleSource: .configured)
+        let line = ClientEventLog.speechLocaleLine(probe, region: "GB", tsNs: 3)
+        #expect(
+            line
+                == "{\"assets\":\"installed\",\"dictation\":\"en-GB\",\"event\":\"speech_locale\","
+                + "\"locale\":\"en-US\",\"region_match\":false,\"source\":\"configured\",\"ts_ns\":3,\"v\":1}\n"
+        )
+    }
+
+    @Test func lateLabelsAreEmptyUntilBound() {
+        let late = LateLabels()
+        #expect(late.current().isEmpty)
+        late.set { ["Inbox"] }
+        #expect(late.current() == ["Inbox"])
+    }
+}
+
+extension SpeechHintSourceTests {
+    @Test func theFrontWatchFiresOnlyOnAChangeWithinOneUtterance() {
+        var watch = FrontWatch()
+        let steps: [(Bool, Int32?)] = [
+            (true, 10), (true, 10), (true, nil), (true, 11), (false, nil), (true, 12),
+        ]
+        let fired = steps.map { watch.step(listening: $0.0, front: $0.1) }
+        // the first read only remembers; unknown is no change; idle forgets
+        #expect(fired == [false, false, false, true, false, false])
+    }
+
+    @Test func frontLabelsAreEmptyInPrivateModeOrWithoutAFrontApp() {
+        let none = SpeechHintWiring.frontLabels(store: nil, front: { 1 }, privateOn: { false })
+        #expect(none().isEmpty)
+        let privateOn = SpeechHintWiring.frontLabels(store: nil, front: { 1 }, privateOn: { true })
+        #expect(privateOn().isEmpty)
+    }
+}

@@ -33,6 +33,12 @@ func locale(_ id: String?) -> Locale {
     id.map { Locale(identifier: $0) } ?? .current
 }
 
+/// An explicit `--locale` is used exactly; otherwise the user's preferred languages come first (SpeechLocale).
+func languages(_ id: String?) -> @Sendable () -> [String] {
+    if id != nil { return { [] } }
+    return { Locale.preferredLanguages }
+}
+
 guard let command = SttCheckArgs.parse(Array(CommandLine.arguments.dropFirst())) else {
     print(SttCheckArgs.usage)
     exit(2)
@@ -41,11 +47,12 @@ let audio = RealAudioBackend()
 
 switch command {
 case .probe(let id):
-    let probe = await RealSpeechBackend().probe(locale: locale(id))
+    let probe = await RealSpeechBackend(preferredLanguages: languages(id)).probe(locale: locale(id))
     print("microphone \(audio.microphonePermission().rawValue)")
     print(
         "transcriber available=\(probe.transcriberAvailable) "
-            + "locale=\(probe.transcriberLocale?.identifier ?? "none") assets=\(probe.transcriberAssets.rawValue)"
+            + "locale=\(probe.transcriberLocale?.identifier ?? "none") assets=\(probe.transcriberAssets.rawValue) "
+            + "source=\(probe.transcriberLocaleSource?.rawValue ?? "none")"
     )
     print(
         "dictation locale=\(probe.dictationLocale?.identifier ?? "none") assets=\(probe.dictationAssets.rawValue)"
@@ -63,7 +70,7 @@ case .listen(let seconds, let fast, let id, let endpoint, let runs):
         print("microphone not granted")
         exit(3)
     }
-    let speech = RealSpeechBackend(fast: fast)
+    let speech = RealSpeechBackend(fast: fast, preferredLanguages: languages(id))
     let choice = SpeechCapability.choose(await speech.probe(locale: locale(id)))
     let engine: SpeechEngine
     switch choice {

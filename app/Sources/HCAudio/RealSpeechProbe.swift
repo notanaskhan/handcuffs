@@ -10,24 +10,20 @@ import Speech
 /// supportedLocale(equivalentTo:), DictationTranscriber, AssetInventory.status(forModules:)
 /// https://developer.apple.com/documentation/speech/assetinventory
 enum RealSpeechProbe {
-    static func probe(locale: Locale, fast: Bool) async -> SpeechProbe {
+    /// Per engine, the first candidate (`SpeechLocale.pick`) whose model is installed, else the first supported.
+    static func probe(candidates: [SpeechLocale.Candidate], fast: Bool) async -> SpeechProbe {
         let available = SpeechTranscriber.isAvailable
-        let transcriberLocale = await SpeechTranscriber.supportedLocale(equivalentTo: locale)
-        var transcriberAssets = AssetState.unsupported
-        if available, let transcriberLocale {
-            let module = transcriber(transcriberLocale, fast: fast)
-            transcriberAssets = state(await AssetInventory.status(forModules: [module]))
-        }
-        let dictationLocale = await DictationTranscriber.supportedLocale(equivalentTo: locale)
-        var dictationAssets = AssetState.unsupported
-        if let dictationLocale {
-            let module = dictation(dictationLocale)
-            dictationAssets = state(await AssetInventory.status(forModules: [module]))
-        }
+        let spoken = await SpeechLocale.pick(
+            candidates, supported: { await SpeechTranscriber.supportedLocale(equivalentTo: $0) },
+            assets: { state(await AssetInventory.status(forModules: [transcriber($0, fast: fast)])) })
+        let dictated = await SpeechLocale.pick(
+            candidates, supported: { await DictationTranscriber.supportedLocale(equivalentTo: $0) },
+            assets: { state(await AssetInventory.status(forModules: [dictation($0)])) })
         return SpeechProbe(
-            transcriberAvailable: available, transcriberLocale: transcriberLocale,
-            transcriberAssets: transcriberAssets, dictationLocale: dictationLocale,
-            dictationAssets: dictationAssets)
+            transcriberAvailable: available, transcriberLocale: spoken?.locale,
+            transcriberAssets: available ? (spoken?.assets ?? .unsupported) : .unsupported,
+            dictationLocale: dictated?.locale, dictationAssets: dictated?.assets ?? .unsupported,
+            transcriberLocaleSource: spoken?.source)
     }
 
     /// Volatile results for partials; time ranges and confidence for timings and name checks. `.fastResults`

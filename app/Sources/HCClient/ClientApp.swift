@@ -125,7 +125,10 @@ public enum ClientApp {
                 })
             probe.lease.startTicker(on: service.queue)
             service.own = OwnApps.current()  // F069: our own windows (the overlay) are never observed
-            let voice = VoiceWiring.live(latch: latch, privacy: privateMode.state, send: send)
+            let frontLabels = LateLabels()  // bound once the live map exists (below)
+            let voice = VoiceWiring.live(
+                latch: latch, privacy: privateMode.state, send: send, labels: { frontLabels.current() },
+                log: ClientEventLog(directory: ClientEventLog.defaultDirectory(environment: environment)))
             let release = StopRelease.handler(
                 ledger: ledger, log: log, acknowledge: { sessionGuard.latched($0) })
             let monitor = StopTapMonitor(
@@ -190,6 +193,16 @@ public enum ClientApp {
                 privateMode: { privacyMirror.state != .off },
                 newSetsOff: ElectronProbe.offSwitch(environment: environment))
             cu.map?.webFlag = cu.webFlag  // live map: pass C reads with the fuller tree
+            // 2026-12-26: the front app's map labels as on-device speech hints; fresh ones when the front app
+            // changes mid-utterance.
+            let hintFront = RealFrontmost()
+            frontLabels.set(
+                SpeechHintWiring.frontLabels(
+                    store: cu.map?.store, front: { hintFront.ax() },
+                    privateOn: { privacyMirror.state != .off }))
+            _ = SpeechHintWiring.watchFront(
+                listening: { !voice.controller.isIdle }, front: { hintFront.ax() },
+                changed: { voice.controller.refreshHints() })
             // F185: a new task replaced the agent's running one (fence, release, hold, ack; never a stop).
             let taskCancel = TaskCancelHandler(
                 fence: fence, actQueue: acts.queue, ledger: ledger, bringQueue: bringForward.queue,

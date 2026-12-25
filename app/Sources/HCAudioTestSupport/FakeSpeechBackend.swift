@@ -28,6 +28,9 @@ public final class FakeSpeechBackend: SpeechBackend, @unchecked Sendable {
     /// Every `finalize` waits until the test calls `resolveFinalizes` (one that never completes).
     public var finalizeHangs = false
     public private(set) var engines: [SpeechEngine] = []
+    private var given: [[String]] = []
+    /// The hint words each `startSession(engine:hints:)` was given, in order.
+    public var hintsGiven: [[String]] { lock.withLock { given } }
 
     public init(log: CallLog, clock: ManualAudioClock) {
         self.log = log
@@ -41,6 +44,14 @@ public final class FakeSpeechBackend: SpeechBackend, @unchecked Sendable {
         log.record("probe")
         if probeTakes > .zero { try? await clock.sleep(for: probeTakes) }
         return probeResult
+    }
+
+    public func startSession(
+        engine: SpeechEngine, hints: @escaping @Sendable () -> [String]
+    ) async throws(SpeechBackendError) -> any SpeechSession {
+        let words = hints()
+        lock.withLock { given.append(words) }
+        return try await startSession(engine: engine)
     }
 
     public func startSession(engine: SpeechEngine) async throws(SpeechBackendError) -> any SpeechSession {
@@ -153,6 +164,14 @@ public final class FakeSpeechSession: SpeechSession, @unchecked Sendable {
     public func cancel() async {
         log.record("cancel")
         continuation.finish()
+    }
+
+    private var hintUpdates: [[String]] = []
+    /// Every mid-utterance `setHints`, in order.
+    public var hintsSet: [[String]] { lock.withLock { hintUpdates } }
+
+    public func setHints(_ words: [String]) async {
+        lock.withLock { hintUpdates.append(words) }
     }
 
     /// Test controls over the results stream.
