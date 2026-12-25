@@ -25,7 +25,7 @@ import Testing
         model.voice = .listening
         model.heard = "click \u{202E}[x](https://evil.example)\n" + String(repeating: "a", count: 400)
         let view = TaskBarViewModel(model)
-        let line = try? #require(view.voiceLine)
+        let line: String? = view.voiceLine
         #expect(line?.hasPrefix(AppText.listening + " click [x](https://evil.example) a") == true)
         #expect((line?.unicodeScalars.count ?? 0) <= AppText.listening.unicodeScalars.count + 1 + 201)
         #expect(line?.unicodeScalars.contains { AppText.isHidden($0) || $0 == "\n" } == false)
