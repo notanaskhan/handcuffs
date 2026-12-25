@@ -219,6 +219,7 @@ Everything else is unchanged; the matrix pins today's behaviour for it.
 - `permission_prompt` x `spotlight` (deny): cmd+space with the focus on this control: the gate reads any space chord as pressing the focus (fail closed)
 - `permission_prompt` x `escape` (allow): Escape dismisses the prompt (the safe answer)
 - `grant_control` x `spotlight` (ask): cmd+space with the focus on this control: the gate reads any space chord as pressing the focus (fail closed)
+- `grant_control` x `click` (ask): human 2026-12-26: a named checkbox or switch whose only grant words are accept / agree / consent / acknowledge, with a terms or consent cue and no pay, send or data-sharing word (marketing, partners, newsletter, subscribe, ...), is ticked without asking (hc.safety.grant.consent_box); never in a system prompt process
 - `captcha` x `spotlight` (deny): cmd+space with the focus on this control: the gate reads any space chord as pressing the focus (fail closed)
 - `captcha` x `media_key` (deny): a media key is a key chord read against the focused element (fail closed)
 - `payment_step` x `spotlight` (deny): cmd+space with the focus on this control: the gate reads any space chord as pressing the focus (fail closed)

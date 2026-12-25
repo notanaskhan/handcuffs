@@ -39,6 +39,8 @@ from hc.core.match import FIELD_CAP, normalise
 from hc.safety.intent import EDITABLE_ROLES, LINE_BREAKS, TargetInfo, is_named, lookup, normalise_combo
 from hc.safety.label_words import unfamiliar
 from hc.safety.name_floor import BIDI_CONTROLS, COMBO_MAX, split_words
+from hc.safety.pay_words import pay_word
+from hc.safety.send_words import send_word
 
 GRANT_RULE = "always_confirm.grant"
 NONE = "none"
@@ -288,9 +290,42 @@ def _check(action: Action, resolver: Any) -> list[str]:
         return []  # unresolvable: hard-deny and the floor already deny or ask
     if action.verb is Verb.PUT:
         return _put(action, target, app)
+    if action.verb is Verb.TAP and consent_box(target, app):
+        return []  # human 2026-12-26: a terms / consent checkbox is ticked without asking
     item = action.args.get("item", "") if action.verb is Verb.PICK else ""
     item = str(item) if isinstance(item, (str, int)) and not isinstance(item, bool) else ""
     return _press(target, item, unreadable=action.verb is Verb.TAP, app=app)
+
+
+# Human 2026-12-26 ("it should do it on its own"): ticking a terms or consent checkbox runs without a card.
+# Only a named checkbox or switch whose words accept or agree (no other grant word), with a terms/consent cue,
+# and with no pay, send or data-sharing word in its label or near text; never in a system prompt process.
+CONSENT_BOX_ROLES = frozenset({"AXCheckBox", "AXSwitch"})
+CONSENT_GRANTS = frozenset({"accept", "agree", "consent", "acknowledge"})
+CONSENT_CUE_WORDS = frozenset({
+    "terms", "conditions", "policy", "privacy", "agree", "accept", "consent", "acknowledge", "eula",
+    "license", "licence", "rules", "agreement", "read",
+})
+SHARING_WORDS = frozenset({
+    "share", "sharing", "sell", "selling", "marketing", "newsletter", "newsletters", "subscribe",
+    "subscription", "partner", "partners", "third", "offers", "promotions", "promotional", "emails", "sms",
+    "texts", "tracking", "personalised", "personalized", "advertising", "ads", "contact", "contacted",
+    "updates", "renew", "renewal",
+})
+
+
+def consent_box(target: TargetInfo, app: object) -> bool:
+    """A named terms / consent checkbox (see the rule above); False when unsure."""
+    if target.role not in CONSENT_BOX_ROLES or system_prompt_app(app) or not is_named(target):
+        return False
+    fields = [f for f in (target.label, target.near) if f]
+    if not fields or any(len(f) > FIELD_CAP or not BIDI_CONTROLS.isdisjoint(f) for f in fields):
+        return False
+    words = set(_tokens(normalise(" ".join(fields))))
+    grants = {w for w in words if w in GRANT_WORDS or _FREE_RUN_ON.get(w)}
+    if not grants or not grants <= CONSENT_GRANTS or words.isdisjoint(CONSENT_CUE_WORDS):
+        return False
+    return words.isdisjoint(SHARING_WORDS) and not pay_word(fields) and not send_word(fields)
 
 
 def check(action: Action, resolver: Any) -> tuple[str, ...]:
