@@ -16,3 +16,17 @@ LISTEN_EXPECTED: dict[str, tuple[tuple[str, str], tuple[str | int, ...]]] = {
     "listen_status--echo-unknown": (("enum", "body/echo"), ("body", "echo")),
     "listen_status--echo-missing": (("required", "body"), ("body", "echo")),
 }
+
+# ADR 0088 (v1.23): `listen.stream` is a required bool; client audio for cloud speech is bounded and closed
+LISTEN_EXPECTED |= {
+    "listen--stream-string": (("type", "body/stream"), ("body", "stream")),
+    "listen--stream-missing": (("required", "body"), ("body", "stream")),
+    "audio_begin--too-many-keyterms": (("maxItems", "body/keyterms"), ("body", "keyterms")),
+    "audio_begin--keyterm-newline": (("pattern", "body/keyterms/0"), ("body", "keyterms", 0)),
+    "audio_begin--agent-scoped": (("const", "agent"), ()),
+    "audio_frame--too-long": (("maxLength", "body/pcm"), ("body", "pcm")),
+    "audio_frame--not-base64": (("pattern", "body/pcm"), ("body", "pcm")),
+    "audio_frame--negative-seq": (("minimum", "body/seq"), ("body", "seq")),
+    "audio_frame--text-field": (("additionalProperties", "body"), ("body", "text")),
+    "audio_end--dropped-missing": (("required", "body"), ("body", "dropped")),
+}

@@ -17,6 +17,7 @@ from hc.wire.act import (
     TaskCancelledBody,
 )
 from hc.wire.apps import AppsBody, AppsResultBody
+from hc.wire.audio import AudioBeginBody, AudioEndBody, AudioFrameBody
 from hc.wire.common import SESSION_AGENT, AgentId, Count, MessageId, ProtocolMajor, Wire
 from hc.wire.cu import (
     HitResultBody,
@@ -272,6 +273,24 @@ class Transcript(Envelope):
     body: TranscriptBody
 
 
+class AudioBegin(Envelope):
+    scope: ClassVar[Scope] = "session"
+    type: Literal["audio_begin"]
+    body: AudioBeginBody
+
+
+class AudioFrame(Envelope):
+    scope: ClassVar[Scope] = "session"
+    type: Literal["audio_frame"]
+    body: AudioFrameBody
+
+
+class AudioEnd(Envelope):
+    scope: ClassVar[Scope] = "session"
+    type: Literal["audio_end"]
+    body: AudioEndBody
+
+
 class Heartbeat(Envelope):
     scope: ClassVar[Scope] = "session"
     type: Literal["heartbeat"]
@@ -282,7 +301,8 @@ Message = Annotated[
     Hello | HelloOk | HelloErr | Observe | Observation | Act | ActResult | BringForward | BringForwardDone
     | BringBack | BringBackDone
     | Arm | Disarm | ArmResult | Stop | Stopped | FocusChanged | UserActivity | Overlay | ConfirmShow
-    | ConfirmReply | Listen | ListenStatus | Transcript | Heartbeat | TaskCancel | TaskCancelled
+    | ConfirmReply | Listen | ListenStatus | Transcript | AudioBegin | AudioFrame | AudioEnd | Heartbeat
+    | TaskCancel | TaskCancelled
     | Apps | AppsResult | Screen | ScreenResult | HitTest | HitResult | Input | InputResult,
     Field(discriminator="type"),
 ]  # fmt: skip

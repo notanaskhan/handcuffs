@@ -20,7 +20,8 @@ TypeName = Literal[
     "hello", "hello_ok", "hello_err", "observe", "observation", "act", "act_result", "bring_forward",
     "bring_forward_done", "bring_back", "bring_back_done", "arm", "disarm", "arm_result", "stop", "stopped",
     "focus_changed", "user_activity", "overlay", "confirm_show", "confirm_reply", "listen", "listen_status",
-    "transcript", "heartbeat", "task_cancel", "task_cancelled", "apps", "apps_result",
+    "transcript", "audio_begin", "audio_frame", "audio_end", "heartbeat", "task_cancel", "task_cancelled",
+    "apps", "apps_result",
     "screen", "screen_result", "hit_test", "hit_result", "input", "input_result",  # vision-core v1.15
 ]  # fmt: skip
 Permission = Literal["granted", "denied", "not_determined"]
@@ -119,6 +120,7 @@ class ListenBody(Wire):
 
     utterance_id: UtteranceId
     op: ListenOp
+    stream: bool  # ADR 0088 (v1.23): stream this utterance's audio for cloud speech
 
 
 class ListenStatusBody(Wire):

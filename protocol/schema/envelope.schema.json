@@ -36,6 +36,7 @@
         "screen", "screen_result", "hit_test", "hit_result",
         "input", "input_result",
         "transcript",
+        "audio_begin", "audio_frame", "audio_end",
         "heartbeat"
       ]
     },

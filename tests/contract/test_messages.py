@@ -125,7 +125,7 @@ SCOPE = {
         "agent"),
     **dict.fromkeys(
         ["hello", "hello_ok", "hello_err", "heartbeat", "arm", "disarm", "arm_result", "stop", "stopped",
-         "transcript", "listen", "listen_status"],
+         "transcript", "listen", "listen_status", "audio_begin", "audio_frame", "audio_end"],
         "session"),
     **dict.fromkeys(["overlay", "focus_changed", "user_activity"], "any"),
 }  # fmt: skip

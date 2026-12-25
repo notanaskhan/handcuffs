@@ -76,6 +76,15 @@
       "$ref": "messages/transcript.schema.json"
     },
     {
+      "$ref": "messages/audio_begin.schema.json"
+    },
+    {
+      "$ref": "messages/audio_frame.schema.json"
+    },
+    {
+      "$ref": "messages/audio_end.schema.json"
+    },
+    {
       "$ref": "messages/heartbeat.schema.json"
     },
     {

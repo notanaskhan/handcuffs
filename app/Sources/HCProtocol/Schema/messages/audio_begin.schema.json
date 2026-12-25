@@ -1,0 +1,23 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://handcuffs.local/protocol/v1/messages/audio_begin.schema.json",
+  "title": "handcuffs protocol v1 audio_begin message",
+  "allOf": [
+    {
+      "$ref": "../envelope.schema.json"
+    },
+    {
+      "properties": {
+        "type": {
+          "const": "audio_begin"
+        },
+        "body": {
+          "$ref": "../defs.schema.json#/$defs/audio_begin"
+        },
+        "agent": {
+          "const": "agt_session"
+        }
+      }
+    }
+  ]
+}

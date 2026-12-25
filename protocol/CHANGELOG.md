@@ -179,3 +179,21 @@ Major version `v` lives in every message envelope (plan.md section 3). Additive 
   `input_result--integration-{events,stat,delete,contacts,reminders}`, `input_result--refused-no-access`; invalid
   `input--integration-{unknown-op,bad-minute,title-newline}`, `input_result--integration-http-link`; every
   `input` / `input_result` fixture carries `integration: null`.
+
+## v1.23 (cloud speech, ADR 0088)
+- Lockstep minor 23 (`PROTOCOL_MINOR`, Swift `ProtocolVersion.minor`); golden `hello` / `hello_ok` carry `minor: 23`.
+- `listen.stream` (required boolean): on `start`, the brain asks the client to stream this utterance's audio for
+  cloud speech (a streaming `[stt]` route in `cloud` mode, not Private mode); false on `end` / `cancel` and
+  whenever speech stays on this Mac. The client still transcribes on device in parallel (captions, fallback).
+- New client → brain types (session agent), sent only for a `stream: true` utterance and only after the client's
+  on-device voice detection heard speech:
+  - `audio_begin{utterance_id, keyterms}`: up to 50 keyterms of 1–40 characters, no control characters (app names;
+    first names only when Contacts is granted). Untrusted user data, never logged.
+  - `audio_frame{utterance_id, seq 0–100000, pcm}`: base64 of at most 80 ms of 16 kHz mono PCM16 (2560 bytes,
+    3416 characters); the first frames carry ~300 ms of pre-roll. Never logged or stored.
+  - `audio_end{utterance_id, dropped}`: the utterance's audio ended; `dropped` counts frames the client's bounded
+    queue dropped (oldest first) so audio never starves the heartbeat.
+- Fixtures: valid `listen--start-stream`, `audio_begin{,--no-keyterms}`, `audio_frame{,--short}`,
+  `audio_end{,--dropped}`; invalid `listen--stream-{string,missing}`, `audio_begin--{too-many-keyterms,
+  keyterm-newline,agent-scoped}`, `audio_frame--{too-long,not-base64,negative-seq,text-field}`,
+  `audio_end--dropped-missing`; every `listen` fixture carries `stream`.

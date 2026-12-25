@@ -39,9 +39,11 @@ def voice_route(load: Callable[[], RoutingConfig] = load_routing) -> VoiceRoute:
     return "on_device" if route.provider_name == ON_DEVICE else "not_on_device"
 
 
-def listen_message(utt: str, op: str, ts_ns: int) -> Listen:
+def listen_message(utt: str, op: str, ts_ns: int, *, stream: bool = False) -> Listen:
+    """ADR 0088: `stream` asks the client to send this utterance's audio (cloud speech); start only."""
+    body = ListenBody(utterance_id=utt, op=op, stream=stream and op == "start")  # type: ignore[arg-type]
     return Listen(v=WIRE_MAJOR, id=f"msg_{secrets.token_hex(12)}", agent=SESSION_AGENT, ts_ns=ts_ns,
-                  type="listen", body=ListenBody(utterance_id=utt, op=op))  # type: ignore[arg-type]  # fmt: skip
+                  type="listen", body=body)  # fmt: skip
 
 
 def is_voice(message: object) -> bool:
