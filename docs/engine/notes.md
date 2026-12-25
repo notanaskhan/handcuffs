@@ -76,3 +76,17 @@
   A reflex press the gate denies, holds or the user declines ends the task with that answer (no planner retry).
   Map texts inside a text field, text area, search field or combo box (up to 8 levels), or with an unreadable
   ancestry, are never sent.
+- 2026-12-26, Release 1 check pass 2 (branch lists-pass2, protocol v1.27). Fixes: two-row items (a title row and
+  a byline row as sibling rows, alternating shapes) merge, and the main action comes from the head row; a
+  list of single short links (×0.3) or a narrow list at the page's edge (×0.5) scores less, items showing
+  prices / times / ratings more (×1.5); positions need a real list (>= 3 items whose main action covers the
+  item, is the item or repeats; not navigation; not links inside running text; >= 12 % of the page unless
+  marked), else the planner's; extremes use the best list that shows the value (fast model when two such lists
+  are within 15 %). `map.beyond` (with `text`) finds named controls below the fold; Chrome reports their
+  frame clipped to the visible edge (zero height at the bottom), so the brain scrolls most of a page that way
+  and learns the page's scroll units from how far the visible elements moved. Off-screen only an exact name
+  counts. The actor clicks a wrapped link on its own text first (a two-line link's box centre is a gap where
+  only a wrapper answers and nothing happens: DuckDuckGo results were `noEffect`). A `stale` press looks again
+  once. Live (separate Chrome 1110x900 at x 0, 12 commands on 5 public sites): 11/12 right end states,
+  request -> first action p50 314 ms, p90 527 ms (Next with 2 scrolls 1.19 s). A Teams notification layer at
+  x >= 1114 on this Mac made every press there `stale` (the window at the point is not the target's: correct).

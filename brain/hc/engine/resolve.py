@@ -7,7 +7,8 @@ Only a whole simple command parses (one verb, one target; "and" / "then" / comma
 the planner's. Names match exact > starts with > contains > close spelling (>= 0.85); one clear winner needs a
 gap of 0.15 to the runner-up, otherwise the best 12 go to the fast model (hc.engine.pick). The map may hold
 named controls outside the visible part (v1.27 `beyond`): an exact name there still beats a visible
-"contains" (the caller scrolls to it first); among equally good names the one visible wins when it is alone.
+"contains" (the caller scrolls to it first), other names there don't count; among equally good names the one
+visible wins when it is alone.
 """
 
 import re
@@ -160,9 +161,12 @@ def typeable(e: MapElement) -> bool:
 
 
 def shown(e: MapElement, view: MapView | None) -> bool:
-    """Whether the element's centre is inside the visible part (unknown view: assumed visible)."""
+    """Whether the element's centre is inside the visible part (unknown view: assumed visible). Chromium
+    reports an off-screen element's frame clipped to the visible edge, zero high or wide: never shown."""
     if view is None:
         return True
+    if e.w <= 0 or e.h <= 0:
+        return False
     cx, cy = e.x + e.w / 2, e.y + e.h / 2
     return view.x <= cx <= view.x + view.w and view.y <= cy <= view.y + view.h
 
@@ -173,6 +177,8 @@ def match(name: str, elements: Sequence[MapElement], *, fields: bool = False,
     ok = typeable if fields else pressable
     pool = [e for e in elements if ok(e) and e.enabled and e.label]
     scored = [Scored(e, s, how) for e in pool if (got := score(name, e.label or "")) for s, how in [got]]
+    # outside the visible part only an exact name counts (a deep search also hits references and footers)
+    scored = [s for s in scored if s.how == "exact" or shown(s.element, view)]
     scored.sort(key=lambda s: (-s.score, not shown(s.element, view)))
     top = tuple(scored[:TOP])
     if not top:

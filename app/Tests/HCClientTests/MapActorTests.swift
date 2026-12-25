@@ -123,6 +123,31 @@ final class MapRig: @unchecked Sendable {
         #expect(moving.cu.sink.events.isEmpty)
     }
 
+    @Test func aLinkWrappedOverTwoLinesIsClickedOnItsOwnText() throws {
+        let rig = MapRig()
+        let ax = rig.ax
+        ax.add(60, role: "AXGroup", frame: AXRect(x: 100, y: 700, width: 600, height: 40))
+        ax.add(
+            70, role: "AXLink", title: "A long title", frame: AXRect(x: 100, y: 700, width: 600, height: 40),
+            parent: 60)
+        // the first line's text runs from 100 to 400, the second from 100 to 200: the box centre is a gap
+        ax.add(
+            71, role: "AXStaticText", frame: AXRect(x: 100, y: 700, width: 300, height: 20),
+            value: "A long title", parent: 70)
+        ax.controls = [10, 11, 12, 13, 70]
+        ax.hit = { x, y in
+            if y < 720, x < 400 { return 71 }
+            if y >= 720, x < 200 { return 71 }
+            return x >= 100 && x <= 700 && y >= 700 && y <= 740 ? 60 : nil
+        }
+        rig.version = rig.store.build(pid: CuRig.pid, text: nil, boxes: false)?.version ?? 0
+        rig.cu.sink.afterPost = { event in if !event.down { ax.setURL("https://example.test/story") } }
+        let done = try rig.act("click", "A long title", role: "AXLink")
+        #expect(done.status == .done)
+        let at = try #require(rig.cu.sink.events.first?.location)
+        #expect(ax.hit(at.x, at.y) == 71)  // never the wrapper between the lines
+    }
+
     @Test func anotherControlOverEveryPointIsCovered() throws {
         let rig = MapRig()
         rig.ax.add(

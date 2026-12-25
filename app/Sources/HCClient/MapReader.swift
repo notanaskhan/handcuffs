@@ -12,7 +12,7 @@ public struct MapReader: Sendable {
     static let findBudget = 400
     static let walkBudget = 1500
     static let passA: [MapSearchKey] = [.button, .link, .control, .textField]
-    static let beyondLimit = 40
+    static let beyondLimit = 60
 
     let ax: any MapAX
     let sleepMs: @Sendable (Int) -> Void
@@ -107,10 +107,17 @@ public struct MapReader: Sendable {
         guard let controls = controls(area, visible: snap.visible) else { return .busy }
         var nodes = controls
         if let text { nodes += named(area, text: text, have: Set(nodes)) }
-        if let text, beyond { nodes += namedBeyond(area, text: text, have: Set(nodes)) }
+        var beyondNodes: Set<AXNode> = []
+        if let text, beyond {
+            let found = namedBeyond(area, text: text, have: Set(nodes))
+            beyondNodes = Set(found)
+            nodes += found
+        }
         if boxes { nodes += plainBoxes(area, have: Set(nodes)) }
         snap.truncated = nodes.count > Self.limit
-        guard let read = elements(Array(nodes.prefix(Self.limit)), near: true) else { return .busy }
+        guard let read = elements(Array(nodes.prefix(Self.limit)), near: true, clipped: beyondNodes) else {
+            return .busy
+        }
         let assigned = Self.assignIds(read, previous: previous)
         snap.elements = assigned
         snap.controlsFingerprint = MapFingerprint.of(Array(assigned.prefix(controls.count)))
@@ -209,20 +216,31 @@ public struct MapReader: Sendable {
     }
 
     /// Pass B beyond (v1.27): controls (pass A's kinds) whose text contains `text`, also outside the visible
-    /// part, so an exact name below the fold is found and scrolled to. Never a field (its content is typed
-    /// text, never a name).
+    /// part, so an exact name below the fold is found and scrolled to. Chromium matches the search text on
+    /// any type (a link's text child), so each hit moves up to its control (<= 4 levels). Never a field (its
+    /// content is typed text, never a name).
     func namedBeyond(_ area: AXNode, text: String, have: Set<AXNode>) -> [AXNode] {
         let found =
-            ax.search(area, keys: Self.passA, text: text, visibleOnly: false, limit: Self.beyondLimit) ?? []
+            ax.search(area, keys: [.anyType], text: text, visibleOnly: false, limit: Self.beyondLimit) ?? []
         var out: [AXNode] = []
         var seen = have
-        for node in found where !seen.contains(node) {
-            let r = ax.read(node)
-            guard r.status == .ok, let role = r.role, !r.secure, !MapRoles.text.contains(role),
-                MapRoles.controls.contains(role) || role == "AXLink", !inField(node)
-            else { continue }
-            seen.insert(node)
-            out.append(node)
+        for hit in found {
+            var node: AXNode? = hit
+            for _ in 0..<5 {
+                guard let at = node else { break }
+                let r = ax.read(at)
+                guard r.status == .ok, let role = r.role else { break }
+                if r.role == "AXWebArea" { break }
+                if r.secure || MapRoles.text.contains(role) { break }
+                if MapRoles.controls.contains(role) || role == "AXLink" {
+                    if !seen.contains(at), !inField(at) {
+                        seen.insert(at)
+                        out.append(at)
+                    }
+                    break
+                }
+                node = ax.parent(at)
+            }
         }
         return out
     }
@@ -243,7 +261,10 @@ public struct MapReader: Sendable {
 
     /// One batched read per node; drops gone ones; nil when a read could not complete. `near`: also read
     /// each element's nearest named ancestor (the map build; the verifier's and refresh's passes skip it).
-    func elements(_ nodes: [AXNode], near withNear: Bool = false) -> [MapElement]? {
+    /// `clipped`: nodes found outside the visible part, whose frame Chromium reports clipped to the visible
+    /// edge (zero height or width there): they are kept so the brain knows which way to scroll.
+    func elements(_ nodes: [AXNode], near withNear: Bool = false, clipped: Set<AXNode> = []) -> [MapElement]?
+    {
         var out: [MapElement] = []
         var names: [AXNode: String?] = [:]
         for node in nodes {
@@ -253,7 +274,9 @@ public struct MapReader: Sendable {
             case .cannotComplete: return nil
             case .ok: break
             }
-            guard let role = r.role, let frame = r.frame, frame.isUsable else { continue }
+            guard let role = r.role, let frame = r.frame,
+                frame.isUsable || (clipped.contains(node) && frame.isClippedEdge)
+            else { continue }
             let (label, inferred) = label(node, r)
             var selected = r.selected
             if !r.secure, MapRoles.stateValued.contains(role), let v = ax.value(node, max: 4) {

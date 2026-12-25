@@ -30,7 +30,7 @@ VALUE_BONUS: Final = 1.5
 VALUE_SHARE: Final = 0.5
 REAL_WHY: Final = ("covering", "the item is the action", "repeats")
 REAL_SHARE: Final = 0.6
-AREA_SHARE: Final = 0.08  # an unmarked list covers at least this share of the page to be positional
+AREA_SHARE: Final = 0.12  # an unmarked list covers at least this share of the page to be positional
 PROSE_WORDS: Final = 4
 
 

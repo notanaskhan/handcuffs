@@ -86,7 +86,7 @@ def test_an_exact_name_below_the_fold_beats_a_visible_contains() -> None:
 
     b = MapBuilder()
     b.element("AXLink", "View history", 100, 200, 90, 20, group=None)
-    exact = b.element("AXLink", "History", 100, 2400, 60, 20, group=None)
+    exact = b.element("AXLink", "History", 100, 900, 60, 0, group=None)  # clipped to the bottom edge
     view = MapView(x=0, y=100, w=1200, h=800)
     got = match("History", b.body().elements, view=view)
     assert got.winner is not None and got.winner.id == exact and got.reason == "one exact match"
@@ -102,3 +102,14 @@ def test_of_two_exact_names_the_visible_one_wins() -> None:
     got = match("History", b.body().elements, view=view)
     assert got.winner is not None and got.winner.id == on and off != on
     assert match("History", b.body().elements).winner is None  # no view: ask
+
+
+def test_a_partial_name_below_the_fold_does_not_count() -> None:
+    from hc.wire.map import MapView
+
+    b = MapBuilder()
+    visible = b.element("AXLink", "View history", 1100, 281, 90, 20, group=None)
+    b.element("AXLink", "History of Dubai", 354, 960, 120, 0, group=None)  # clipped: off-screen
+    b.element("AXLink", "History and Traditions", 316, 960, 140, 0, group=None)
+    got = match("History", b.body().elements, view=MapView(x=0, y=100, w=1200, h=860))
+    assert got.winner is not None and got.winner.id == visible

@@ -94,7 +94,7 @@ async def test_the_first_result_on_an_article_hands_over() -> None:
 
 async def test_click_next_below_the_fold_scrolls_down_to_it_then_presses() -> None:
     before = page()
-    before.element("AXLink", "Next →", 600, 2600, 80, 24, group=None)  # found by the beyond search
+    before.element("AXLink", "Next →", 600, 1080, 80, 0, group=None)  # beyond: clipped to the bottom edge
     after = page()
     after.element("AXLink", "Next →", 600, 700, 80, 24, group=None)
     provider = FakeCu("stop")
@@ -109,6 +109,13 @@ async def test_click_next_below_the_fold_scrolls_down_to_it_then_presses() -> No
     scroll = run.link.of("input")[0].body.args
     assert scroll.direction == "down" and 1 <= scroll.amount <= 15
     assert pressed(run) == ["Next →"]
+
+
+async def test_a_stale_press_looks_again_once_and_presses() -> None:
+    inputs = [("refused", "stale", None, None, "judged_gone_no_twin"), ("done", None, outcome())]
+    run, provider = await go("click Continue", page(), inputs=inputs)
+    assert pressed(run) == ["Continue", "Continue"] and provider.sent == []
+    assert len(run.link.map_maps) == 2
 
 
 async def test_no_effect_hands_over_to_the_planner() -> None:
@@ -210,3 +217,22 @@ async def test_a_held_reflex_press_ends_with_the_gate_answer() -> None:
     b.element("AXButton", "Send", 500, 960, 120, 40, group=None)
     run, provider = await go("click Send", b, turns=("stop",))
     assert run.link.of("input") == [] and provider.sent == []  # not handed to the planner to ask again
+
+
+async def test_scroll_units_are_learnt_from_how_far_the_page_moved() -> None:
+    from hc.wire.map import MapView
+
+    def snap(shift: int) -> Any:
+        b = MapBuilder()
+        b.view = MapView(x=0, y=100, w=1000, h=800)
+        for i in range(5):
+            b.element("AXLink", f"Anchor {i}", 100, 300 + 100 * i - shift, 80, 20, group=None)
+        b.element("AXLink", "Next", 100, 900, 60, 0, group=None)  # clipped at the bottom
+        return b.body()
+
+    mem = reflex_target.Memory(keys=[])
+    first = reflex_target.toward(snap(0).elements[-1], snap(0), mem)
+    assert first.direction == "down" and first.amount == round(640 / reflex_target.PX_PER_UNIT)
+    moved = snap(first.amount * 40)  # this page moves 40 pt per unit
+    again = reflex_target.toward(moved.elements[-1], moved, mem)
+    assert again.amount == 15  # 640 pt at 40 pt per unit, capped

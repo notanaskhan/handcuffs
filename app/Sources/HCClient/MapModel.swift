@@ -179,6 +179,12 @@ extension AXRect {
         width.isFinite && height.isFinite && x.isFinite && y.isFinite && width > 0 && height > 0
     }
     var center: (x: Double, y: Double) { (x + width / 2, y + height / 2) }
+    /// v1.27: an off-screen element's frame as Chromium reports it, clipped to the visible edge (finite, one
+    /// side zero, the other positive).
+    var isClippedEdge: Bool {
+        width.isFinite && height.isFinite && x.isFinite && y.isFinite && width >= 0 && height >= 0
+            && (width > 0) != (height > 0)
+    }
 
     func intersection(_ o: AXRect) -> AXRect? {
         let x0 = max(x, o.x)

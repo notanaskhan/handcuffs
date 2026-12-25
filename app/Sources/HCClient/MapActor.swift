@@ -202,19 +202,36 @@ struct MapActor {
         InputPoint, AXNode
     )? {
         let fractions: [(Double, Double)] = [(0.5, 0.5), (0.25, 0.5), (0.75, 0.5), (0.5, 0.25), (0.5, 0.75)]
+        // a link wrapped over two lines: its box centre can fall between the lines, where only a wrapper
+        // answers and a click does nothing; first look for a point on the target's own text
+        let own: [(Double, Double)] = fractions + [(0.15, 0.25), (0.15, 0.75)]
         let parent = ax.parent(target)
-        func at(_ p: InputPoint) -> AXNode? {
+        func at(_ p: InputPoint, strict: Bool) -> AXNode? {
             let hit = hitAt(pid, p.x, p.y)
+            if strict { return within(hit, target) ? target : nil }
             if accepts(hit, target, parent) { return target }
             return twin(hit, judged, box)
         }
-        for (fx, fy) in fractions {
-            let p = InputPoint(x: box.x + box.width * fx, y: box.y + box.height * fy)
-            guard let first = at(p) else { continue }
-            world.sleepMs(Self.pointGapMs)
-            if let second = at(p), second == first { return (p, second) }
+        for (strict, list) in [(true, own), (false, fractions)] {
+            for (fx, fy) in list {
+                let p = InputPoint(x: box.x + box.width * fx, y: box.y + box.height * fy)
+                guard let first = at(p, strict: strict) else { continue }
+                world.sleepMs(Self.pointGapMs)
+                if let second = at(p, strict: strict), second == first { return (p, second) }
+            }
         }
         return nil
+    }
+
+    /// The hit is the target or one of its descendants (<= 4 levels: text inside a link).
+    func within(_ hit: AXNode?, _ target: AXNode) -> Bool {
+        var node = hit
+        for _ in 0..<5 {
+            guard let at = node else { return false }
+            if at == target { return true }
+            node = ax.parent(at)
+        }
+        return false
     }
 
     /// A re-rendered copy of the target answering at the point: the hit (or one of its two parents) with the

@@ -50,9 +50,8 @@ PX_PER_UNIT: Final = 120  # one scroll unit (3 wheel lines) moves a page about t
 class Memory:
     keys: list[str]
     last: tuple[str, str] | None = None  # the last target's (role, label), for "that"
-    toward: tuple[str, int, int] | None = (
-        None  # the last scroll to a named target: (key, its y, signed units)
-    )
+    # the last scroll toward a named target: (the visible tops then, signed units)
+    toward: tuple[dict[tuple[str, str], int], int] | None = None
 
 
 _memory: OrderedDict[tuple[str, str, str], Memory] = OrderedDict()
@@ -184,20 +183,34 @@ async def _item(runner: Any, settings: Any, said: str, reflex: Reflex, snap: Map
 
 
 def toward(e: MapElement, snap: MapResultBody, mem: Memory) -> Scroll:
-    """A scroll that brings `e` to the middle of the visible part (the units learnt from the last scroll)."""
+    """A scroll that brings `e` toward the middle of the visible part. The page's units are learnt from how
+    far the visible elements moved on the last scroll (an off-screen frame is clipped to the edge, so the
+    target itself tells nothing until it shows)."""
     view = snap.view
     assert view is not None  # shown() is True without a view
-    d = (e.y + e.h / 2) - (view.y + view.h / 2)
-    key = f"{e.role}:{e.label}"
-    if mem.toward is not None and mem.toward[0] == key and mem.toward[2] != 0:
-        moved = mem.toward[1] - e.y  # how far the last scroll moved it
-        per = abs(moved) / abs(mem.toward[2]) if moved * mem.toward[2] > 0 else PX_PER_UNIT
-    else:
-        per = PX_PER_UNIT
+    per: float = PX_PER_UNIT
+    now = _anchors(snap)
+    if mem.toward is not None and mem.toward[1] != 0:
+        before, units = mem.toward
+        moved = sorted(before[k] - y for k, y in now.items() if k in before)
+        if moved and moved[len(moved) // 2] * units > 0:
+            per = abs(moved[len(moved) // 2]) / abs(units)
     per = max(20.0, min(400.0, per))
+    d = (e.y + e.h / 2) - (view.y + view.h / 2)
+    if e.w <= 0 or e.h <= 0:  # clipped to the visible edge (its real place unknown): most of a page that way
+        d = (0.8 * view.h) * (1 if e.y + e.h / 2 >= view.y + view.h / 2 else -1)
     units = max(1, min(15, round(abs(d) / per)))
-    mem.toward = (key, e.y, units if d > 0 else -units)
-    return Scroll(key, "down" if d > 0 else "up", units)
+    mem.toward = (now, units if d > 0 else -units)
+    return Scroll(f"{e.role}:{e.label}", "down" if d > 0 else "up", units)
+
+
+def _anchors(snap: MapResultBody) -> dict[tuple[str, str], int]:
+    """Visible, uniquely labelled elements and their tops (to measure a scroll)."""
+    seen: dict[tuple[str, str], list[int]] = {}
+    for x in snap.elements:
+        if x.label and resolve.shown(x, snap.view):
+            seen.setdefault((x.role, x.label), []).append(x.y)
+    return {k: ys[0] for k, ys in seen.items() if len(ys) == 1}
 
 
 def remember(runner: Any, snap: MapResultBody, e: MapElement) -> None:

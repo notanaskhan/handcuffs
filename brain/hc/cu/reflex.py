@@ -94,8 +94,8 @@ async def _run(runner: Runner, settings: Any, task: str, reflex: Any, trace: Tra
         return got
 
     snap = await mapped()
-    dismissed = False
-    for _ in range(SCROLLS + 2):
+    dismissed = restaled = False
+    for _ in range(SCROLLS + 3):
         if snap is None or session.stopped:
             trace.end = "stopped" if session.stopped else "no_map"
             return None
@@ -135,6 +135,10 @@ async def _run(runner: Runner, settings: Any, task: str, reflex: Any, trace: Tra
             trace.end = "done"
             reflex_target.remember(runner, snap, plan.element)
             return Finish(Verb.DONE, DONE.get(outcome.effect_seen, "Done."))
+        if getattr(runner.last_sent, "reason", None) == "stale" and not restaled:
+            restaled = True  # the page moved between the map and the press (nothing was posted): look again
+            snap = await mapped()
+            continue
         if getattr(runner.last_sent, "reason", None) == "covered" and not dismissed:
             dismissed = True
             snap = await mapped()

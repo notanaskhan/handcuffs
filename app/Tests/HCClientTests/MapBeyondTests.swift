@@ -11,10 +11,13 @@ import Testing
     func scene() -> FakeMapAX {
         let ax = FakeMapAX()
         ax.add(10, role: "AXLink", title: "View history")
-        ax.add(11, role: "AXLink", title: "Next", frame: AXRect(x: 100, y: 1500, width: 60, height: 20))
+        // Chromium clips an off-screen frame to the visible edge: zero height at the bottom (y 900)
+        ax.add(11, role: "AXLink", frame: AXRect(x: 100, y: 900, width: 60, height: 0))
+        ax.add(13, role: "AXStaticText", value: "Next →", parent: 11)  // Chromium: the text child matches
         ax.add(12, role: "AXTextField", title: "Note", frame: AXRect(x: 100, y: 1600, width: 200, height: 20))
+        ax.add(14, role: "AXStaticText", value: "Next week", parent: 12)  // typed text: never listed
         ax.controls = [10]
-        ax.beyond["Next"] = [11, 12]
+        ax.beyond["Next"] = [13, 14]
         return ax
     }
 
@@ -27,10 +30,18 @@ import Testing
 
     @Test func beyondFindsANamedLinkBelowTheFoldButNeverAField() throws {
         let snap = try #require(built(scene(), beyond: true))
-        #expect(snap.elements.map(\.label) == ["View history", "Next"])
+        #expect(snap.elements.map(\.label) == ["View history", "Next →"])
         #expect(snap.beyond)
         let next = try #require(snap.elements.last)
-        #expect(next.frame.y > (snap.visible?.y ?? 0) + (snap.visible?.height ?? 0))
+        #expect(next.frame.height == 0 && next.frame.y == 900)
+    }
+
+    @Test func aClippedFrameIsKeptOnlyForBeyondHits() throws {
+        let ax = scene()
+        ax.add(15, role: "AXButton", title: "Flat", frame: AXRect(x: 0, y: 300, width: 50, height: 0))
+        ax.controls = [10, 15]
+        let snap = try #require(built(ax, beyond: true))
+        #expect(!snap.elements.map(\.label).contains("Flat"))
     }
 
     @Test func withoutBeyondOnlyTheVisiblePartIsSearched() throws {

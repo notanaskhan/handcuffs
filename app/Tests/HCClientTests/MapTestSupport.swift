@@ -23,7 +23,7 @@ final class FakeMapAX: MapAX, @unchecked Sendable {
     var statics: [Int] = []
     var parentReads = 0
     var named: [String: [Int]] = [:]
-    /// v1.27 pass B beyond: the controls containing a text anywhere on the page (visibleOnly false)
+    /// v1.27 pass B beyond: the nodes containing a text anywhere on the page (visibleOnly false)
     var beyond: [String: [Int]] = [:]
     var focusedID: Int?
     var hit: (Double, Double) -> Int? = { _, _ in nil }
