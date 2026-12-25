@@ -64,4 +64,47 @@ import Testing
             CuHit.element(hit: nil, app: axn(0), x: 5000, y: 5000, read: tree.read, actions: { _ in [] })
                 == nil)
     }
+
+    // security review 2026-12-25: geometry never guesses under a clickable overlay, never from no answer, and
+    // looks only in the frontmost window
+
+    @Test func noAnswerIsNeverReplacedByGeometry() {
+        #expect(
+            CuHit.element(hit: nil, app: axn(0), x: 1445, y: 135, read: tree.read, actions: { _ in [] })
+                == nil)
+    }
+
+    @Test func theGranolaLikeSiblingContainerStillGivesWayToTheButton() {
+        // only the button itself lists AXPress: the pick and the clickable element agree
+        let got = CuHit.element(
+            hit: axn(4), app: axn(0), x: 1445, y: 135, read: tree.read,
+            actions: { $0 == axn(6) ? ["AXPress"] : [] })
+        #expect(got == axn(6))
+    }
+
+    @Test func aClickableOverlayAtThePointKeepsTheAnswer() {
+        // a transparent overlay with its own click handler over the header, bigger than the button
+        var overlaid = tree
+        overlaid.reads[3] = .init(
+            role: "AXGroup", frame: Self.rect(300, 113, 1200, 840), children: [axn(4), axn(5), axn(7)])
+        overlaid.reads[7] = .init(role: "AXGroup", frame: Self.rect(1300, 113, 200, 60), children: [])
+        let got = CuHit.element(
+            hit: axn(4), app: axn(0), x: 1445, y: 135, read: overlaid.read,
+            actions: { $0 == axn(7) || $0 == axn(6) ? ["AXPress"] : [] })
+        #expect(got == axn(4))
+    }
+
+    @Test func onlyTheFrontmostWindowIsSearched() {
+        // a second window behind, listed first, with a smaller element at the same point
+        var two = tree
+        two.reads[0] = .init(role: "AXApplication", frame: nil, children: [axn(1), axn(8), axn(2)])
+        two.reads[8] = .init(role: "AXWindow", frame: Self.rect(1300, 100, 400, 400), children: [axn(9)])
+        two.reads[9] = .init(role: "AXButton", frame: Self.rect(1440, 130, 10, 10), children: [])
+        let front = CuHit.element(
+            hit: axn(4), app: axn(0), x: 1445, y: 135, front: axn(2), read: two.read, actions: { _ in [] })
+        #expect(front == axn(6))
+        let listed = CuHit.element(
+            hit: axn(4), app: axn(0), x: 1445, y: 135, read: two.read, actions: { _ in [] })
+        #expect(listed == axn(9))  // unreadable front window: the first the app lists (front to back)
+    }
 }

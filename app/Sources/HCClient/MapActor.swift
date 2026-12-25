@@ -14,6 +14,8 @@ struct MapActor {
     static let eventGapMs = 15
     static let focusWaitMs = 500
     static let chunkUnits = 16
+    /// The re-check right before the button goes down must finish within this, or the click is stale.
+    static let stillMaxMs = 100
 
     struct Done: Equatable {
         var status: InputStatus
@@ -222,14 +224,32 @@ struct MapActor {
         return nil
     }
 
+    /// The raw hit-test answer is the target, one of its descendants (≤ 4 levels: text inside a link), or one
+    /// of its ancestors (≤ 4 levels) that lists no AXPress of its own and whose frame holds the target's
+    /// (Chromium often answers with a wrapper). No answer, or anything else, is not the target.
     func accepts(_ hit: AXNode?, _ target: AXNode, _ parent: AXNode?) -> Bool {
         guard let hit else { return false }
-        if hit == target || hit == parent { return true }
+        if hit == target { return true }
         var up = ax.parent(hit)
         for _ in 0..<4 {
-            guard let at = up else { return false }
+            guard let at = up else { break }
             if at == target { return true }
             up = ax.parent(at)
+        }
+        guard let targetFrame = ax.read(target).frame else { return false }
+        var above = parent
+        for _ in 0..<4 {
+            guard let at = above else { return false }
+            if at == hit {
+                let r = ax.read(at)
+                guard r.status == .ok, let f = r.frame, ax.actions(at)?.contains("AXPress") != true else {
+                    return false
+                }
+                return f.x <= targetFrame.x + 0.5 && f.y <= targetFrame.y + 0.5
+                    && f.x + f.width >= targetFrame.x + targetFrame.width - 0.5
+                    && f.y + f.height >= targetFrame.y + targetFrame.height - 0.5
+            }
+            above = ax.parent(at)
         }
         return false
     }
@@ -247,7 +267,9 @@ struct MapActor {
         guard input.posted(input.ledger.motion(.move, at: point, pid: pid)) else { return .failed }
         world.sleepMs(Self.eventGapMs)
         if let refusal = input.held(passed) { return refusal }
-        if !still() { return .stale }  // the element changed under the pointer: nothing goes down
+        // the element changed under the pointer, or the re-check took too long to still hold: nothing goes down
+        let s0 = nowMs()
+        if !still() || nowMs() - s0 > Self.stillMaxMs { return .stale }
         var stamp: Int64?
         let down = input.ledger.down(
             .button(.left), pid: pid, agent: passed.agent, at: point, clickState: 1, started: &stamp)

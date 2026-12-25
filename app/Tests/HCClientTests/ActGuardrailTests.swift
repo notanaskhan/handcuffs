@@ -31,7 +31,7 @@ struct ActGuardrailTests {
         }
         let sink = hits("Real" + "EventSink(", files)
         // live map: the smoke probe (an executable, never bundled) posts on its own self-made target
-        if !sink.isSubset(of: ["HCClient/ClientApp.swift", "hc-map-check/MapProbe.swift"]) {
+        if !sink.isSubset(of: ["HCClient/ClientApp.swift", "hc-map-check/main.swift"]) {
             found.append("real sink in \(sink.sorted())")
         }
         return found

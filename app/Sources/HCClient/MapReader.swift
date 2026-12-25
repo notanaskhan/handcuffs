@@ -282,16 +282,16 @@ public struct MapReader: Sendable {
     /// (no fake lines or reordered text inside the brain's fence; the wire schema rejects them too).
     static func notText(_ s: Unicode.Scalar) -> Bool {
         let v = s.value
-        return v < 0x20 || (0x7f...0x9f).contains(v) || (0x200b...0x200f).contains(v)
-            || (0x2028...0x202e).contains(v)
+        return v < 0x20 || (0x7f...0x9f).contains(v) || v == 0x061c || v == 0x180e
+            || (0x200b...0x200f).contains(v) || (0x2028...0x202e).contains(v) || (0x2060...0x2064).contains(v)
             || (0x2066...0x2069).contains(v) || v == 0xfeff
     }
 
-    /// Whether a text field, text area or password field is `node` or one of its three nearest ancestors (its
+    /// Whether a text field, text area or password field is `node` or one of its eight nearest ancestors (its
     /// text is typed content, never a label or a search hit).
     func inField(_ node: AXNode) -> Bool {
         var current: AXNode? = node
-        for _ in 0..<4 {
+        for _ in 0..<9 {  // rich-text editors nest their text deep
             guard let at = current else { return false }
             let r = ax.read(at)
             if r.secure || MapRoles.text.contains(r.role ?? "") { return true }

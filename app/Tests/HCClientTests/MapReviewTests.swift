@@ -206,3 +206,54 @@ import Testing
         #expect(snap.elements.map(\.label) == ["Card"])
     }
 }
+
+/// Security review 2026-12-25: the map path accepts only the raw hit-test answer: the target, a descendant, a
+/// plain wrapper around it, or an identical re-rendered copy; nothing else and no answer are `covered`.
+@Suite struct MapHitTests {
+    @Test func aTransparentOverlayOrNoAnswerIsCovered() throws {
+        let overlay = MapRig()
+        overlay.ax.add(95, role: "AXGroup", frame: AXRect(x: 0, y: 500, width: 1200, height: 120))
+        overlay.ax.hit = { _, _ in 95 }  // a sibling overlay without AXPress over the button
+        let covered = try overlay.act("click", "Continue", role: "AXButton")
+        #expect(covered.reason == .covered && overlay.cu.sink.events.isEmpty)
+        let link = MapRig()
+        link.ax.add(
+            94, role: "AXLink", title: "Win a prize", frame: AXRect(x: 100, y: 540, width: 200, height: 30))
+        link.ax.hit = { _, _ in 94 }
+        #expect(try link.act("click", "Continue", role: "AXButton").reason == .covered)
+        let none = MapRig()
+        none.ax.hit = { _, _ in nil }
+        #expect(try none.act("click", "Continue", role: "AXButton").reason == .covered)
+    }
+
+    @Test func aPlainWrapperAroundTheTargetIsAcceptedAClickableOneIsNot() throws {
+        func rig(wrapperPress: Bool) -> MapRig {
+            let rig = MapRig()
+            rig.ax.add(
+                96, role: "AXGroup", frame: AXRect(x: 90, y: 690, width: 300, height: 60),
+                actions: wrapperPress ? ["AXPress"] : nil)
+            rig.ax.add(
+                97, role: "AXButton", title: "Book", frame: AXRect(x: 100, y: 700, width: 200, height: 30),
+                parent: 96)
+            rig.ax.lock.withLock { rig.ax.controls = [10, 11, 12, 13, 97] }
+            rig.version = rig.store.build(pid: CuRig.pid, text: nil, boxes: false)?.version ?? 0
+            rig.ax.hit = { _, _ in 96 }  // Chromium answered with the wrapper
+            return rig
+        }
+        let plain = rig(wrapperPress: false)
+        let done = try plain.act("click", "Book", role: "AXButton", expected: "any")
+        #expect(done.status == .done && plain.cu.sink.events.count == 2)
+        let clickable = rig(wrapperPress: true)
+        #expect(try clickable.act("click", "Book", role: "AXButton").reason == .covered)
+    }
+
+    @Test func aReCheckThatRunsTooLongIsStale() throws {
+        let rig = MapRig()
+        let clock = rig.clock
+        let sink = rig.cu.sink
+        let ax = rig.ax
+        ax.readHook = { id in if id == 11, !sink.motions.isEmpty { clock.sleep(150) } }  // a hung app
+        let done = try rig.act("click", "Continue", role: "AXButton")
+        #expect(done.reason == .stale && sink.events.isEmpty)
+    }
+}

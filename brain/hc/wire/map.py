@@ -23,7 +23,7 @@ Route = Literal["click", "click_point2", "keys", "type"]
 ElementId = Annotated[int, Field(ge=1, le=65535)]
 MapVersion = Annotated[int, Field(ge=0, le=2147483647)]
 # no control, C1, bidi or zero-width characters (no fake lines or reordered text inside a fence)
-NOT_TEXT = r"\x00-\x1f\x7f-\x9f​-‏‪-‮⁦-⁩﻿"
+NOT_TEXT = r"\x00-\x1f\x7f-\x9f\u061c\u180e\u200b-\u200f\u2028-\u202e\u2060-\u2064\u2066-\u2069\ufeff"
 Label = Annotated[str, StringConstraints(min_length=1, max_length=120, pattern=rf"^[^{NOT_TEXT}]+$")]
 Coord = Annotated[int, Field(ge=-100000, le=100000)]
 Size = Annotated[int, Field(ge=0, le=100000)]

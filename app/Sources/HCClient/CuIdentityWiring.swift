@@ -8,6 +8,7 @@ enum CuIdentityWiring {
     static let timeout = 0.1
     static let chainDepth = 12
     static let batch = RealAXBatchRead()
+    static let front = RealMapAX()  // the focused / main window read (read-only)
 
     /// The element at the point: the hit-test's answer when it contains the point, else found by geometry
     /// (CuHit: an app whose hit-test answers with its menu bar).
@@ -20,7 +21,7 @@ enum CuIdentityWiring {
         let app = ax.application(pid: pid)
         try? ax.setTimeout(app, seconds: timeout)
         return CuHit.element(
-            hit: found, app: app, x: point.x, y: point.y,
+            hit: found, app: app, x: point.x, y: point.y, front: front.focusedWindow(app),
             read: { node in
                 batch.read(node, maxChildren: CuHit.maxChildren, timeout: timeout).map {
                     CuHit.Read(role: $0.role, frame: $0.frame, children: $0.children)

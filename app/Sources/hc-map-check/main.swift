@@ -1,6 +1,7 @@
 import Foundation
-
-@testable import HCClient
+@_spi(MapProbe) import HCClient
+import HCInput
+import HCStop
 
 // Live map smoke on a self-made target (tools/engine_smoke.sh). Usage:
 //   hc-map-check <pid> [--boxes] [kind:expect:label[:text]]...
@@ -18,4 +19,16 @@ for arg in args.dropFirst() where arg != "--boxes" {
         MapProbe.Step(
             label: parts[2], kind: parts[0], expect: parts[1], text: parts.count > 3 ? parts[3] : nil))
 }
-MapProbe.run(pid: pid, boxes: args.contains("--boxes"), steps: steps) { print($0) }
+// its own process: its own latch, Live state, arm tag and ledger on the real sink (self-made targets only)
+let latch = StopLatch()
+let arming = LiveArming()
+_ = arming.tryArm()
+let armTag = ArmTag()
+_ = armTag.setOnce("msg_mapprobe0001")
+let ledger = StopRelease.ledger(
+    sink: RealEventSink(), latch: latch, processStart: ProcessFacts.processStart(pid:),
+    isLive: { arming.isLive })
+MapProbe.run(
+    latch: latch, arming: arming, armTag: armTag, ledger: ledger, pid: pid, boxes: args.contains("--boxes"),
+    steps: steps
+) { print($0) }

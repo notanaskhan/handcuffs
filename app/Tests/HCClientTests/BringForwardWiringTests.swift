@@ -24,7 +24,7 @@ extension HCClientTests {
             ("Focus" + "Lease(", ["HCClient/ClientApp.swift"]),
             ("Hold" + "Slot(", ["HCClient/ClientApp.swift"]),
             // live map smoke probe: its own process (an executable, never bundled), its own arm tag
-            ("Arm" + "Tag(", ["HCClient/ClientApp.swift", "hc-map-check/MapProbe.swift"]),
+            ("Arm" + "Tag(", ["HCClient/ClientApp.swift", "hc-map-check/main.swift"]),
             ("Sleep" + "Gap(", ["HCClient/ClientApp.swift"]),
             ("Hold" + "Record(", ["HCReach/BringForward.swift"]),
         ]
