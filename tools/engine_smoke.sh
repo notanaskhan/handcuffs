@@ -5,6 +5,7 @@
 #   tools/engine_smoke.sh [scratch-dir]
 #   PAGE=results.html tools/engine_smoke.sh   # reflexes: the brain's Lists and Resolver on the real map
 #   PAGE=forms.html tools/engine_smoke.sh     # forms: suggestions, dropdowns, checkboxes, dates, a password
+#   PAGE='profile.html?shape=b' tools/engine_smoke.sh  # one "fill ..." request; shapes a-d
 set -u
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 SCRATCH="${1:-/private/tmp/claude-501/hc-engine-smoke}"
@@ -36,6 +37,11 @@ if [ "$PAGE" = "forms.html" ]; then
     "set the return date to 7 February" "set check-out to 3 March" "type hunter2 in Password")
   exit $?
 fi
+case "$PAGE" in profile.html*)  # PAGE='profile.html?shape=a' (a-d: the date-of-birth and gender shapes)
+  (cd "$ROOT" && uv run --locked python tools/engine_forms_smoke.py "$ROOT/app/.build/debug/hc-map-check" \
+    "$BROWSER" "fill first name Anas, last name Khan, gender male, date of birth 3 January 1990")
+  exit $?;;
+esac
 if [ "$PAGE" = "results.html" ]; then
   (cd "$ROOT" && uv run --locked python tools/engine_reflex_smoke.py "$ROOT/app/.build/debug/hc-map-check" \
     "$BROWSER" "$FLAG" "select the first option" "the cheapest" "select the second option" "the earliest" \

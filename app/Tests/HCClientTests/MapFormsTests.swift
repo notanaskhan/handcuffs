@@ -106,6 +106,33 @@ import Testing
         #expect(ups(r).count == 2)
     }
 
+    @Test func anExactItemScrolledOutOfALongMenuIsTypedOnTheSelect() throws {
+        let r = rig(
+            { ax in
+                ax.add(
+                    20, role: "AXPopUpButton", title: "Year",
+                    frame: AXRect(x: 100, y: 600, width: 80, height: 20),
+                    value: "Year")
+            }, controls: [20])
+        let ax = r.ax
+        let typed = Locked<String>("")
+        r.cu.sink.afterPost = { e in
+            if e.input == .button(.left), !e.down {
+                ax.setFocus(20)
+                ax.add(30, role: "AXMenu", frame: AXRect(x: 90, y: 595, width: 160, height: 100), parent: 2)
+                ax.add(
+                    31, role: "AXMenuItem", title: "1990",  // below the rows the menu shows
+                    frame: AXRect(x: 90, y: 1400, width: 160, height: 24), parent: 30)
+            }
+            if e.down, !e.text.isEmpty {
+                typed.set(typed.get() + String(decoding: e.text, as: UTF16.self))
+                if typed.get() == "1990" { ax.setValue(20, "1990") }
+            }
+        }
+        let done = try r.act("choose", "Year", role: "AXPopUpButton", expected: "control", text: "1990")
+        #expect(done.outcome?.outcome == .confirmed && typed.get() == "1990" && ups(r).count == 1)
+    }
+
     @Test func aDropdownWithoutTheValueIsClosedAndNoEffect() throws {
         let r = rig(
             { ax in

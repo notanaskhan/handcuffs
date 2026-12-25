@@ -202,3 +202,23 @@
   select 890 ms (menu fade ~500 ms), custom listbox 540 ms, checkbox / radio / switch 220 ms (already set: 23 ms,
   nothing pressed), native date 270 ms, typed date 280 ms, calendar pickers 1.8 s (1 month) and 3.1 s (3
   months); a password field is never a target and `choose` / `type` on one is refused `secure_field`.
+- 2026-12-26, forms after the security review (HIGH): the client presses a list option itself only when it is
+  an exact native menu item the menu shows; any other match is left showing (`uncertain` + `dialog`) and the
+  brain presses it as its own gated `map_act` (hc.cu.form_options: option-like roles near the control only, its
+  own label and near words judged; an uncertain effectful press ends UNSURE). An exact item scrolled out of a
+  long native menu (years) is chosen by closing the menu and typing its name on the focused select (its own
+  type-ahead, never Return), then the value must read as that name. Planner `choose` / `set` refuse other roles;
+  `choose` into a search box types plainly.
+- Fill requests ("fill first name Anas, last name Khan, gender male, date of birth 3 January 1990",
+  hc.cu.form_fill): one gated step per part in order, no planner turn; the field words are the longest start of
+  the part naming a control's label or a radio / select group's `near` (fieldset legend). Radios by group ->
+  `set on` the value's radio; three selects (day / month / year, by their names else in order; month by name,
+  then short name, then number); one date field -> `choose` ISO (masked text by placeholder, native date
+  segments, a read-only field's calendar: month / year selects when the picker has them, else arrows). The
+  first part that fails stops with "Stopped at <field>: <why> (filled ...)".
+- Gate finding (not changed: what the agent may do alone is the human's call): picking a 4-digit number in a
+  select named "Year" reads as money (`always_confirm.spend`, the "/year" price reading), so a date-of-birth
+  year select asks the user first; a date field (`choose` of an ISO day) doesn't.
+- Live (tools/engine_smoke.sh, probe as its own gate): forms page 13/13; profile shapes a-d (three selects +
+  radios, masked MM/DD/YYYY + gender select, native date + radios, read-only calendar with month / year selects
+  + gender select) 4/4 filled right, 2.9-6.0 s for four parts (text fields ~0.6 s each waiting for a list).

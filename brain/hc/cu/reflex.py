@@ -26,7 +26,7 @@ from typing import Any, Final
 
 from hc.core.action import Verb
 from hc.core.ids import TurnId
-from hc.cu import form_dates, form_options, hints, map_run, reflex_back, reflex_target, unchanged
+from hc.cu import form_dates, form_fill, form_options, hints, map_run, reflex_back, reflex_target, unchanged
 from hc.cu.actions import CuAction
 from hc.cu.calls import Runner, capture
 from hc.engine import consent, resolve
@@ -39,7 +39,9 @@ from hc.session.follow_ups import said as own_words
 from hc.session.task_loop import Finish
 from hc.wire.map import MapResultBody
 
-RUNS: Final = frozenset({"press", "press_item", "extreme", "focus", "type", "that", "back", "choose", "set"})
+RUNS: Final = frozenset(
+    {"press", "press_item", "extreme", "focus", "type", "that", "back", "choose", "set", "fill"}
+)
 SCROLLS: Final = 4
 TOOL: Final = "reflex"
 DELETE_WORDS: Final = frozenset({"delete", "remove", "erase", "discard", "trash", "unsubscribe"})
@@ -104,6 +106,11 @@ async def _run(runner: Runner, settings: Any, task: str, reflex: Any, trace: Tra
         trace.map_ms += int((time.monotonic() - began) * 1000)
         return got
 
+    if reflex.kind == "fill":  # one gated step per part, in order; the first that fails stops the run
+        trace.end = "fill"
+        filled = await form_fill.run(runner, settings, reflex.parts, lambda **kw: look(runner, **kw))
+        trace.end = "done" if filled.verb is Verb.DONE else "stopped"
+        return filled
     snap = await mapped()
     agent = str(session.agent.id)
     if (reflex.kind == "back" or reflex.correction) and reflex_back.typing_focus(snap):
@@ -159,14 +166,14 @@ async def _run(runner: Runner, settings: Any, task: str, reflex: Any, trace: Tra
             return Finish(Verb.FAIL, got.text)
         if plan.kind == "choose" and plan.text and form_options.shown(outcome):
             trace.end = "option"  # the list is showing: its option is pressed as its own gated step
-            done = await form_options.press(runner, plan.element, plan.text, lambda v: look(runner, text=v))
-            trace.end = "done" if done is not None and done.verb is Verb.DONE else "handed_over"
-            return done
+            picked = await form_options.press(runner, plan.element, plan.text, lambda v: look(runner, text=v))
+            trace.end = "done" if picked is not None and picked.verb is Verb.DONE else "handed_over"
+            return picked
         if (day := _date(plan)) is not None and outcome is not None and outcome.outcome == "no_effect":
             trace.end = "calendar"  # the field ignored typing: work its calendar picker
-            done = await form_dates.calendar(runner, plan.element, day, lambda: look(runner, boxes=True))
-            trace.end = "done" if done is not None else "handed_over"
-            return done
+            dated = await form_dates.calendar(runner, plan.element, day, lambda: look(runner, boxes=True))
+            trace.end = "done" if dated is not None else "handed_over"
+            return dated
         if outcome is not None and outcome.outcome == "confirmed":
             trace.end = "done"
             reflex_target.remember(runner, snap, plan.element)

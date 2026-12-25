@@ -11,6 +11,8 @@ struct MapOption: Equatable {
     var score: Int
     /// The option's name is the value itself (folded).
     var exact: Bool = false
+    /// A native menu item inside the menu's shown rows (a long menu scrolls; the rest can't be clicked).
+    var reachable: Bool = true
 }
 
 /// Security review HIGH (2026-12-26): the client presses an option itself only when it is an item of an open
@@ -59,17 +61,23 @@ extension MapActor {
                 outcome: typed ? .confirmed : .noEffect, effect: typed ? .text : .none,
                 verifyMs: nowMs() - v0)
         }
-        return handOver(option, el, snap, passed, pid, &timings, since: v0)
+        return handOver(option, el, judged, snap, passed, pid, &timings, since: v0)
     }
 
     /// An exact native menu item is pressed here; anything else is left showing for the brain's gated press
     /// (a native menu without an exact item is closed: the brain can't see its items).
     func handOver(
-        _ option: MapOption, _ el: MapElement, _ snap: MapSnapshot, _ passed: CuChecks.Passed, _ pid: Int32,
+        _ option: MapOption, _ el: MapElement, _ judged: MapJudged, _ snap: MapSnapshot,
+        _ passed: CuChecks.Passed, _ pid: Int32,
         _ timings: inout MapTimings, since v0: Int
     ) -> Verdict {
-        if option.menu, option.exact {
+        if option.menu, option.exact, option.reachable {
             return pressOption(option, control: el, snap, passed, pid, &timings, since: v0)
+        }
+        // scrolled out of the long menu: close it, type its name on the select
+        if option.menu, option.exact {
+            _ = key("escape", passed, pid)
+            return typeAhead(option.label, el, judged: judged, passed, pid, since: v0)
         }
         if option.menu {
             _ = key("escape", passed, pid)
@@ -97,7 +105,7 @@ extension MapActor {
             _ = key("escape", passed, pid)  // close what the click opened; nothing was chosen
             return Verdict(outcome: .noEffect, verifyMs: nowMs() - v0)
         }
-        return handOver(option, el, snap, passed, pid, &timings, since: v0)
+        return handOver(option, el, judged, snap, passed, pid, &timings, since: v0)
     }
 
     /// Whether the field says it has a list (a combo box, a popup or autocomplete attribute).
@@ -135,18 +143,21 @@ extension MapActor {
     {
         var out: [MapOption] = []
         if ["AXPopUpButton", "AXComboBox", "AXMenuButton"].contains(el.role) {
-            for (n, item) in menuItems(pid).enumerated() {
+            let (menu, items) = openMenu(pid)
+            for (n, item) in items.enumerated() {
                 let r = ax.read(item)
                 guard r.status == .ok, !r.secure, r.enabled != false, let f = r.frame, f.isUsable,
-                    let control = ax.read(el.node).frame, Self.near(f, control),
                     let label = verifier.reader.label(item, r).0
                 else { continue }
                 let s = MapForms.score(value, label)
+                // only the rows the menu shows are clickable (and lie by the control)
+                let shown = menu.map { m in m.contains(f.center.x, f.center.y) } ?? false
                 if s > 0 {
                     out.append(
                         MapOption(
-                            node: item, label: label, frame: f, menu: true, score: s * 1000 - n, exact: s == 3
-                        ))
+                            node: item, label: label, frame: f, menu: true, score: s * 1000 - n,
+                            exact: s == 3,
+                            reachable: shown))
                 }
             }
             if !out.isEmpty { return out.sorted { $0.score > $1.score } }
@@ -199,8 +210,11 @@ extension MapActor {
 
     /// The items of a native menu open in the app's focused window (a native select's popup), found by a
     /// bounded walk outside the web content.
-    func menuItems(_ pid: Int32) -> [AXNode] {
-        guard let window = ax.focusedWindow(ax.application(pid: pid)) else { return [] }
+    func menuItems(_ pid: Int32) -> [AXNode] { openMenu(pid).1 }
+
+    /// The open native menu's frame and items.
+    func openMenu(_ pid: Int32) -> (AXRect?, [AXNode]) {
+        guard let window = ax.focusedWindow(ax.application(pid: pid)) else { return (nil, []) }
         var queue = ax.children(window, max: 64) ?? []
         var budget = 300
         while !queue.isEmpty, budget > 0 {
@@ -209,11 +223,12 @@ extension MapActor {
             let role = ax.read(node).role
             if role == "AXWebArea" { continue }
             if role == "AXMenu" {
-                return (ax.children(node, max: 200) ?? []).filter { ax.read($0).role == "AXMenuItem" }
+                let items = (ax.children(node, max: 400) ?? []).filter { ax.read($0).role == "AXMenuItem" }
+                return (ax.read(node).frame, items)
             }
             queue.append(contentsOf: ax.children(node, max: 64) ?? [])
         }
-        return []
+        return (nil, [])
     }
 
     /// Presses the option (a real click, re-checked like any target), then waits for the control to show it.
@@ -261,6 +276,32 @@ extension MapActor {
         let (cx, cy) = f.center
         let parent = ax.parent(el.node)
         _ = waitFor(600, passed) { menuItems(pid).isEmpty && accepts(hitAt(pid, cx, cy), el.node, parent) }
+    }
+
+    /// A focused native select picks the option whose name is typed (its own type-ahead; no Return), then
+    /// the value must read as that name.
+    func typeAhead(
+        _ name: String, _ el: MapElement, judged: MapJudged, _ passed: CuChecks.Passed, _ pid: Int32,
+        since v0: Int
+    ) -> Verdict {
+        let app = ax.application(pid: pid)
+        guard waitFor(300, passed, { holdsFocus(ax.focused(app), el.node) }) == true else {
+            return Verdict(outcome: .noEffect, verifyMs: nowMs() - v0)
+        }
+        for ch in name {
+            if let refusal = input.held(passed) { return .failed(refusal) }
+            if let refusal = still(el, judged, pid) { return .failed(refusal) }
+            if case .failure(let why) = input.stroke(.key(0), text: Array(String(ch).utf16), passed, pid) {
+                return .failed(why)
+            }
+            world.sleepMs(Self.eventGapMs)
+        }
+        let seen = waitFor(Self.verifyFormMs / 2, passed) {
+            ax.value(el.node, max: 400).map { MapForms.same($0, name) } ?? false
+        }
+        return Verdict(
+            outcome: seen == true ? .confirmed : seen == nil ? .uncertain : .noEffect,
+            effect: seen == true ? .control : .none, verifyMs: nowMs() - v0)
     }
 
     /// What the control shows: its value (a field's text, a select's option), else its label.

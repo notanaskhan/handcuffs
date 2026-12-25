@@ -78,6 +78,7 @@ class Reflex:
     amount: str | None = None
     pick: bool = False  # press: said "select / choose / pick X" (a dropdown's value when nothing is named X)
     correction: bool = False  # Release 2: "no, ..." / "instead, ...": it replaces the last target
+    parts: tuple[str, ...] = ()  # fill: "<field> <value>" parts in the order said (hc.cu.form_fill)
 
 
 def corrected(said: str) -> tuple[bool, str]:
@@ -116,6 +117,8 @@ def heard(said: str) -> Reflex | None:
 def _heard(said: str) -> Reflex | None:
     raw = " ".join(said.strip().split()).rstrip(".!?")
     t = _clean(said)
+    if t and (filled := _fill(raw, t)) is not None:
+        return filled
     if not t or COMPOUND.search(t):
         return None
     if m := re.fullmatch(r"(?:type|enter|write) (.+?)(?: (?:in|into) (?:the )?(.+?)(?: field| box)?)?", t):
@@ -164,6 +167,26 @@ def _heard(said: str) -> Reflex | None:
             picked = re.match(rf"(?:{PICK_VERBS}) ", t) is not None
             return Reflex("press", name=_original(raw, name), pick=picked)
     return None
+
+
+FILL: Final = re.compile(
+    r"(?:fill|fill in|fill out|complete)(?: (?:in|out))?(?: the| this)?(?: form)?"
+    r"(?: with)?:? "
+)
+FILL_SPLIT: Final = re.compile(r"\s*[,;]\s*(?:and\s+)?|\s+and\s+")
+FILL_PARTS: Final = 12
+
+
+def _fill(raw: str, t: str) -> Reflex | None:
+    """ "fill first name Anas, last name Khan, gender male": the parts in order (each "<field> <value>")."""
+    m = FILL.match(t)
+    if m is None:
+        return None
+    rest = _original(raw, t[m.end() :])
+    parts = tuple(p.strip() for p in FILL_SPLIT.split(rest) if p.strip())
+    if not parts or len(parts) > FILL_PARTS or any(len(p.split()) < 2 for p in parts):
+        return None
+    return Reflex("fill", parts=parts)
 
 
 def _original(raw: str, low: str) -> str:

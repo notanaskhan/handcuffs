@@ -30,6 +30,7 @@ class _Session:
 
     agent = SimpleNamespace(id="agt_smoke")  # the probe's own (no brain session, no gate)
     tag = "t"
+    stopped = False
     target = SimpleNamespace(name="probe")
 
 
@@ -90,6 +91,35 @@ def calendar(probe: Probe, field: MapElement, iso: str) -> tuple[str, int]:
     return "too_many", presses
 
 
+async def fill(probe: Probe, reflex: Any) -> dict[str, Any]:
+    """The brain's own fill run (hc.cu.form_fill, with form_dates / form_options) with each gated map_act
+    replaced by the probe's act (the probe is its own gate: self-made targets only)."""
+    from hc.cu import form_fill, map_run
+
+    steps: list[str] = []
+    runner = SimpleNamespace(session=_Session(), state=SimpleNamespace(steps=0), last_sent=None)
+
+    async def act_(runner: Any, tool_id: str, toolset: Any, snap: MapResultBody, e: MapElement, kind: str,
+                   expected: str, text: str | None) -> Any:  # fmt: skip
+        got = act(probe, snap, e, kind, expected, text)
+        runner.state.steps += 1
+        steps.append(f"{kind}:{e.role}:{got.get('outcome')}")
+        out = None
+        if got.get("outcome"):
+            # what the form flows read of `input_result.map` (closed values from the probe's own line)
+            out = SimpleNamespace(outcome=got["outcome"], effect_seen=got.get("effect", "none"))
+        runner.last_sent = SimpleNamespace(map=out, reason=got.get("reason") or None)
+        return SimpleNamespace(text="", is_error=got.get("status") != "done")
+
+    async def look(text: str | None = None, boxes: bool = False) -> MapResultBody:
+        del boxes  # the probe always runs pass C
+        return probe.map(text)[0]
+
+    map_run._act = act_  # type: ignore[assignment]
+    done = await form_fill.run(runner, SETTINGS, reflex.parts, look)
+    return {"end": done.verb.value, "message": done.text, "steps": steps}
+
+
 async def one(probe: Probe, said: str) -> dict[str, Any]:
     t0 = time.monotonic()
     body, map_ms = probe.map()
@@ -97,6 +127,8 @@ async def one(probe: Probe, said: str) -> dict[str, Any]:
     reflex = resolve.heard(said)
     if reflex is None:
         return row | {"end": "no_reflex"}
+    if reflex.kind == "fill":
+        return row | await fill(probe, reflex) | {"said_to_done_ms": int((time.monotonic() - t0) * 1000)}
     plan = await reflex_target.choose(RUNNER, SETTINGS, said, reflex, body)
     row["resolve_ms"] = int((time.monotonic() - t0) * 1000) - map_ms
     if not isinstance(plan, reflex_target.Plan):
@@ -131,7 +163,7 @@ def main() -> int:
         print(json.dumps(asyncio.run(one(probe, said))))
         time.sleep(0.3)
     body, _ = probe.map()
-    status = next((t.label for t in body.texts if t.label.startswith("from=")), None)
+    status = next((t.label for t in body.texts if t.label.startswith(("from=", "shape="))), None)
     print(json.dumps({"page_status": status}))
     assert probe.proc.stdin is not None
     probe.proc.stdin.close()

@@ -152,6 +152,10 @@ async def _calendar(runner: Any, field: MapElement, day: dt.date, look: Look) ->
             return None
         field_now = _same(snap, field) or field
         head = heading(snap, field_now)
+        pair = selects(snap, field_now)
+        if pair is not None and (head is None or abs(_months(head, day)) > 1):
+            # a picker with month and year selects (birth dates are decades back): set them, then the day
+            return await _by_selects(runner, field, day, pair, look)
         if head is None:
             if opened:
                 return None
@@ -175,6 +179,42 @@ async def _calendar(runner: Any, field: MapElement, day: dt.date, look: Look) ->
             return None
         return await _confirm(runner, field, day, look)
     return None
+
+
+def _months(head: tuple[int, int, Any], day: dt.date) -> int:
+    return (day.year * 12 + day.month) - (head[0] * 12 + head[1])
+
+
+def selects(snap: MapResultBody, field: MapElement) -> tuple[MapElement, MapElement] | None:
+    """(month, year): the picker's two selects near the field, named with "month" and "year"."""
+    near_field = [e for e in snap.elements if e.role == "AXPopUpButton" and e.enabled and e.label
+                  and 0 <= e.y - field.y <= NEAR_Y
+                  and abs(_cx(e) - _cx(field)) <= NEAR_X + field.w]  # fmt: skip
+    month = [e for e in near_field if "month" in (e.label or "").casefold().split()]
+    year = [e for e in near_field if "year" in (e.label or "").casefold().split()]
+    return (month[0], year[0]) if len(month) == 1 and len(year) == 1 else None
+
+
+async def _by_selects(runner: Any, field: MapElement, day: dt.date, pair: tuple[MapElement, MapElement],
+                      look: Look) -> Finish | None:  # fmt: skip
+    month = dates.MONTHS[day.month - 1].title()
+    for target, value in ((pair[1], str(day.year)), (pair[0], month)):
+        snap = await look()
+        e = _same(snap, target) if snap is not None else None
+        if snap is None or e is None:
+            return None
+        await map_run._act(
+            runner, f"{TOOL}_{runner.state.steps + 1}", None, snap, e, "choose", "control", value
+        )
+        outcome = getattr(runner.last_sent, "map", None)
+        if outcome is None or outcome.outcome != "confirmed":
+            return None  # a custom list there: the planner's (its option would need its own gate step)
+    snap = await look()
+    anchor = _same(snap, pair[1]) if snap is not None else None
+    cell = day_cell(snap, anchor, day) if snap is not None and anchor is not None else None
+    if snap is None or cell is None or not await _press(runner, snap, cell, quiet=True):
+        return None
+    return await _confirm(runner, field, day, look)
 
 
 async def _confirm(runner: Any, field: MapElement, day: dt.date, look: Look) -> Finish | None:

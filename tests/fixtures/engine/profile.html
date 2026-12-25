@@ -1,0 +1,102 @@
+<!doctype html>
+<!-- Profile test page (docs/engine/plan.md § 5 R2.3): one form, four shapes by ?shape=a|b|c|d, for
+     "fill first name X, last name Y, gender male, date of birth 3 January 1990":
+       a: gender radios, date of birth as three selects (day numbers, month names, years)
+       b: gender select, date of birth as one masked text field (placeholder MM/DD/YYYY)
+       c: gender radios, date of birth as a native date input
+       d: gender select, date of birth read-only with a calendar that has month and year selects
+     Served on 127.0.0.1 only; no network, no scripts from elsewhere. Nothing is ever submitted. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Profile test page</title>
+<style>
+  body { font: 15px -apple-system, sans-serif; margin: 0; padding: 16px; }
+  .row { margin: 10px 0; display: flex; gap: 10px; align-items: center; position: relative; }
+  .row > label:first-child, legend { width: 120px; }
+  fieldset { border: 0; padding: 0; margin: 10px 0; display: flex; gap: 10px; align-items: center; }
+  .cal { position: absolute; top: 30px; left: 130px; background: #fff; border: 1px solid #889; padding: 8px;
+         z-index: 6; }
+  .cal button.day { width: 30px; }
+  #status { color: #555; font: 12px monospace; }
+</style>
+</head>
+<body>
+<h1>Passenger details</h1>
+<form id="f" onsubmit="event.preventDefault(); return false;">
+  <div class="row"><label for="first">First name</label><input id="first" autocomplete="off"></div>
+  <div class="row"><label for="last">Last name</label><input id="last" autocomplete="off"></div>
+  <div id="gender-slot"></div>
+  <div id="dob-slot"></div>
+  <div class="row"><button type="submit">Continue</button></div>
+</form>
+<p id="status"></p>
+<script>
+  const $ = id => document.getElementById(id);
+  const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September',
+                  'October', 'November', 'December'];
+  const shape = new URLSearchParams(location.search).get('shape') || 'a';
+  const opts = (list, first) => (first ? `<option value="">${first}</option>` : '') +
+    list.map(v => `<option>${v}</option>`).join('');
+  const range = (a, b) => Array.from({ length: Math.abs(b - a) + 1 }, (_, i) => a < b ? a + i : a - i);
+  if (shape === 'a' || shape === 'c') {
+    $('gender-slot').innerHTML = `<fieldset><legend>Gender</legend>
+      <label><input type="radio" name="gender" value="male"> Male</label>
+      <label><input type="radio" name="gender" value="female"> Female</label>
+      <label><input type="radio" name="gender" value="other"> Other</label></fieldset>`;
+  } else {
+    $('gender-slot').innerHTML = `<div class="row"><label for="gender">Gender</label>
+      <select id="gender">${opts(['Male', 'Female', 'Other'], 'Select')}</select></div>`;
+  }
+  if (shape === 'a') {
+    $('dob-slot').innerHTML = `<fieldset><legend>Date of birth</legend>
+      <select id="dob-d" aria-label="Day">${opts(range(1, 31), 'Day')}</select>
+      <select id="dob-m" aria-label="Month">${opts(MONTHS, 'Month')}</select>
+      <select id="dob-y" aria-label="Year">${opts(range(2026, 1920), 'Year')}</select></fieldset>`;
+  } else if (shape === 'b') {
+    $('dob-slot').innerHTML = `<div class="row"><label for="dob">Date of birth</label>
+      <input id="dob" placeholder="MM/DD/YYYY" autocomplete="off"></div>`;
+  } else if (shape === 'c') {
+    $('dob-slot').innerHTML = `<div class="row"><label for="dob">Date of birth</label>
+      <input id="dob" type="date"></div>`;
+  } else {
+    $('dob-slot').innerHTML = `<div class="row"><label for="dob">Date of birth</label>
+      <input id="dob" readonly placeholder="Pick a date">
+      <div id="cal" class="cal" role="dialog" aria-label="Choose date of birth" hidden>
+        <button type="button" aria-label="Previous month" id="prev">‹</button>
+        <select id="cal-m" aria-label="Choose month">${opts(MONTHS)}</select>
+        <select id="cal-y" aria-label="Choose year">${opts(range(2026, 1920))}</select>
+        <button type="button" aria-label="Next month" id="next">›</button>
+        <div id="cal-grid"></div></div></div>`;
+    const c = { y: 2026, m: 11 };
+    const draw = () => {
+      $('cal-m').value = MONTHS[c.m]; $('cal-y').value = String(c.y);
+      const g = $('cal-grid'); g.innerHTML = '';
+      for (let d = 1; d <= new Date(c.y, c.m + 1, 0).getDate(); d++) {
+        const b = document.createElement('button'); b.type = 'button'; b.className = 'day'; b.textContent = d;
+        b.setAttribute('aria-label', d + ' ' + MONTHS[c.m] + ' ' + c.y);
+        b.onclick = () => { $('dob').value = String(d).padStart(2, '0') + '/' +
+                              String(c.m + 1).padStart(2, '0') + '/' + c.y; $('cal').hidden = true; show(); };
+        g.appendChild(b);
+      }
+    };
+    const move = n => { c.m += n; if (c.m < 0) { c.m = 11; c.y--; } if (c.m > 11) { c.m = 0; c.y++; } draw(); };
+    $('prev').onclick = () => move(-1); $('next').onclick = () => move(1);
+    $('cal-m').onchange = () => { c.m = MONTHS.indexOf($('cal-m').value); draw(); };
+    $('cal-y').onchange = () => { c.y = Number($('cal-y').value); draw(); };
+    $('dob').addEventListener('click', () => { $('cal').hidden = false; draw(); });
+  }
+  function show() {
+    const g = document.querySelector('[name=gender]:checked');
+    const gender = g ? g.value : ($('gender') ? $('gender').value : '');
+    const dob = $('dob') ? $('dob').value :
+      [$('dob-d').value, $('dob-m').value, $('dob-y').value].join(' ');
+    $('status').textContent = `shape=${shape} first=${$('first').value} last=${$('last').value} ` +
+      `gender=${gender} dob=${dob}`;
+  }
+  document.addEventListener('change', show);
+  document.addEventListener('input', show);
+  show();
+</script>
+</body>
+</html>
