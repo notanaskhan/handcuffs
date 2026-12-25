@@ -227,6 +227,7 @@ def test_the_relay_cannot_start_a_task() -> None:  # V1/V2, G-V2 (Python side)
         "hc.app",
         "hc.app.channel",
         "hc.app.voice_messages",
+        "hc.app.voice_cloud",  # ADR 0088: the transcript merge (no task path either)
         "dataclasses",
     }, imports
 

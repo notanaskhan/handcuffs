@@ -115,6 +115,13 @@ class EarlyPlan:
             with contextlib.suppress(RuntimeError):  # no running loop: no timer (the pause still starts it)
                 self._timer = self._later(self._settle_s, self._settled)
 
+    def stable(self, text: str) -> None:
+        """ADR 0088: the cloud's eager end of turn: this partial is stable, so the settle wait is skipped."""
+        self.heard(False, text)
+        if self._timer is not None and not self._stopped():
+            self._cancel_timer()
+            self._settled()
+
     def warmed(self, route: Any) -> bool:
         """The relay warmed `route` (the press, then the speech pause): start the early opening when there is
         a transcript and the route acts by vision (kept when the settled partial already started it)."""

@@ -15,23 +15,18 @@ line or the gesture, a channel `stop`, a signal, a lost client), on `bye`/EOF (t
 a malformed channel line (exit 4). It then sends `ended{reason}` and exits: one stop per tree, like the
 client's one-shot latch; the app spawns a fresh tree.
 
-Live (F120, ADR 0058): never an argument and never a channel message. The app spawns a fresh tree for each
-Live period with `HC_APP_LIVE=1` in its environment; `take_live` pops it (exactly "1", else Rehearsal) into
-`SessionConfig.live_capable`. Such a tree arms once after the client's hello (hc.cli.app_live: F036's path, no
-phrase), reports `mode: live`, and ends Live with the tree (any stop, a bye, a lost client, permission loss);
-a refused arm reports `live_block` and ends `live_refused`. A Rehearsal tree reports what would keep Live off
-(`live_block` from the tap mirror). G-B5/G-B6 still keep the phrase and the arming names out of this file.
-Confirmations (F153, ADR 0053): an app tree has no terminal. Each task asks through the app's pop-up
-(hc.app.prompter via hc.cli.app_tasks): the app's `confirm_view` / `confirm_reply` go to the running task's
-prompter and nowhere else (never `listen`, `task` or a transcript). `Tree.live` and `Tree.act_sender` (F120)
-are the Live tree's LiveState and act sender (guardrails G-L1/G-L2 replace F153's G-C6). Run text (planned
-events carry screen text) is discarded here, never written anywhere (S-14); only the F180 progress feed's
-fields and the pop-up's own card reach the app.
+Live (F120, ADR 0058): never an argument or a channel message: a fresh tree per Live period, `HC_APP_LIVE=1`
+popped by `take_live` (exactly "1", else Rehearsal) into `SessionConfig.live_capable`; it arms once after the
+hello (hc.cli.app_live, no phrase), ends Live with the tree, and a refused arm reports `live_block` /
+`live_refused`. G-B5/G-B6 keep the phrase and the arming names out of this file.
+Confirmations (F153, ADR 0053): `confirm_view` / `confirm_reply` go to the running task's pop-up prompter
+only; `Tree.live` / `Tree.act_sender` (F120) are the Live tree's (G-L1/G-L2). Run text: never written.
 
 Push-to-talk (F102, ADR 0043): `listen` goes to the VoiceRelay (hc.app.voice), which relays it to the client
 and statuses and transcripts back as `mic` / `heard`; [stt] is read once, at start. A press warms a route
 WarmRoute holds for the next task for that app; `Tree.route` is the one place a tree gets its planner route;
 only the app's `task` becomes a task (never a transcript). 1.15 `speaking` goes to EarlyPlan (ADR 0086).
+ADR 0088: a streaming [stt] route adds cloud speech (hc.session.cloud_voice), wired once at tree start.
 """
 
 import asyncio
@@ -57,7 +52,7 @@ from hc.cli.link import Link, LinkConfig, emit
 from hc.cli.spawn import DEFAULT_RUN_DIR, client_path
 from hc.cli.task_body import route_for
 from hc.cli.warm_route import WarmRoute
-from hc.session import early_session, observe_once, planner_route, task_handoff, voice_support
+from hc.session import cloud_voice, early_session, observe_once, planner_route, task_handoff, voice_support
 from hc.session import run_text as text
 from hc.session import session as session_module
 from hc.session.confirm_types import AsyncClock
@@ -152,6 +147,8 @@ class Tree:
         self.voice = VoiceRelay(mic=self._mic, heard=self._heard, route=voice,
                                 stopped=self.ending, warm=self._warm,
                                 span=self._span, now_ms=lambda: cfg.clock.monotonic_ns() / 1e6)  # fmt: skip
+        self.cloud = cloud_voice.for_tree(self.voice, loader, clock=cfg.clock, eager=self.early.stable,
+                                          span=self._span)  # fmt: skip
         self._closing: set[asyncio.Future[None]] = set()
         self.lives = TreeLive(switch, capable=cfg.live_capable, clock=cfg.clock, sleep=cfg.arm_sleep)
         self.tasks.live_feed = self.lives.capable
@@ -310,7 +307,8 @@ async def run_session(cfg: SessionConfig) -> int:
     if hosts is None:
         return await _end(tree, Outcome(text.EXIT_SELF, stderr=text.HOST_UNKNOWN))
     tap = tree.tap = TapWatch(switch, live=tree.live, on_change=tree.tap_changed)  # F035 mirror; ends Live
-    voice = voice_support.client_voice(tree.voice.client_status, tree.voice.client_transcript)
+    voice = voice_support.client_voice(tree.voice.client_status, tree.voice.client_transcript,
+                                       audio=tree.cloud.handle)  # fmt: skip
     router = Router(
         observe_once.Inbox(stopped=switch.is_stopped),
         switch,
@@ -333,7 +331,8 @@ async def run_session(cfg: SessionConfig) -> int:
         tree.early.bind(send, router.inbox, act=early_session.actor(tree, link, router, hosts, send))  # 0086
 
         async def to_client(utt: str, op: str) -> bool:
-            await send(voice_support.listen_message(utt, op, cfg.clock.monotonic_ns()))
+            stream = tree.voice.streams(utt)  # ADR 0088: stream this utterance's audio for cloud speech
+            await send(voice_support.listen_message(utt, op, cfg.clock.monotonic_ns(), stream=stream))
             return True
 
         tree.voice.bind(to_client, client_voice="listen_status" in link.authed.result().types)
@@ -368,6 +367,7 @@ async def _end(tree: Tree, outcome: Outcome) -> int:
     reason = tree.reason()
     tree.tasks.abandon(outcome.code)  # a queued or unfinished task's result goes out before `ended` (F180)
     await tree.warm.aclose()  # F102: a held, unused route closes with the tree
+    await tree.cloud.close()  # ADR 0088: the provider stream closes with the tree
     if tree.io is not None:
         tree.io.send_ended(reason)
         await tree.io.drain(tree.cfg.drain_s)

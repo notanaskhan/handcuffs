@@ -37,6 +37,9 @@ from hc.wire.codec import (
     ActResult,
     AppsResult,
     ArmResult,
+    AudioBegin,
+    AudioEnd,
+    AudioFrame,
     BringBackDone,
     BringForwardDone,
     Heartbeat,
@@ -138,7 +141,9 @@ class Router:
                 self.inbox.cu.deliver(message)
         elif isinstance(message, UserActivity) and message.agent == SESSION_AGENT:  # ADR 0076: yield
             self.inbox.cu.note_user()
-        elif isinstance(message, ListenStatus | Transcript) and message.agent == SESSION_AGENT:
+        elif isinstance(message, ListenStatus | Transcript | AudioBegin | AudioFrame | AudioEnd) and (
+            message.agent == SESSION_AGENT
+        ):  # ADR 0088: client audio for cloud speech goes the same way
             if self.voice is not None:
                 self.voice(message)
         elif isinstance(message, Stop) and message.agent == SESSION_AGENT:

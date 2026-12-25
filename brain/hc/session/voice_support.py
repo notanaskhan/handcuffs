@@ -20,12 +20,12 @@ from hc.core.ids import AgentId
 from hc.core.spans import SpanRecorder
 from hc.providers.pool import WARM_JOBS, check_client
 from hc.providers.routing import load_routing
-from hc.providers.routing_config import ON_DEVICE, RoutingConfig
-from hc.wire.codec import Listen, ListenStatus, Transcript
+from hc.providers.routing_config import ON_DEVICE, JobRoute, RoutingConfig
+from hc.wire.codec import AudioBegin, AudioEnd, AudioFrame, Listen, ListenStatus, Transcript
 from hc.wire.common import SESSION_AGENT
 from hc.wire.session import ListenBody
 
-VoiceRoute = Literal["on_device", "not_on_device", "unavailable"]
+VoiceRoute = Literal["on_device", "cloud", "not_on_device", "unavailable"]
 WIRE_MAJOR = 1
 
 
@@ -36,7 +36,19 @@ def voice_route(load: Callable[[], RoutingConfig] = load_routing) -> VoiceRoute:
         return "unavailable"
     if route is None:
         return "unavailable"
-    return "on_device" if route.provider_name == ON_DEVICE else "not_on_device"
+    if route.streams:
+        return "cloud"  # ADR 0088: deepgram in cloud mode (the client still transcribes on device too)
+    if route.provider_name == ON_DEVICE or route.stream_config is not None:
+        return "on_device"  # a streaming route in on_device mode sends nothing
+    return "not_on_device"
+
+
+def stt_route(load: Callable[[], RoutingConfig] = load_routing) -> JobRoute | None:
+    """ADR 0088: the [stt] route itself (for the cloud wiring); None when routing.toml can't be read."""
+    try:
+        return load().route("stt")
+    except Exception:  # fail closed: no route, so speech stays on this Mac
+        return None
 
 
 def listen_message(utt: str, op: str, ts_ns: int, *, stream: bool = False) -> Listen:
@@ -51,8 +63,15 @@ def is_voice(message: object) -> bool:
 
 
 def client_voice(status: Callable[[str, str, str | None, str | None], None],
-                 transcript: Callable[[str, bool, str], None]) -> Callable[[Any], None]:  # fmt: skip
+                 transcript: Callable[[str, bool, str], None],
+                 audio: Callable[[Any], None] | None = None) -> Callable[[Any], None]:  # fmt: skip
+    """ADR 0088: `audio` takes the client's audio_begin / audio_frame / audio_end (cloud speech)."""
+
     def handle(message: Any) -> None:
+        if isinstance(message, AudioBegin | AudioFrame | AudioEnd):
+            if audio is not None and message.agent == SESSION_AGENT:
+                audio(message)
+            return
         if not is_voice(message):
             return
         body = message.body
