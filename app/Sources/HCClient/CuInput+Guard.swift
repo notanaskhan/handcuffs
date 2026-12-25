@@ -16,6 +16,12 @@ struct CuRefusal: Error, Equatable {
     static let busy = CuRefusal(reason: .busy)
     static let outOfRange = CuRefusal(reason: .outOfRange)
     static let secureField = CuRefusal(reason: .secureField)
+    /// 2026-12-25: another app's window that takes clicks is on top at the point (nothing of it is `stale`).
+    static let covered = CuRefusal(reason: .covered)
+
+    /// The refusal for a point whose click target isn't the judged app: `covered` when another app's window
+    /// takes the click there, `stale` (`app_at_point`) when no window is there or it can't be read.
+    static func notOn(_ owner: CuApp?) -> CuRefusal { owner == nil ? .stale(.appAtPoint) : .covered }
 }
 
 extension CuInput {
@@ -60,9 +66,13 @@ extension CuInput {
         // the point: wait for the user (busy pauses the loop), never click into it.
         if world.ownCover(point) == .blocking { return .failure(.busy) }
         if let to = passed.to, world.ownCover(to) == .blocking { return .failure(.busy) }
-        guard let owner = world.appAt(point), owner.pid == pid else { return .failure(.stale(.appAtPoint)) }
+        let found = world.appAt(point)
+        guard let owner = found, owner.pid == pid else { return .failure(.notOn(found)) }
         // security pass MEDIUM 4: a drag must also end on the judged app (never the Dock or another app)
-        if let to = passed.to, world.appAt(to)?.pid != pid { return .failure(.stale(.appAtPoint)) }
+        if let to = passed.to {
+            let end = world.appAt(to)
+            if end?.pid != pid { return .failure(.notOn(end)) }
+        }
         // a move or a scroll acts on the place, not on an element: the app under it is all that is judged;
         // security pass MEDIUM: a scroll judged on a value-bearing control (it changes a value) keeps identity
         if passed.body.member == .mouseMove { return .success(passed) }
@@ -86,7 +96,8 @@ extension CuInput {
         if at == point { return .success(passed) }
         // moved: the new point gets the same window checks as the judged one
         if world.ownCover(at) == .blocking { return .failure(.busy) }
-        guard world.appAt(at)?.pid == pid else { return .failure(.stale(.appAtPoint)) }
+        let moved = world.appAt(at)
+        guard moved?.pid == pid else { return .failure(.notOn(moved)) }
         return .success(
             CuChecks.Passed(
                 body: passed.body, agent: passed.agent, pid: passed.pid, shot: passed.shot, point: at,

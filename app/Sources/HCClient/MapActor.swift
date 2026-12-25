@@ -168,7 +168,7 @@ struct MapActor {
         }
         timings.checkMs = nowMs() - c0
         let parent = ax.parent(node)
-        return post(point, passed, pid) {
+        return press(point, passed, pid) {
             // after the move, right before the down: still the judged element, and still the one at the point
             // (a hover overlay that appeared under the cursor never takes the click)
             guard same(node, judged), let f = ax.read(node).frame, f.contains(point.x, point.y) else {
@@ -289,12 +289,14 @@ struct MapActor {
     }
 
     /// Move, ~15 ms, down, ~15 ms, up (click state 1), each behind the user-input and own-window checks.
-    func post(_ point: InputPoint, _ passed: CuChecks.Passed, _ pid: Int32, still: () -> Bool)
+    func press(_ point: InputPoint, _ passed: CuChecks.Passed, _ pid: Int32, still: () -> Bool)
         -> InputReason?
     {
         if let refusal = input.held(passed) { return refusal }
         if world.ownCover(point) == .blocking { return .busy }
-        guard world.appAt(point)?.pid == pid else { return .stale }
+        // 2026-12-25: another app's window that takes the click is on top: `covered`, not `stale`
+        let owner = world.appAt(point)
+        guard owner?.pid == pid else { return owner == nil ? .stale : .covered }
         _ = world.warp(point)
         if world.ownCover(point) == .passThrough { world.sleepMs(CuInput.ownSettleMs) }
         guard world.ownCover(point) == OwnWindows.Cover.none else { return .busy }

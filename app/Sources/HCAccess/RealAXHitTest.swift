@@ -3,8 +3,8 @@ import Foundation
 
 // pointer-click (ADR 0071): the one AX hit-test, for the real-pointer click fallback's check that the element
 // under the click point is the target (or within the same control). Compiled, never called by tests. Read-only:
-// it performs no action and sets no attribute; it never uses the system-wide element (the window list decides
-// what is on top; this asks only the target app).
+// it performs no action and sets no attribute. It asks only the target app (the
+// owner of a point is RealAXPointOwner's).
 // Docs (checked 2026-12-23, developer.apple.com):
 // - AXUIElementCopyElementAtPosition (macOS 10.2+): "the accessibility object at the specified position in
 //   top-left relative screen coordinates"; hit-testing follows window z-order; given an application element

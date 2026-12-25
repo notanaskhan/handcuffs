@@ -151,7 +151,10 @@ enum BringForwardScan {
                 if file.path != frontmostPath || !onlyInReport(squeezed) { hit(workspaceFront) }
             }
             if squeezed.contains(systemWide) {
-                if file.path != frontmostPath { hit(systemWide) }
+                // 2026-12-25: the click point's owner (pid only, read-only, its own deadline, no global timeout)
+                if file.path != frontmostPath && file.path != "HCAccess/RealAXPoint" + "Owner.swift" {
+                    hit(systemWide)
+                }
                 if squeezed.contains(setTimeout) { hit("\(setTimeout) with \(systemWide)") }
             }
             if !file.path.hasPrefix("HCReachTestSupport/") {

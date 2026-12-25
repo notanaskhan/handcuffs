@@ -35,6 +35,10 @@ extension HCAccessWalkTests {
                 case "RealAXPressBackend.swift": ["import ApplicationServices", "import Foundation"]
                 // pointer-click (ADR 0071): the one AX hit-test (AXUIElementCopyElementAtPosition).
                 case "RealAXHitTest.swift": ["import ApplicationServices", "import Foundation"]
+                // 2026-12-25: the point's owner (system-wide hit test, returns only a pid; read-only).
+                case "RealAXPointOwner.swift": ["import ApplicationServices", "import Foundation"]
+                // live map (protocol 1.25): targeted searches and batched reads, read-only except the flag lease.
+                case "RealMapAX.swift": ["import ApplicationServices", "import Foundation"]
                 // pointer-click ladder rung 3: the one selection write (kAXSelectedAttribute = true).
                 case "RealAXSelectBackend.swift": ["import ApplicationServices", "import Foundation"]
                 // click-identity (ADR 0082): read-only batched reads and the hit chain (never a value, never a write).

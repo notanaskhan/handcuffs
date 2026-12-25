@@ -159,7 +159,7 @@ struct CuIdentityTests {
             rig.run(
                 try rig.message(
                     "scroll", args: ["point": at, "direction": "up", "amount": 1], bundle: c.bundle)
-            ).failureValue == .stale)
+            ).failureValue == .covered)
         rig.under = CuApp(pid: CuRig.pid, bundleID: c.bundle, name: nil)
         rig.cover = .blocking
         #expect(

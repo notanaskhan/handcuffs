@@ -4,7 +4,7 @@ import HCInput
 import HCProtocol
 import HCStop
 
-/// Reflex smoke (tools/engine_reflex_smoke.py): the probe as a tiny line server on stdin / stdout, so the
+/// Reflex smoke (tools/engine_reflex_smoke.py): the probe as a tiny line server (the executable passes its line reader and printer), so the
 /// brain's own Lists and Resolver run against the real map and their pick is pressed by the real actor and
 /// verifier. Only for self-made test targets; never bundled, never run by tests. Requests:
 ///   {"op": "map", "lists": true, "text": null}            -> one `map_result` message line

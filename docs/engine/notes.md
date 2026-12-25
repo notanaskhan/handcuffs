@@ -90,3 +90,26 @@
   once. Live (separate Chrome 1110x900 at x 0, 12 commands on 5 public sites): 11/12 right end states,
   request -> first action p50 314 ms, p90 527 ms (Next with 2 scrolls 1.19 s). A Teams notification layer at
   x >= 1114 on this Mac made every press there `stale` (the window at the point is not the target's: correct).
+- 2026-12-25, click point under click-through windows (branch click-point). A chat app's always-on-screen
+  notification window (layer 20, kCGWindowAlpha 1, full screen height over the right side) made the app-at-point
+  check answer that app, so clicks that really land in the page were refused `stale`. The window list has no
+  "ignores mouse" key and the alpha is 1, so `OwnWindows.clickTarget` asks the system-wide AX hit test
+  (`AXUIElementCopyElementAtPosition` on the system-wide element + `AXUIElementGetPid`, 0-70 ms) only when the
+  top window is above the normal layer, and takes its answer only when that app has a visible window under the
+  point and every window passed over is above layer 0 (no answer, ours, or a normal window between: the top
+  window wins). Live (self-made page, separate Chrome, self-made overlay): a clear `ignoresMouseEvents` window
+  at `.statusBar` over the page -> both clicks done (confirmed / noEffect as without it); an opaque `.floating`
+  window -> `covered`. Another app's window that takes the click on top is now `covered` (map and vision
+  paths); no window there stays `stale` (`app_at_point`). Not changed: the act path's pointer-click fallback
+  (`PointerAim.clear`) still uses the window list only.
+- 2026-12-25, DuckDuckGo HTML result clicks (time-boxed): not reproduced. Separate Chrome, public page, map probe
+  `click:page` on result links: GET results (`/html/?q=dubai+weather`, links go through the `duckduckgo.com/l/?uddg=`
+  redirect) 2/2 `confirmed` (effect `title`, verify ~105 ms, landed on the target site); POST results (the page's
+  own search form; links point straight at the site) 1/1 `confirmed` (effect `address`, verify 434 ms). Link
+  frames are the title text's box, so the click point is on the text. One first try came back `covered` while
+  Stage Manager had moved the window into its strip (the user was working; not an engine fault). Open
+  suspicion: `MapVerifier.judge` returns `noEffect` once nothing changed for 800 ms even when `expected` is
+  `page`, before the loading-aware 10 s page deadline; a navigation whose response takes longer than ~800 ms
+  (slow network, the redirect hop) changes nothing in AX before it commits, so it would read as `noEffect`.
+  Next: measure on a throttled network whether Chrome's AXLoadingProgress / AXLoaded shows the pending
+  navigation before commit; if it does, keep waiting while loading for `page`.
