@@ -120,3 +120,26 @@
   "click History" after "click Contents" hid the contents (Wikipedia remembers that), so no exact "History"
   link existed; alone on a fresh article it picks the contents' exact "History". Next / Login still verify
   `uncertain` (the page loads after the 1.6 s verify window).
+- 2026-12-26, Release 2 (r2-verify), slow navigations. Measured live (separate Chrome, quotes.toscrape.com
+  Next): Chrome never shows a pending navigation in AX (AXLoaded 1, AXLoadingProgress 1, AXElementBusy 0, the
+  toolbar's Reload button keeps its title throughout); the map's old AXWebArea keeps answering `ok` with its
+  old AXURL and controls after the navigation replaced it, so the verifier saw only a focus change and said
+  `uncertain` at 1.6 s. The new web area appears ~0.3-0.8 s after the click, first without an AXURL. So
+  `MapVerifier.facts` re-finds the window's web area on every poll (`MapReader.find`, ~40 reads in Chrome); no
+  web area / one without an address / AXElementBusy / AXLoaded false / AXLoadingProgress < 1 / a "Loading"
+  window title is "navigation pending" (up to the 10 s page deadline, never `noEffect`); a new loaded web area
+  is `address` even at the same URL (a reload or a form posted to itself; no new MapEffect, so no protocol
+  bump). A page whose only change is the focus waits 3 s quiet (a slow server shows nothing before commit).
+  The waiting state is the brain's: `map_run.waiting` puts "Atlas · Waiting for the page" at the cursor after
+  1 s of a `page` press and puts the step's label back after. Live, 12 commands on 5 sites, full width: Next
+  `uncertain` 1616 ms -> `confirmed` (address) 607 ms; Login `uncertain` 1669 ms -> `confirmed` 1063 ms.
+- 2026-12-26, extremes over the whole list (`hc.engine.sweep`). Chrome moves its accessibility frames ~0.55 s
+  after a wheel scroll (frozen, then at once; measured by polling the map after a scroll), so a map right after
+  a scroll shows the old places and a press on them is `covered`. The sweep looks again (0.15 s apart) until
+  the page moved at least half as far as asked, or after 3 looks two agree (the end of the page), at most 5.
+  Positions are kept in page px, re-anchored on items seen before (their page place is known), so a scroll
+  measured on no shared element doesn't drift. An item clipped at the view's edge loses text: a re-sighting
+  with the same value overlapping on the page is the same item (else it would tie with itself). Caps: 3
+  scrolls down, 60 items, 2 scrolls back. Live (books.toscrape.com): before, "the cheapest" pressed Sharp
+  Objects £47.82 (the cheapest of the 4 visible) in 175 ms; after, Starving Hearts £13.99 (the cheapest of
+  16-20 read over 4 screens) 3/3, ~2.4 s to the press.
