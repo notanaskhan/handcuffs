@@ -117,6 +117,8 @@ public final class ListenController<C: Clock>: @unchecked Sendable where C.Durat
     var cachedProbe: SpeechProbe?
     /// ADR 0088: where cloud audio events go (the client's bounded sender); nil: never streamed.
     var cloudSink: (@Sendable (CloudAudioEvent) -> Void)?
+    /// 2026-12-26: the recognizer's hint words (`SpeechHints`), read at every listen start; nil: none.
+    var hintSource: (@Sendable () -> [String])?
     var handled = 0
 
     public init(
@@ -179,6 +181,25 @@ public final class ListenController<C: Clock>: @unchecked Sendable where C.Durat
         lock.withLock { cloudSink = sink }
     }
 
+    /// The recognizer's hint words (set once by the client's wiring). Read off the lock, once per listen start
+    /// and on `refreshHints`; never logged.
+    public func setHintSource(_ source: (@Sendable () -> [String])?) {
+        lock.withLock { hintSource = source }
+    }
+
+    /// The front app changed: an open utterance's recognizer gets fresh hints (in the background; the mic and
+    /// the results never wait for it). Nothing when idle or without a source.
+    public func refreshHints() {
+        let found: (session: any SpeechSession, source: @Sendable () -> [String])? = lock.withLock {
+            guard phase == .listening, let session = current?.session, let source = hintSource else {
+                return nil
+            }
+            return (session, source)
+        }
+        guard let found else { return }
+        Task.detached(priority: .utility) { await found.session.setHints(found.source()) }
+    }
+
     /// `utt_` + 1…64 of A–Z, a–z, 0–9, `_`, `-` (the v1 `utterance_id`).
     public static func isUtteranceID(_ id: String) -> Bool {
         let bytes = Array(id.utf8)
@@ -231,7 +252,8 @@ public final class ListenController<C: Clock>: @unchecked Sendable where C.Durat
         }
         let session: any SpeechSession
         do {
-            session = try await speech.startSession(engine: engine)
+            let hints = lock.withLock { hintSource } ?? { [] }
+            session = try await speech.startSession(engine: engine, hints: hints)
         } catch {
             return abandon(utterance, .speechFailed(code: error.code))
         }

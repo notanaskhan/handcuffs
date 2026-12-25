@@ -1,5 +1,6 @@
 import Darwin
 import Foundation
+import HCAudio
 import HCReach
 
 /// The client's event log (F033, ADR 0011): `$HOME/Library/Logs/handcuffs/client-events.jsonl`, next to
@@ -94,6 +95,34 @@ public struct ClientEventLog: Sendable {
 
     public func recordBring(_ report: BringForwardReport) {
         append(Self.bringLine(report, tsNs: Int64(clamping: DispatchTime.now().uptimeNanoseconds)))
+    }
+
+    /// 2026-12-26: the on-device recognizer's hint counts per source (never a word).
+    public static func speechHintsLine(_ counts: SpeechHints.Counts, tsNs: Int64) -> String {
+        "{\"apps\":\(counts.apps),\"event\":\"speech_hints\",\"labels\":\(counts.labels),"
+            + "\"names\":\(counts.names),\"total\":\(counts.total),\"ts_ns\":\(tsNs),\"v\":1}\n"
+    }
+
+    public func recordSpeechHints(_ counts: SpeechHints.Counts) {
+        append(Self.speechHintsLine(counts, tsNs: Int64(clamping: DispatchTime.now().uptimeNanoseconds)))
+    }
+
+    /// 2026-12-26: which recognizer locale is used, where it came from and whether its region is the user's.
+    /// Closed values only (`SpeechLocale.logID`: a short system locale id, else "other"/"none").
+    public static func speechLocaleLine(_ probe: SpeechProbe, region: String?, tsNs: Int64) -> String {
+        let source = probe.transcriberLocaleSource?.rawValue ?? "none"
+        let matches = SpeechLocale.regionMatches(probe.transcriberLocale, region: region)
+        return "{\"assets\":\"\(probe.transcriberAssets.rawValue)\",\"dictation\":"
+            + "\"\(SpeechLocale.logID(probe.dictationLocale))\",\"event\":\"speech_locale\","
+            + "\"locale\":\"\(SpeechLocale.logID(probe.transcriberLocale))\",\"region_match\":\(matches),"
+            + "\"source\":\"\(source)\",\"ts_ns\":\(tsNs),\"v\":1}\n"
+    }
+
+    public func recordSpeechLocale(_ probe: SpeechProbe) {
+        append(
+            Self.speechLocaleLine(
+                probe, region: Locale.current.region?.identifier,
+                tsNs: Int64(clamping: DispatchTime.now().uptimeNanoseconds)))
     }
 
     func append(_ line: String) {

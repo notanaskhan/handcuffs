@@ -12,16 +12,20 @@ public struct SpeechProbe: Sendable, Equatable {
     public var transcriberAssets: AssetState
     public var dictationLocale: Locale?
     public var dictationAssets: AssetState
+    /// Where the transcriber's locale came from (`SpeechLocale`); nil when none matched or not reported.
+    public var transcriberLocaleSource: SpeechLocale.Source?
 
     public init(
         transcriberAvailable: Bool, transcriberLocale: Locale?, transcriberAssets: AssetState,
-        dictationLocale: Locale?, dictationAssets: AssetState
+        dictationLocale: Locale?, dictationAssets: AssetState,
+        transcriberLocaleSource: SpeechLocale.Source? = nil
     ) {
         self.transcriberAvailable = transcriberAvailable
         self.transcriberLocale = transcriberLocale
         self.transcriberAssets = transcriberAssets
         self.dictationLocale = dictationLocale
         self.dictationAssets = dictationAssets
+        self.transcriberLocaleSource = transcriberLocaleSource
     }
 }
 
@@ -87,6 +91,12 @@ public protocol SpeechSession: Sendable {
     func finish() async throws(SpeechBackendError)
     /// Drop everything; the results stream ends with nothing more.
     func cancel() async
+    /// Replace the recognizer's hint words (`SpeechHints`) mid-utterance, e.g. after the front app changed.
+    func setHints(_ words: [String]) async
+}
+
+extension SpeechSession {
+    public func setHints(_ words: [String]) async {}
 }
 
 /// The recognizer seam (plan § 2.2). The real backend is on-device only; tests use a fake.
@@ -94,4 +104,17 @@ public protocol SpeechBackend: Sendable {
     /// Facts only. No downloads, no prompts.
     func probe(locale: Locale) async -> SpeechProbe
     func startSession(engine: SpeechEngine) async throws(SpeechBackendError) -> any SpeechSession
+    /// The same, with hint words (`SpeechHints`) given to the analyzer before any audio. `hints` may take a
+    /// moment (it reads the front app): the real backend reads it while the model is prepared.
+    func startSession(
+        engine: SpeechEngine, hints: @escaping @Sendable () -> [String]
+    ) async throws(SpeechBackendError) -> any SpeechSession
+}
+
+extension SpeechBackend {
+    public func startSession(
+        engine: SpeechEngine, hints: @escaping @Sendable () -> [String]
+    ) async throws(SpeechBackendError) -> any SpeechSession {
+        try await startSession(engine: engine)
+    }
 }

@@ -173,6 +173,15 @@ public final class KeytermSource: @unchecked Sendable {
     }
 
     public func current() -> [String] {
+        let (apps, people) = parts()
+        let combined = CloudAudioSender.clean(
+            Array(apps.prefix(AudioBeginBody.maxKeyterms - people.count)) + people)
+        return Array(combined.prefix(AudioBeginBody.maxKeyterms))
+    }
+
+    /// The cached app names (up to 100) and, only while Contacts is granted, first names (up to `maxNames`),
+    /// uncleaned; starts a refresh when stale. The on-device hints (`SpeechHintSource`) read this too.
+    public func parts() -> (apps: [String], names: [String]) {
         let allowed = contactsAllowed()
         let (apps, names, stale): ([String], [String], Bool) = lock.withLock {
             let stale =
@@ -183,10 +192,7 @@ public final class KeytermSource: @unchecked Sendable {
             return (cachedApps, cachedNames, stale)
         }
         if stale { queue.async { [weak self] in self?.refresh() } }
-        let people = allowed ? Array(names.prefix(Self.maxNames)) : []
-        let combined = CloudAudioSender.clean(
-            Array(apps.prefix(AudioBeginBody.maxKeyterms - people.count)) + people)
-        return Array(combined.prefix(AudioBeginBody.maxKeyterms))
+        return (apps, allowed ? Array(names.prefix(Self.maxNames)) : [])
     }
 
     /// Tests: wait for a refresh in flight.

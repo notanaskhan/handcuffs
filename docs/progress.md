@@ -3295,3 +3295,15 @@ evaluator, no mutants; one security-reviewer pass (launch running-check).
   Notes in docs/engine/notes.md. No protocol change.
 - Needs live: model call -> first step (cu_end stream_*), partial -> first action on real speech, cmd+Left
   back in Safari.
+
+## 2026-12-26 — On-device speech hints and locale (branch speech-hints)
+- Human: on-device words "go in incorrectly". SpeechAnalyzer now gets AnalysisContext.contextualStrings
+  [.general] (MacOSX 27.3 SDK: AnalysisContext, ContextualStringsTag.general, SpeechAnalyzer.setContext(_:))
+  before start: contact first names (only while Contacts is granted; no prompt), the front app's map labels
+  (not inferred, not secure; none in Private mode), installed app names; deduped, 1–40 chars, ≤ 4 words,
+  ≤ 100 (15 names, 35 labels). Read at each listen start (in parallel with model prepare) and again when the
+  front app changes mid-utterance (500 ms pid poll while listening; G-O7 bans workspace notifications).
+- Locale: user's preferred languages first (region-less + system region), then the configured locale, then
+  en-US; the first with an installed model wins, else the first supported. client-events.jsonl gets
+  `speech_locale` (locale id, source, region_match, assets) and `speech_hints` (counts only, on change).
+- Needs live: say "Anas", "Granola", a form field label; check speech_locale on an en-GB/en-IN Mac.

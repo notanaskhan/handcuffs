@@ -12,19 +12,41 @@ import Speech
 /// cancelAndFinishNow. Docs (checked 2026-12-17): https://developer.apple.com/documentation/speech/speechanalyzer
 public final class RealSpeechBackend: SpeechBackend {
     private let fast: Bool
+    private let preferredLanguages: @Sendable () -> [String]
 
     /// `fast` (2026-12-23, live): without `.fastResults` SpeechTranscriber's volatile results come in ~4 s bursts,
     /// so the app's words-stable settle (PTTSettle, 1.5 s) ended every utterance ~5.8 s in, mid-sentence. With
     /// it the words update as they're spoken; the accuracy trade (F094) matters less than never cutting off.
-    public init(fast: Bool = true) {
+    /// `preferredLanguages` (2026-12-26): the user's languages, tried before the configured locale
+    /// (`SpeechLocale`); pass `{ [] }` to use exactly the configured locale (hc-stt-check `--locale`).
+    public init(
+        fast: Bool = true,
+        preferredLanguages: @escaping @Sendable () -> [String] = { Locale.preferredLanguages }
+    ) {
         self.fast = fast
+        self.preferredLanguages = preferredLanguages
     }
 
     public func probe(locale: Locale) async -> SpeechProbe {
-        await RealSpeechProbe.probe(locale: locale, fast: fast)
+        let candidates = SpeechLocale.candidates(
+            preferred: preferredLanguages(), configured: locale, region: Locale.current.region?.identifier)
+        return await RealSpeechProbe.probe(candidates: candidates, fast: fast)
     }
 
     public func startSession(engine: SpeechEngine) async throws(SpeechBackendError) -> any SpeechSession {
+        try await startSession(engine: engine, hints: { [] })
+    }
+
+    /// Hints go in as the analyzer's contextual strings (`.general`) before `start`, read while the model is
+    /// prepared. SDK (MacOSX 27.3, Speech.swiftinterface): `final class AnalysisContext` with
+    /// `var contextualStrings: [AnalysisContext.ContextualStringsTag: [String]]` ("Words or phrases, grouped by
+    /// tag, that should be recognized even if they are not in the system vocabulary"), `ContextualStringsTag
+    /// .general`, and `SpeechAnalyzer.setContext(_:) async throws` ("Sets contextual information to improve or
+    /// inform the analysis"). https://developer.apple.com/documentation/speech/analysiscontext (checked 2026-12-26)
+    public func startSession(
+        engine: SpeechEngine, hints: @escaping @Sendable () -> [String]
+    ) async throws(SpeechBackendError) -> any SpeechSession {
+        let words = Task.detached(priority: .userInitiated) { hints() }
         let (results, stream) = AsyncThrowingStream.makeStream(of: SpeechResult.self)
         let modules: [any SpeechModule]
         let forward: Task<Void, Never>
@@ -41,6 +63,7 @@ public final class RealSpeechBackend: SpeechBackend {
         guard let format = await SpeechAnalyzer.bestAvailableAudioFormat(compatibleWith: modules),
             let spec = RealSpeechProbe.spec(format)
         else {
+            words.cancel()
             forward.cancel()
             throw .noAudioFormat
         }
@@ -50,6 +73,8 @@ public final class RealSpeechBackend: SpeechBackend {
             options: SpeechAnalyzer.Options(priority: .userInitiated, modelRetention: .lingering))
         do {
             try await analyzer.prepareToAnalyze(in: format)
+            let hinted = await words.value
+            if !hinted.isEmpty { try? await analyzer.setContext(Self.context(hinted)) }
             try await analyzer.start(inputSequence: inputs)
         } catch {
             input.finish()
@@ -58,6 +83,13 @@ public final class RealSpeechBackend: SpeechBackend {
             throw .failed(code: (error as NSError).code)
         }
         return RealSpeechSession(analyzer: analyzer, input: input, format: spec, results: results)
+    }
+
+    /// The analyzer's context for `words` (already cleaned and capped by `SpeechHints`).
+    static func context(_ words: [String]) -> AnalysisContext {
+        let context = AnalysisContext()
+        context.contextualStrings = [.general: words]
+        return context
     }
 
     /// Re-yields a module's results (an opaque async sequence) as plain facts into the seam's stream.
@@ -133,5 +165,11 @@ final class RealSpeechSession: SpeechSession, @unchecked Sendable {
     func cancel() async {
         input.finish()
         await analyzer.cancelAndFinishNow()
+    }
+
+    /// The front app changed mid-utterance: the new hints apply to audio analyzed from now on. A failure keeps
+    /// the old context (hints only help; they never fail an utterance).
+    func setHints(_ words: [String]) async {
+        try? await analyzer.setContext(RealSpeechBackend.context(words))
     }
 }
