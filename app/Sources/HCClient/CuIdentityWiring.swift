@@ -9,6 +9,26 @@ enum CuIdentityWiring {
     static let chainDepth = 12
     static let batch = RealAXBatchRead()
 
+    /// The element at the point: the hit-test's answer when it contains the point, else found by geometry
+    /// (CuHit: an app whose hit-test answers with its menu bar).
+    static func hit(
+        _ hitTest: RealAXHitTest, _ ax: RealAXPressBackend, pid: Int32, point: InputPoint, timeout: Double
+    )
+        -> AXNode?
+    {
+        let found = hitTest.element(pid: pid, x: point.x, y: point.y, timeout: timeout)
+        let app = ax.application(pid: pid)
+        try? ax.setTimeout(app, seconds: timeout)
+        return CuHit.element(
+            hit: found, app: app, x: point.x, y: point.y,
+            read: { node in
+                batch.read(node, maxChildren: CuHit.maxChildren, timeout: timeout).map {
+                    CuHit.Read(role: $0.role, frame: $0.frame, children: $0.children)
+                }
+            },
+            actions: { node in (try? ax.actionNames(of: node)).flatMap { $0 } })
+    }
+
     /// The hit element (`hit`, CuWiring's one hit-test) and its ancestors.
     static func chain(_ hit: AXNode?, actions: (AXNode) -> [String]?) -> [CuLink] {
         let nodes = hit.map { batch.chain(from: $0, depth: chainDepth, timeout: timeout) } ?? []

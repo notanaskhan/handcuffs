@@ -90,7 +90,8 @@ enum CuWiring {
                 }.flatMap { app($0.ownerPID) }
             },
             element: { pid, point in
-                hitTest.element(pid: pid, x: point.x, y: point.y, timeout: readTimeout).map { deepest in
+                CuIdentityWiring.hit(hitTest, presser, pid: pid, point: point, timeout: readTimeout).map {
+                    deepest in
                     let (control, inside) = CuControl.promote(deepest, presser)
                     var facts = read(control)
                     facts.inside = inside
@@ -142,7 +143,9 @@ enum CuWiring {
             } ?? .none
         }
         world.chain = { pid, point in
-            CuIdentityWiring.chain(hitTest.element(pid: pid, x: point.x, y: point.y, timeout: 0.1)) { node in
+            CuIdentityWiring.chain(
+                CuIdentityWiring.hit(hitTest, presser, pid: pid, point: point, timeout: 0.1)
+            ) { node in
                 (try? presser.actionNames(of: node)).flatMap { $0 }
             }
         }
