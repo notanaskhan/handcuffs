@@ -50,10 +50,10 @@ async def test_tick_sets_the_named_checkbox_on() -> None:
     assert "already" in " ".join(run.out + run.err + run.printed)
 
 
-async def test_agreeing_to_terms_still_goes_to_the_gate_which_asks() -> None:
+async def test_agreeing_to_terms_is_ticked_through_the_gate() -> None:
     run, _ = await go("tick I agree", form(), inputs=[done()])
-    assert acts(run) == []  # nothing posted: the gate holds a consent for the user (always_confirm.grant)
-    assert any('"kind":"set"' in p and "confirm_must" in p for p in run.printed)
+    # human 2026-12-26: a terms checkbox is ticked without asking (the gate still judges it)
+    assert acts(run) == [("set", "I agree to the terms", "on")]
 
 
 async def test_choose_in_a_named_dropdown_and_a_dropdown_value_alone() -> None:
@@ -241,11 +241,11 @@ async def test_a_form_fill_runs_each_part_in_order_without_the_planner() -> None
     inputs = [done("text"), done("text"), done(), done(), done(), done()]
     run, provider = await go(FILL, profile(), inputs=inputs)
     assert provider.sent == []
-    assert acts(run) == [("choose", "First name", "Anas"), ("choose", "Last name", "Khan"),
-                         ("set", "Male", "on"), ("choose", "Day", "3"),
-                         ("choose", "Month", "January")]  # fmt: skip
-    # today's gate reads a 4-digit pick in a "Year" select as money (always_confirm.spend): it asks first
-    assert any('"item":"1990"' in p and "always_confirm.spend" in p for p in run.printed)
+    assert acts(run)[:5] == [("choose", "First name", "Anas"), ("choose", "Last name", "Khan"),
+                             ("set", "Male", "on"), ("choose", "Day", "3"),
+                             ("choose", "Month", "January")]  # fmt: skip
+    assert acts(run)[-1] == ("choose", "Year", "1990")  # a year pick is not money (gate-false-asks)
+    assert "Filled first name, last name, gender, date of birth" in " ".join(run.out + run.err + run.printed)
     b = profile()
     b.elements = [e for e in b.elements if e.label != "Year"]
     b.element("AXDateField", "Date of birth", 360, 400, 125, 22, group=None)
@@ -262,12 +262,24 @@ async def test_a_form_fill_stops_at_the_first_part_that_fails() -> None:
     assert "Stopped at last name" in said and "filled first name" in said
 
 
+async def test_a_year_pick_in_a_calendar_select_runs_without_asking() -> None:
+    b = MapBuilder()
+    b.element("AXTextField", "Date of birth", 360, 300, 147, 22, group=None, press=False)
+    b.element("AXPopUpButton", "Choose month", 380, 330, 90, 20, group=None)
+    b.element("AXPopUpButton", "Choose year", 480, 330, 70, 20, group=None)
+    nothing = ("done", None, outcome("no_effect", "none"))
+    run, _ = await go("fill date of birth 3 January 1990", b, inputs=[nothing, done(), done()])
+    # shape d: the calendar's year then month select, each through the real default gate, no ask
+    assert acts(run)[1:3] == [("choose", "Choose year", "1990"), ("choose", "Choose month", "January")]
+    assert not any("always_confirm.spend" in p for p in run.printed)
+
+
 async def test_a_month_that_wont_take_its_name_gets_its_number() -> None:
     nothing = ("done", None, outcome("no_effect", "none"))
     run, _ = await go(
         "fill date of birth 3 January 1990", profile(), inputs=[done(), nothing, nothing, done()]
     )
-    assert [a[2] for a in acts(run)] == ["3", "January", "Jan", "1"]
+    assert [a[2] for a in acts(run)] == ["3", "January", "Jan", "1", "1990"]
 
 
 async def test_a_fill_parts_split_by_the_pages_own_field_names() -> None:
