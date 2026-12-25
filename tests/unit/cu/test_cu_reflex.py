@@ -9,6 +9,7 @@ import pytest
 
 from hc.core.clock import FakeClock
 from hc.cu import reflex_target
+from hc.engine import sweep
 from hc.telemetry import steps_log
 from hc.telemetry.steps_log import StepsLog
 from hc.wire.map import MapOutcome, MapTimings
@@ -78,13 +79,18 @@ async def test_the_second_story_opens_its_title_not_the_byline() -> None:
     assert provider.sent == [] and run.link.of("input")[0].body.args.map.element_id == titles[1]
 
 
-async def test_the_cheapest_on_a_shop_page_reads_the_products_not_the_sidebar() -> None:
+async def test_the_cheapest_on_a_shop_page_reads_the_products_not_the_sidebar(
+        monkeypatch: pytest.MonkeyPatch) -> None:  # fmt: skip
+    monkeypatch.setattr(sweep, "WAIT_S", 0.0)
     b = MapBuilder()
     pictures = shop(b)
     run, _ = await go("the cheapest", b)
-    # the product row reaches the bottom of the view: one scroll reads on (this fake page doesn't move)
+    # the product row reaches the bottom of the view: one scroll reads on (this fake page doesn't move: it
+    # is looked at a few more times, still, then taken as the end of the page)
     assert [m.body.member for m in run.link.of("input")] == ["scroll", "map_act"]
+    assert len(run.link.map_maps) == 2 + sweep.MIN_STILL
     assert run.link.of("input")[-1].body.args.map.element_id == pictures[3]  # £47.82
+    assert run.link.of("input")[-1].body.args.map.map_version == 3
 
 
 async def test_the_first_result_on_an_article_hands_over() -> None:

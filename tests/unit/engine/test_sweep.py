@@ -2,7 +2,7 @@
 by scrolling, compares every item, then scrolls back to the winner; caps on scrolls and items."""
 
 from hc.engine import lists, sweep
-from hc.engine.sweep import Press, Step, Sweep
+from hc.engine.sweep import Press, Step, Sweep, Wait
 from unit.engine.maps import MapBuilder
 
 VIEW_Y, VIEW_H = 80, 700
@@ -32,10 +32,12 @@ def drive(prices: list[str], *, px_per_unit: int = 100, unique: bool = True,
     s = Sweep(extreme)
     offset, steps = 0, []
     bottom = max(0, VIEW_Y + 20 + CARD * len(prices) + 40 - (VIEW_Y + VIEW_H))
-    for _ in range(12):
+    for _ in range(30):
         b = screen(prices, offset, unique=unique)
         body = b.body()
         got = sweep.advance(s, body, lists.find(body))
+        if isinstance(got, Wait):  # the page didn't move (its end): look again
+            continue
         if not isinstance(got, Step):
             return got, steps, offset
         steps.append(got)
@@ -73,6 +75,7 @@ def test_scrolls_and_items_are_capped() -> None:
     full = Sweep("cheapest")
     body = screen(["$1", "$2", "$3", "$4", "$5"], 0).body()
     full.seen = {f"x{i}": (lists.find(body)[0].items[0], 0.0) for i in range(sweep.MAX_ITEMS)}
+    full.keys = {"x"}
     got = sweep.advance(full, body, lists.find(body))
     assert not isinstance(got, Step)  # at the item cap: no more scrolling
 
@@ -95,3 +98,47 @@ def test_a_tie_over_the_whole_list_hands_over() -> None:
     prices = ["$420", "$99", "$385", "$510", "$99", "$450"]
     press, _, _ = drive(prices)
     assert press is None
+
+
+def test_a_scroll_still_moving_is_looked_at_again_until_it_stops() -> None:
+    prices = ["$420", "$310", "$385", "$510", "$99", "$450", "$330", "$600"]
+    s = Sweep("cheapest")
+    first = screen(prices, 0).body()
+    step = sweep.advance(s, first, lists.find(first))
+    assert isinstance(step, Step)
+    asked = int(step.amount * sweep.PX_PER_UNIT)
+    # Chrome's frames lag the wheel scroll: the old places (with a few px of noise), then where it ended
+    for at in (0, 9, 9):
+        mid = screen(prices, at).body()
+        assert isinstance(sweep.advance(s, mid, lists.find(mid)), Wait)
+    end = screen(prices, asked).body()
+    got = sweep.advance(s, end, lists.find(end))
+    assert not isinstance(got, Wait) and s.offset == asked  # landed as asked: no further look
+    assert "$99#0" in s.seen
+
+
+def test_a_page_that_does_not_move_is_its_end_after_a_few_still_looks() -> None:
+    prices = ["$420", "$310", "$385", "$510", "$99", "$450", "$330", "$600"]
+    s = Sweep("cheapest")
+    first = screen(prices, 0).body()
+    assert isinstance(sweep.advance(s, first, lists.find(first)), Step)
+    for _ in range(sweep.MIN_STILL):
+        assert isinstance(sweep.advance(s, first, lists.find(first)), Wait)
+    got = sweep.advance(s, first, lists.find(first))
+    assert s.done and isinstance(got, Press) and "$99" in got.item.text
+
+
+def test_an_item_clipped_at_the_top_is_not_a_second_item_with_the_same_price() -> None:
+    prices = ["$420", "$99", "$385", "$510", "$450", "$330"]
+    s = Sweep("cheapest")
+    first = screen(prices, 0)
+    g = next(t.group for t in first.texts if t.label == "$99")
+    first.text("Nonstop", 130, 330, 100, 20, group=g)  # seen whole: "$99 · Nonstop"
+    a = first.body()
+    assert isinstance(sweep.advance(s, a, lists.find(a)), Step)
+    b = screen(prices, 150).body()  # its second line is above the top edge now: "$99" alone
+    got = sweep.advance(s, b, lists.find(b))
+    while isinstance(got, Wait):  # moved less than half as far as asked: looks again until still
+        got = sweep.advance(s, b, lists.find(b))
+    assert len([k for k in s.seen if "99" in k]) == 1
+    assert not isinstance(got, Wait)
