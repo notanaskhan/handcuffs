@@ -3286,3 +3286,12 @@ evaluator, no mutants; one security-reviewer pass (launch running-check).
   closed too: bar close (Try again / Live submit), tree end without Stop, speech/audio failure, busy relay,
   app-cancel quick ends, a speaker end that never arrives. ADR 0068 amendment; ListenAfterTaskEndTests.
 - Needs live: fail a task (e.g. gave up), keep talking; Try again bar + speech; target app quit by the task.
+
+## 2026-12-26 — Release 2 items 1, 2, 4 (branch r2-stream)
+- Streamed plans (hc.cu.streamed, AnthropicCuProvider.step_stream): each tool call runs as soon as its JSON
+  is complete; halt on error / noEffect. Opening clause on the stable partial (hc.engine.opening,
+  hc.cu.early_clause): "open X and ..." opens X while the user talks; the rest runs on the final. Corrections
+  ("no, the second one", "instead, the cheapest", "back") in the reflex; "instead" replaces a running task.
+  Notes in docs/engine/notes.md. No protocol change.
+- Needs live: model call -> first step (cu_end stream_*), partial -> first action on real speech, cmd+Left
+  back in Safari.

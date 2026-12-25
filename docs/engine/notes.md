@@ -120,3 +120,29 @@
   "click History" after "click Contents" hid the contents (Wikipedia remembers that), so no exact "History"
   link existed; alone on a fresh article it picks the contents' exact "History". Next / Login still verify
   `uncertain` (the page loads after the 1.6 s verify window).
+- 2026-12-26, Release 2 items 1, 2, 4 (branch r2-stream, no protocol change). **Streamed plans**: the project
+  calls the Messages API over its own httpx SSE core (no Anthropic SDK; `http_stream.EventReader` is now
+  generic). `AnthropicCuProvider.step_stream` reads the computer-use reply as a stream and yields each
+  `tool_use` at its `content_block_stop`; `hc.cu.streamed` runs it through the same `Runner.run` (gate,
+  ticket, client) while the model writes the next. Batch rules apply as calls land, plus one new one: a step
+  that changed nothing halts the rest (later steps were planned blind). A `refusal` stop reason is known only
+  at the end: steps already run stay. `cu_end.stream_call_ms` / `stream_step_ms` = model call -> first call
+  complete / first step started (offline fake only; live not measured yet). `streamed=False`
+  (AnthropicCuConfig.streamed) or a client the core refuses keeps the whole-reply call.
+- **Opening clause on the stable partial**: `hc.engine.opening.lead` reads "open|launch|go to|switch to <1-4
+  words>" at the head of a partial; when more words follow a joining word (and, then, comma) the clause is
+  closed and gets its own settle timer (0.5 s) that the growing partial doesn't reset. Then (same guard as
+  ADR 0086 on the whole partial: >= 3 words, no hold word, Atlas quiet) one step built from the words, never
+  by a model: a host ("github dot com") -> `open_url` front page, else `launch <name>` (the gate resolves
+  exact installed names only). Nothing posted -> the clause alone goes to the planner as an early opening.
+  The final's task never adopts that history: fresh screenshot plus a note of what ran; a simple rest ("...
+  and click Sign in") runs as a reflex. A later hold word ("open YouTube and... no wait") drops it. Search
+  navigation and every click/type still wait for the final (security pass M2: front pages only). Replayed
+  recorded partials (150-250 ms apart): first action 0.7-1.5 s before end of speech, 1.9-2.7 s before the
+  final; `cu_end.partial_action_ms` = clause stable -> first early action.
+- **Corrections**: the resolver strips leading no / not that one / actually / sorry / I meant / instead (and a
+  trailing instead) and marks `correction`; after a confirmed reflex press that opened another page (address
+  or title, < 60 s, same app) the reflex goes back first (`cmd+Left`, gated; Chromium and Firefox; Safari
+  may not, then it reads noEffect and the planner takes over) and waits for that page's title before
+  choosing again. "back" alone is that one step. Speech with "instead" while a task runs now replaces it
+  (carrying its text), instead of joining.
