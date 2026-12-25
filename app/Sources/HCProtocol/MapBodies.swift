@@ -1,0 +1,184 @@
+import Foundation
+
+// v1.24 live map (docs/engine/plan.md § 3, § 10). Labels and titles are untrusted page text; no element ever
+// carries a value (sensitive or not).
+
+/// brain → client: the front app's current map. `text`: pass B (a named search); `boxes`: pass C.
+public struct MapBody: Codable, Sendable, Equatable {
+    @Nullable public var text: String?
+    public var boxes: Bool
+
+    public init(text: String? = nil, boxes: Bool = false) {
+        self.text = text
+        self.boxes = boxes
+    }
+}
+
+public enum MapStatus: String, Codable, Sendable {
+    case ok
+    case notReady = "not_ready"
+    case noWebContent = "no_web_content"
+    case refused
+}
+
+public enum MapRefusal: String, Codable, Sendable {
+    case privateMode = "private_mode"
+    case deniedApp = "denied_app"
+    case stopped
+    case privateWindow = "private_window"
+    case failed
+    case noPermission = "no_permission"
+}
+
+/// One element of the map: `x`, `y`, `w`, `h` in global points (top-left origin of the main display).
+public struct MapElementBody: Codable, Sendable, Equatable {
+    public var id: Int
+    public var role: String
+    @Nullable public var label: String?
+    public var inferred: Bool
+    public var x: Int
+    public var y: Int
+    public var w: Int
+    public var h: Int
+    public var enabled: Bool
+    public var focused: Bool
+    @Nullable public var selected: Bool?
+    public var press: Bool
+    public var sensitive: Bool
+    public var window: Int
+
+    public init(
+        id: Int, role: String, label: String?, inferred: Bool, x: Int, y: Int, w: Int, h: Int, enabled: Bool,
+        focused: Bool, selected: Bool?, press: Bool, sensitive: Bool, window: Int
+    ) {
+        self.id = id
+        self.role = role
+        self.label = label
+        self.inferred = inferred
+        self.x = x
+        self.y = y
+        self.w = w
+        self.h = h
+        self.enabled = enabled
+        self.focused = focused
+        self.selected = selected
+        self.press = press
+        self.sensitive = sensitive
+        self.window = window
+    }
+}
+
+public struct MapResultBody: Codable, Sendable, Equatable {
+    public var replyTo: String
+    public var status: MapStatus
+    @Nullable public var reason: MapRefusal?
+    @Nullable public var mapVersion: Int?
+    @Nullable public var fingerprint: String?
+    @Nullable public var app: AppTarget?
+    @Nullable public var site: String?
+    @Nullable public var title: String?
+    public var stale: Bool
+    public var truncated: Bool
+    public var ms: Int
+    public var elements: [MapElementBody]
+
+    public init(
+        replyTo: String, status: MapStatus, reason: MapRefusal? = nil, mapVersion: Int? = nil,
+        fingerprint: String? = nil, app: AppTarget? = nil, site: String? = nil, title: String? = nil,
+        stale: Bool = false, truncated: Bool = false, ms: Int = 0, elements: [MapElementBody] = []
+    ) {
+        self.replyTo = replyTo
+        self.status = status
+        self.reason = status == .refused ? reason ?? .failed : nil
+        self.mapVersion = mapVersion
+        self.fingerprint = fingerprint
+        self.app = app
+        self.site = site
+        self.title = title
+        self.stale = stale
+        self.truncated = truncated
+        self.ms = ms
+        self.elements = elements
+    }
+}
+
+public enum MapActKind: String, Codable, Sendable {
+    case click, focus, type, key
+}
+
+/// What the action is expected to do (§ 10.6's table, closed).
+public enum MapExpected: String, Codable, Sendable {
+    case page, menu, control, text, search, scroll, any
+}
+
+public struct MapJudged: Codable, Sendable, Equatable {
+    public var role: String
+    @Nullable public var label: String?
+    public var sensitive: Bool
+
+    public init(role: String, label: String?, sensitive: Bool) {
+        self.role = role
+        self.label = label
+        self.sensitive = sensitive
+    }
+}
+
+public struct MapActArgs: Codable, Sendable, Equatable {
+    public var mapVersion: Int
+    public var elementId: Int
+    public var kind: MapActKind
+    public var expected: MapExpected
+    public var judged: MapJudged
+
+    public init(mapVersion: Int, elementId: Int, kind: MapActKind, expected: MapExpected, judged: MapJudged) {
+        self.mapVersion = mapVersion
+        self.elementId = elementId
+        self.kind = kind
+        self.expected = expected
+        self.judged = judged
+    }
+}
+
+public enum MapActOutcome: String, Codable, Sendable {
+    case confirmed
+    case noEffect = "no_effect"
+    case uncertain, blocked
+}
+
+public enum MapEffect: String, Codable, Sendable {
+    case address, title, window, dialog, control, text, focus, layout, none
+}
+
+public enum MapRoute: String, Codable, Sendable {
+    case click
+    case clickPoint2 = "click_point2"
+    case keys, type
+}
+
+public struct MapTimings: Codable, Sendable, Equatable {
+    public var findMs: Int
+    public var checkMs: Int
+    public var actMs: Int
+    public var verifyMs: Int
+
+    public init(findMs: Int = 0, checkMs: Int = 0, actMs: Int = 0, verifyMs: Int = 0) {
+        self.findMs = findMs
+        self.checkMs = checkMs
+        self.actMs = actMs
+        self.verifyMs = verifyMs
+    }
+}
+
+public struct MapOutcome: Codable, Sendable, Equatable {
+    public var outcome: MapActOutcome
+    public var effectSeen: MapEffect
+    public var routeUsed: MapRoute
+    public var timings: MapTimings
+
+    public init(outcome: MapActOutcome, effectSeen: MapEffect, routeUsed: MapRoute, timings: MapTimings) {
+        self.outcome = outcome
+        self.effectSeen = effectSeen
+        self.routeUsed = routeUsed
+        self.timings = timings
+    }
+}

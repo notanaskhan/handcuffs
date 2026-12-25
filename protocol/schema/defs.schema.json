@@ -111,7 +111,9 @@
         "hit_test",
         "hit_result",
         "input",
-        "input_result"
+        "input_result",
+        "map",
+        "map_result"
       ]
     },
     "refusal_reason": {
@@ -2980,7 +2982,8 @@
         "duration_ms",
         "mods",
         "files",
-        "integration"
+        "integration",
+        "map"
       ],
       "properties": {
         "point": {
@@ -3096,6 +3099,16 @@
               "type": "null"
             }
           ]
+        },
+        "map": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/map_act_args"
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       }
     },
@@ -3162,7 +3175,8 @@
             "media",
             "window",
             "files",
-            "integration"
+            "integration",
+            "map_act"
           ]
         },
         "args": {
@@ -3193,7 +3207,8 @@
         "ms",
         "files",
         "changed",
-        "integration"
+        "integration",
+        "map"
       ],
       "properties": {
         "action_id": {
@@ -3233,7 +3248,9 @@
                 "off_limits",
                 "not_found",
                 "exists",
-                "no_access"
+                "no_access",
+                "covered",
+                "disabled"
               ]
             },
             {
@@ -3277,6 +3294,16 @@
           "anyOf": [
             {
               "$ref": "#/$defs/integration_outcome"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "map": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/map_outcome"
             },
             {
               "type": "null"
@@ -4213,6 +4240,417 @@
               "type": "null"
             }
           ]
+        }
+      }
+    },
+    "map": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "text",
+        "boxes"
+      ],
+      "properties": {
+        "text": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 120,
+              "pattern": "^[^\\u0000-\\u001f\\u007f]+(?!\\n)$"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "boxes": {
+          "type": "boolean"
+        }
+      }
+    },
+    "map_element": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "role",
+        "label",
+        "inferred",
+        "x",
+        "y",
+        "w",
+        "h",
+        "enabled",
+        "focused",
+        "selected",
+        "press",
+        "sensitive",
+        "window"
+      ],
+      "properties": {
+        "id": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 65535
+        },
+        "role": {
+          "$ref": "#/$defs/role"
+        },
+        "label": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 120
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "inferred": {
+          "type": "boolean"
+        },
+        "x": {
+          "type": "integer",
+          "minimum": -100000,
+          "maximum": 100000
+        },
+        "y": {
+          "type": "integer",
+          "minimum": -100000,
+          "maximum": 100000
+        },
+        "w": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100000
+        },
+        "h": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100000
+        },
+        "enabled": {
+          "type": "boolean"
+        },
+        "focused": {
+          "type": "boolean"
+        },
+        "selected": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "press": {
+          "type": "boolean"
+        },
+        "sensitive": {
+          "type": "boolean"
+        },
+        "window": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 63
+        }
+      }
+    },
+    "map_result": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "reply_to",
+        "status",
+        "reason",
+        "map_version",
+        "fingerprint",
+        "app",
+        "site",
+        "title",
+        "stale",
+        "truncated",
+        "ms",
+        "elements"
+      ],
+      "properties": {
+        "reply_to": {
+          "$ref": "#/$defs/message_id"
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "ok",
+            "not_ready",
+            "no_web_content",
+            "refused"
+          ]
+        },
+        "reason": {
+          "anyOf": [
+            {
+              "type": "string",
+              "enum": [
+                "private_mode",
+                "denied_app",
+                "stopped",
+                "private_window",
+                "failed",
+                "no_permission"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "map_version": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 2147483647
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "fingerprint": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^mfp_[0-9a-f]{16}(?!\\n)$"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "app": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/app_target"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "site": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^[a-z0-9.-]{1,253}(?!\\n)$"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "title": {
+          "anyOf": [
+            {
+              "type": "string",
+              "maxLength": 200
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "stale": {
+          "type": "boolean"
+        },
+        "truncated": {
+          "type": "boolean"
+        },
+        "ms": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 600000
+        },
+        "elements": {
+          "type": "array",
+          "maxItems": 300,
+          "items": {
+            "$ref": "#/$defs/map_element"
+          }
+        }
+      },
+      "if": {
+        "properties": {
+          "status": {
+            "const": "refused"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "reason": {
+            "type": "string"
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "reason": {
+            "type": "null"
+          }
+        }
+      }
+    },
+    "map_act_args": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "map_version",
+        "element_id",
+        "kind",
+        "expected",
+        "judged"
+      ],
+      "properties": {
+        "map_version": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 2147483647
+        },
+        "element_id": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 65535
+        },
+        "kind": {
+          "type": "string",
+          "enum": [
+            "click",
+            "focus",
+            "type",
+            "key"
+          ]
+        },
+        "expected": {
+          "type": "string",
+          "enum": [
+            "page",
+            "menu",
+            "control",
+            "text",
+            "search",
+            "scroll",
+            "any"
+          ]
+        },
+        "judged": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "role",
+            "label",
+            "sensitive"
+          ],
+          "properties": {
+            "role": {
+              "$ref": "#/$defs/role"
+            },
+            "label": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 120
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "sensitive": {
+              "type": "boolean"
+            }
+          }
+        }
+      }
+    },
+    "map_outcome": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "outcome",
+        "effect_seen",
+        "route_used",
+        "timings"
+      ],
+      "properties": {
+        "outcome": {
+          "type": "string",
+          "enum": [
+            "confirmed",
+            "no_effect",
+            "uncertain",
+            "blocked"
+          ]
+        },
+        "effect_seen": {
+          "type": "string",
+          "enum": [
+            "address",
+            "title",
+            "window",
+            "dialog",
+            "control",
+            "text",
+            "focus",
+            "layout",
+            "none"
+          ]
+        },
+        "route_used": {
+          "type": "string",
+          "enum": [
+            "click",
+            "click_point2",
+            "keys",
+            "type"
+          ]
+        },
+        "timings": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "find_ms",
+            "check_ms",
+            "act_ms",
+            "verify_ms"
+          ],
+          "properties": {
+            "find_ms": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 600000
+            },
+            "check_ms": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 600000
+            },
+            "act_ms": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 600000
+            },
+            "verify_ms": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 600000
+            }
+          }
         }
       }
     }

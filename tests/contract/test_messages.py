@@ -121,7 +121,8 @@ SCOPE = {
     **dict.fromkeys(
         ["observe", "observation", "act", "act_result", "bring_forward", "bring_forward_done", "confirm_show",
          "confirm_reply", "bring_back", "bring_back_done", "task_cancel", "task_cancelled", "apps",
-         "apps_result", "screen", "screen_result", "hit_test", "hit_result", "input", "input_result"],
+         "apps_result", "screen", "screen_result", "hit_test", "hit_result", "input", "input_result", "map",
+         "map_result"],
         "agent"),
     **dict.fromkeys(
         ["hello", "hello_ok", "hello_err", "heartbeat", "arm", "disarm", "arm_result", "stop", "stopped",

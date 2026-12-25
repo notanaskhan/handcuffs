@@ -275,6 +275,8 @@ public enum CuMember: String, Codable, Sendable, CaseIterable {
     case files
     // v1.22 integrations (ADR 0085)
     case integration
+    /// v1.24 (live map): act on one map element by id (`args.map`).
+    case mapAct = "map_act"
 }
 
 public struct InputArgs: Codable, Sendable, Equatable {
@@ -290,12 +292,15 @@ public struct InputArgs: Codable, Sendable, Equatable {
     @Nullable public var files: FileArgs?
     /// v1.22 (ADR 0085): member `integration` only.
     @Nullable public var integration: IntegrationArgs?
+    /// v1.24 (live map): member `map_act` only.
+    @Nullable public var map: MapActArgs?
 
     public init(
         point: ShotPoint? = nil, to: ShotPoint? = nil, text: String? = nil, direction: ScrollDirection? = nil,
         amount: Int? = nil, repeat: Int? = nil, durationMs: Int? = nil, mods: String? = nil,
-        files: FileArgs? = nil, integration: IntegrationArgs? = nil
+        files: FileArgs? = nil, integration: IntegrationArgs? = nil, map: MapActArgs? = nil
     ) {
+        self.map = map
         self.point = point
         self.to = to
         self.text = text
@@ -349,6 +354,8 @@ public enum InputReason: String, Codable, Sendable, Error {
     case exists
     /// v1.22 (ADR 0085): macOS access to the calendar, reminders or contacts isn't granted.
     case noAccess = "no_access"
+    /// v1.24 (live map): another control answers at the click point; the target is disabled.
+    case covered, disabled
 }
 
 public struct InputResultBody: Codable, Sendable, Equatable {
@@ -363,11 +370,14 @@ public struct InputResultBody: Codable, Sendable, Equatable {
     @Nullable public var changed: Bool?
     /// v1.22 (ADR 0085): an `integration` step's answer.
     @Nullable public var integration: IntegrationOutcome?
+    /// v1.24 (live map): a `map_act` step's judged effect.
+    @Nullable public var map: MapOutcome?
 
     public init(
         actionId: String, status: InputStatus, reason: InputReason?, ms: Int?, files: FileOutcome? = nil,
-        changed: Bool? = nil, integration: IntegrationOutcome? = nil
+        changed: Bool? = nil, integration: IntegrationOutcome? = nil, map: MapOutcome? = nil
     ) {
+        self.map = map
         self.actionId = actionId
         self.status = status
         self.reason = status == .done ? nil : reason

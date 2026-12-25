@@ -157,6 +157,8 @@ extension HCBody: RedactingDescription {
         case .hitResult(let body): body
         case .input(let body): body
         case .inputResult(let body): body
+        case .map(let body): body
+        case .mapResult(let body): body
         }
     }
 

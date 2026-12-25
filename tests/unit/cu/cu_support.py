@@ -24,6 +24,7 @@ from hc.session.stop import StopSwitch
 from hc.wire.codec import HitResult, InputResult, ScreenResult, dump, parse
 from hc.wire.cu import HitFacts, HitResultBody, InputResultBody, ScreenContext, ScreenResultBody
 from hc.wire.integration import IntegrationOutcome
+from hc.wire.map import MapOutcome
 from hc.wire.outbox import ActOutbox
 from unit.safety.ticket_support import reference_verify
 
@@ -134,9 +135,11 @@ class CuLink:
             status, reason, files, changed = (*got, None, None)[:4]
             # ADR 0085: a third item that is an IntegrationOutcome is an `integration` step's answer
             integration = files if isinstance(files, IntegrationOutcome) else None
-            files = None if integration is not None else files
+            mapped = files if isinstance(files, MapOutcome) else None  # v1.24: a `map_act` step's answer
+            files = None if integration is not None or mapped is not None else files
             body = InputResultBody(action_id=message.body.action_id, status=status, reason=reason,  # type: ignore[arg-type]
-                                   ms=3, files=files, changed=changed, integration=integration)  # fmt: skip
+                                   ms=3, files=files, changed=changed, integration=integration,
+                                   map=mapped)  # fmt: skip
             self.inbox.cu.deliver(InputResult(v=1, id="msg_inputres0001", agent=message.agent, ts_ns=1,
                                               type="input_result", body=body))  # fmt: skip
 

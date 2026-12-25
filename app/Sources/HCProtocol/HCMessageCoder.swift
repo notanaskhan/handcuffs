@@ -52,6 +52,8 @@ enum HCMessageCoder {
         case .hitResult: try decode(data, HitResultBody.self, HCBody.hitResult)
         case .input: try decode(data, InputBody.self, HCBody.input)
         case .inputResult: try decode(data, InputResultBody.self, HCBody.inputResult)
+        case .map: try decode(data, MapBody.self, HCBody.map)
+        case .mapResult: try decode(data, MapResultBody.self, HCBody.mapResult)
         }
     }
 
@@ -146,6 +148,8 @@ extension HCBody: Encodable {
         case .hitResult(let body): try container.encode(body)
         case .input(let body): try container.encode(body)
         case .inputResult(let body): try container.encode(body)
+        case .map(let body): try container.encode(body)
+        case .mapResult(let body): try container.encode(body)
         }
     }
 }

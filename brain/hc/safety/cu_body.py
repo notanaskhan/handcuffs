@@ -57,6 +57,7 @@ ARG_KEYS = (
     "mods",
     "files",
     "integration",
+    "map",
 )
 FINDER = "com.apple.finder"  # ADR 0079: a `files` step's wire app (the client does the work; no pid)
 _FILE_FIELDS = ("op", "paths", "dest", "name", "window", "judged")
@@ -109,12 +110,12 @@ def _agrees(step: CuStep, action: Action) -> bool:
         return type(a.get("url")) is str and step.args.get("text") == a.get("url")
     if step.member == "files":
         return step.args.get("text") is None and step.args.get("files") == file_args(action) and (
-            step.args.get("integration") is None)  # fmt: skip
+            step.args.get("integration") is None and step.args.get("map") is None)  # fmt: skip
     if step.member == "integration":  # ADR 0085
         wire = integration_args(action)
         return wire is not None and step.args.get("integration") == wire and all(
             step.args.get(k) is None for k in ARG_KEYS if k != "integration")  # fmt: skip
-    if step.args.get("files") is not None or step.args.get("integration") is not None:
+    if any(step.args.get(k) is not None for k in ("files", "integration", "map")):
         return False
     text = step.args.get("text")
     if step.member == "media":  # ADR 0078: the one system key the gate judged as its F-key chord

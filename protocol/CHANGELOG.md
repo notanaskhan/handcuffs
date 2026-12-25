@@ -197,3 +197,23 @@ Major version `v` lives in every message envelope (plan.md section 3). Additive 
   `audio_end{,--dropped}`; invalid `listen--stream-{string,missing}`, `audio_begin--{too-many-keyterms,
   keyterm-newline,agent-scoped}`, `audio_frame--{too-long,not-base64,negative-seq,text-field}`,
   `audio_end--dropped-missing`; every `listen` fixture carries `stream`.
+
+## v1.24 (live map, docs/engine/plan.md § 10)
+- Lockstep minor 24 (`PROTOCOL_MINOR`, Swift `ProtocolVersion.minor`); golden `hello` / `hello_ok` carry `minor: 24`.
+- New agent-scoped types `map` (B→C) `{text: 1–120 chars | null (pass B: named search), boxes (pass C: plain
+  clickable boxes)}` and `map_result` (C→B) `{reply_to, status: ok | not_ready | no_web_content | refused, reason
+  (iff refused), map_version, fingerprint "mfp_…", app, site (host), title ≤ 200, stale, truncated, ms, elements
+  [≤ 300 {id 1–65535, role, label ≤ 120 | null, inferred, x, y, w, h (global points), enabled, focused, selected,
+  press, sensitive, window}]}`. Read-only, no ticket. No element carries a value. Ids are stable within a version.
+- `input.member` gains `map_act`; `input.args.map` (required, null otherwise) `{map_version, element_id, kind:
+  click | focus | type | key, expected: page | menu | control | text | search | scroll | any, judged: {role, label,
+  sensitive}}` (the facts the gate judged; the client acts only on an element that still has them). `args.text`
+  carries the text for `type` and the combo for `key`. `point` is null.
+- `input_result.map` (required, null otherwise) `{outcome: confirmed | no_effect | uncertain | blocked,
+  effect_seen, route_used: click | click_point2 | keys | type, timings {find_ms, check_ms, act_ms, verify_ms}}`;
+  `input_result.reason` gains `covered` (another control answers at the point) and `disabled`.
+- Fixtures: valid `map{,--named}`, `map_result--{ok,not-ready,refused-private-window}`,
+  `input--map-{click,type,key,focus}`, `input_result--map-{confirmed,no-effect,uncertain,blocked-covered}`;
+  invalid `map--session-agent`, `map_result--{refused-no-reason,element-value}`,
+  `input--map-{unknown-kind,element-zero}`, `input_result--map-{unknown-outcome,missing}`; every `input` /
+  `input_result` fixture carries `map: null`.

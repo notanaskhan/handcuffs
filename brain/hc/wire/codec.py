@@ -27,6 +27,7 @@ from hc.wire.cu import (
     ScreenBody,
     ScreenResultBody,
 )
+from hc.wire.map import MapBody, MapResultBody
 from hc.wire.observe import ObservationBody, ObserveBody
 from hc.wire.session import (
     ArmBody,
@@ -198,6 +199,20 @@ class InputResult(Envelope):
     body: InputResultBody
 
 
+class Map(Envelope):
+    """v1.24: the live map of the front app (read-only, no ticket)."""
+
+    scope: ClassVar[Scope] = "agent"
+    type: Literal["map"]
+    body: MapBody
+
+
+class MapResult(Envelope):
+    scope: ClassVar[Scope] = "agent"
+    type: Literal["map_result"]
+    body: MapResultBody
+
+
 class Arm(Envelope):
     scope: ClassVar[Scope] = "session"
     type: Literal["arm"]
@@ -303,7 +318,7 @@ Message = Annotated[
     | Arm | Disarm | ArmResult | Stop | Stopped | FocusChanged | UserActivity | Overlay | ConfirmShow
     | ConfirmReply | Listen | ListenStatus | Transcript | AudioBegin | AudioFrame | AudioEnd | Heartbeat
     | TaskCancel | TaskCancelled
-    | Apps | AppsResult | Screen | ScreenResult | HitTest | HitResult | Input | InputResult,
+    | Apps | AppsResult | Screen | ScreenResult | HitTest | HitResult | Input | InputResult | Map | MapResult,
     Field(discriminator="type"),
 ]  # fmt: skip
 # Error text never echoes input: bodies carry the session token, the ticket key and tickets (F037 item 8).

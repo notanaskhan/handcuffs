@@ -11,7 +11,7 @@ import asyncio
 import time
 from typing import Any
 
-from hc.wire.codec import HitResult, InputResult, ScreenResult
+from hc.wire.codec import HitResult, InputResult, MapResult, ScreenResult
 
 Key = tuple[str, str]
 
@@ -49,7 +49,7 @@ class CuReplies:
             future.cancel()
 
     def deliver(self, message: Any) -> None:
-        if isinstance(message, ScreenResult | HitResult):
+        if isinstance(message, ScreenResult | HitResult | MapResult):
             future = self._by_id.get((message.agent, message.body.reply_to))
         elif isinstance(message, InputResult):
             future = self._inputs.get((message.agent, message.body.action_id))

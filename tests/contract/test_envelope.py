@@ -114,8 +114,8 @@ def test_schema_is_valid_2020_12() -> None:
 def test_type_enum_matches_plan_message_table() -> None:
     enum = set(load(SCHEMA_PATH)["properties"]["type"]["enum"])
     assert (
-        len(plan_message_types()) == 38
-    )  # F053 v1.5, F102 v1.7, F185 v1.9, F191 v1.12: two each; v1.15 six; v1.23 three
+        len(plan_message_types()) == 40
+    )  # F053 v1.5, F102 v1.7, F185 v1.9, F191 v1.12: two each; v1.15 six; v1.23 three; v1.24 two
     assert {"listen", "listen_status"} <= plan_message_types()
     assert enum == plan_message_types()
 

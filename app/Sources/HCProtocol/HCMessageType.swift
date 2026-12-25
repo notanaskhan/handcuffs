@@ -42,6 +42,9 @@ public enum HCMessageType: String, Codable, Sendable, CaseIterable {
     case hitResult = "hit_result"
     case input
     case inputResult = "input_result"
+    // live map (v1.24)
+    case map
+    case mapResult = "map_result"
 }
 
 /// A message body, one case per type.
@@ -84,6 +87,8 @@ public enum HCBody: Sendable, Equatable {
     case hitResult(HitResultBody)
     case input(InputBody)
     case inputResult(InputResultBody)
+    case map(MapBody)
+    case mapResult(MapResultBody)
 
     public var type: HCMessageType {
         switch self {
@@ -125,6 +130,8 @@ public enum HCBody: Sendable, Equatable {
         case .hitResult: .hitResult
         case .input: .input
         case .inputResult: .inputResult
+        case .map: .map
+        case .mapResult: .mapResult
         }
     }
 }
@@ -136,11 +143,11 @@ extension HCMessageType {
     public static let clientToBrain: Set<HCMessageType> = [
         .hello, .observation, .actResult, .bringForwardDone, .bringBackDone, .armResult, .stop, .focusChanged,
         .userActivity, .confirmReply, .listenStatus, .transcript, .heartbeat, .taskCancelled,
-        .appsResult, .screenResult, .hitResult, .inputResult, .audioBegin, .audioFrame, .audioEnd,
+        .appsResult, .screenResult, .hitResult, .inputResult, .audioBegin, .audioFrame, .audioEnd, .mapResult,
     ]
     public static let brainToClient: Set<HCMessageType> = [
         .helloOk, .helloErr, .observe, .act, .bringForward, .bringBack, .arm, .disarm, .stopped, .overlay,
-        .confirmShow, .listen, .heartbeat, .taskCancel, .apps, .screen, .hitTest, .input,
+        .confirmShow, .listen, .heartbeat, .taskCancel, .apps, .screen, .hitTest, .input, .map,
     ]
     /// Sent only during the handshake; never after `hello_ok`.
     public static let handshake: Set<HCMessageType> = [.hello, .helloOk, .helloErr]
