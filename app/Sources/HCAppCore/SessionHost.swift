@@ -58,13 +58,11 @@ public final class SessionHost: @unchecked Sendable {
         public var mode: Mode
         public var agentName: String?
         public var unexpectedLive: Bool
-        /// F154 (§ 0.7, D1): a key load is pending (no tree yet); the menu says so, Stop stays enabled.
-        public var keysPending = false
+        public var keysPending = false  // F154 D1: a key load is pending; the menu says so, Stop stays on
         /// F154: the routed key's problem in the last load, and where the routed provider came from.
         public var keyIssue: KeyIssue?
         public var routing: RoutingSummary = .unknown
-        /// ADR 0088: cloud speech is on in routing.toml (the menu's privacy line).
-        public var cloudSpeech = false
+        public var cloudSpeech = false  // ADR 0088: routing.toml turns cloud speech on (menu privacy line)
         /// F120: what keeps Live off in the current Rehearsal tree (its last `state`), if anything.
         public var liveBlock: AppChannelCodec.LiveBlock?
         /// F188 (1.6): the brain's Sends and Spends labels, once a tree reported them (the menu's labels line).
