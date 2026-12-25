@@ -5,12 +5,15 @@ judged. Page text is fenced before the model sees it; the steps log gets closed 
 or typed text). Errors are fixed text, never input echoed back.
 """
 
+import asyncio
+import contextlib
 import re
+from collections.abc import Awaitable
 from typing import Any
 
 from hc.core.action import Verb
 from hc.core.refs import AppRef
-from hc.cu import settled, unchanged, yield_wait
+from hc.cu import labels, settled, unchanged, yield_wait
 from hc.cu.actions import CuAction
 from hc.cu.map_view import build
 from hc.cu.parts import carries_fence
@@ -23,6 +26,7 @@ __all__ = ["NAMES", "describe", "guarded", "run", "trace"]
 
 TEXT_MAX = 4000
 WAIT_S = 14.0  # the client's verify waits up to 10 s for a page
+WAITING_S = 1.0  # § 10.6: a page still not there after this shows "Atlas · Waiting for the page"
 NO_MAP = "Error: call map first (ids belong to the latest map)."
 NO_ID = "Error: that id isn't in the latest map; call map again."
 REFUSED = {
@@ -182,7 +186,8 @@ async def _act(runner: Any, tool_id: str, toolset: str | None, snap: MapResultBo
     cu = CuAction(tool_id=tool_id, name="map_act")
     runner.map_trace = {"kind": kind, "expected": expected, "role": element.role}  # closed values only
     try:
-        got = await runner.submit_step(cu, toolset, action, view, wait_s=WAIT_S)
+        step = runner.submit_step(cu, toolset, action, view, wait_s=WAIT_S)
+        got = await (waiting(runner, step) if expected == "page" else step)
     finally:
         runner.map_trace = None
     runner.kinds.append(settled.OTHER)
@@ -211,3 +216,26 @@ async def _act(runner: Any, tool_id: str, toolset: str | None, snap: MapResultBo
         return CuResult(tool_id, toolset, text=f"No effect: nothing changed {timing}. Try another way.")
     return CuResult(tool_id, toolset, text=f"Unsure: {seen}, but not what was expected {timing}. Look at the "
                     "screen before going on.")  # fmt: skip
+
+
+async def waiting(runner: Any, step: Awaitable[Any], after_s: float = WAITING_S) -> Any:
+    """Runs `step`; when it takes longer than `after_s` (a page still loading), the cursor label says so
+    (fixed text only), and the step's own label comes back once the answer is in."""
+    overlay = getattr(getattr(runner.session, "acts", None), "overlay", None)
+    agent = str(runner.session.agent.id)
+
+    async def show() -> bool:
+        await asyncio.sleep(after_s)
+        return bool(await overlay.notice(agent, labels.label(runner.session.agent.name, labels.PAGE_WAIT)))
+
+    shown = asyncio.ensure_future(show()) if overlay is not None else None
+    before = overlay.state.of(agent).notice if overlay is not None else None
+    try:
+        return await step
+    finally:
+        if shown is not None:
+            if shown.done() and not shown.cancelled() and shown.exception() is None and shown.result():
+                with contextlib.suppress(Exception):
+                    await overlay.notice(agent, before)
+            else:
+                shown.cancel()

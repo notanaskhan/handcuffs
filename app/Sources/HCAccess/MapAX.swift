@@ -85,4 +85,6 @@ public protocol MapAX: Sendable {
     func focused(_ app: AXNode) -> AXNode?
     /// The web area's page load progress (0...1) when the app reports one.
     func loadingProgress(_ area: AXNode) -> Double?
+    /// Whether the web area says it is still loading (`AXElementBusy` true or `AXLoaded` false).
+    func busy(_ area: AXNode) -> Bool
 }
