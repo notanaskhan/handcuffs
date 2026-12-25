@@ -106,10 +106,16 @@ def test_ordinary_values_and_named_near_text_just_run(name: str) -> None:
 
 
 CLASSIFIER_KEYWORDS: dict[str, Callable[[], GateDecision]] = {
-    "sort order near": lambda: tap(button("Sort by", role="AXPopUpButton", near="Sort order")),
-    "sort order value": lambda: tap(button("Sort", role="AXPopUpButton", value="Sort order")),
     "value buy word": lambda: tap(button("Continue", value="Buy")),
 }
+
+
+@pytest.mark.parametrize("near, value", [("Sort order", None), (None, "Sort order")])
+def test_a_select_named_by_an_order_word_just_runs(near: str | None, value: str | None) -> None:
+    """Human 2026-12-26: a tap on a pop-up (a select) opens it, it doesn't spend (hc.safety.entry), so the
+    classifier's spend stems no longer read its label, near text or value (the old over-reach residual)."""
+    d = tap(button("Sort by", role="AXPopUpButton", near=near, value=value))
+    assert (d.outcome, d.rule_ids) == (ALLOW, ()), d
 
 
 @pytest.mark.parametrize("name", list(CLASSIFIER_KEYWORDS))

@@ -375,7 +375,8 @@ class Runner:
         facts = map_run.trace(self, ms) if cu.name == "map_act" else None  # v1.25: closed values only
         log.cu_step(agent=self.session.agent.id, run=self.run_id, step=self.state.steps, member=cu.name,
                     gate=done.decision.outcome.value, rules=done.decision.rule_ids, status=status,
-                    reason=reason, stale_why=stale_why, ms=ms, map=facts)  # fmt: skip
+                    reason=reason, stale_why=stale_why, ms=ms, map=facts,
+                    reasons=done.decision.reasons)  # fmt: skip
 
 
 def _with_point(cu: CuAction, point: tuple[int, int]) -> CuAction:
