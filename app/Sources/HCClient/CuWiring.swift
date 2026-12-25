@@ -142,7 +142,9 @@ enum CuWiring {
             } ?? .none
         }
         world.chain = { pid, point in
-            CuIdentityWiring.chain(hitTest.element(pid: pid, x: point.x, y: point.y, timeout: 0.1))
+            CuIdentityWiring.chain(hitTest.element(pid: pid, x: point.x, y: point.y, timeout: 0.1)) { node in
+                (try? presser.actionNames(of: node)).flatMap { $0 }
+            }
         }
         world.snapshot = { pid in CuChangeWiring.snapshot(pid: pid, front: frontmost.ax(), ax: presser) }
         world.candidates = { pid, judged in CuIdentityWiring.candidates(pid, judged, read: read) }

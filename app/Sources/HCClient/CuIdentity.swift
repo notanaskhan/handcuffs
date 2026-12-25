@@ -7,11 +7,17 @@ public struct CuLink: Sendable, Equatable {
     public var node: AXNode
     public var role: String?
     public var label: String?
+    /// 2026-12-25: an unlabelled group with no AXPress of its own (CuControl.passes) and its frame: a wrapper a
+    /// hover swaps in (a video preview over a thumbnail) is no control of its own.
+    public var inert: Bool
+    public var frame: AXRect?
 
-    public init(node: AXNode, role: String?, label: String?) {
+    public init(node: AXNode, role: String?, label: String?, inert: Bool = false, frame: AXRect? = nil) {
         self.node = node
         self.role = role
         self.label = label
+        self.inert = inert
+        self.frame = frame
     }
 }
 
@@ -96,9 +102,20 @@ public enum CuIdentity {
         // re-check (borderline HIGH 1): an unlabelled group can be a clickable `<div onclick>` (a hover trash
         // icon); only text and images count as passive, so any container between them refuses (fails safe),
         // unless it was part of the control at judge time (2026-12-25: a link's own wrapper divs)
+        let control = chain[at].frame
         return chain[..<at].allSatisfy { link in
-            passive.contains(link.role ?? "") || inside.contains(link.node)
+            passive.contains(link.role ?? "") || inside.contains(link.node) || covers(link, control)
         }
+    }
+
+    /// 2026-12-25 (live: hover swapped a thumbnail's wrappers, every click was stale): an inert wrapper that
+    /// appeared since the judgement passes when it covers at least half the control (a preview over the
+    /// thumbnail); a small one (a hover trash icon, possibly a native view with its own mouse handling) refuses.
+    static func covers(_ link: CuLink, _ control: AXRect?) -> Bool {
+        guard link.inert, let f = link.frame, let c = control, c.width > 0, c.height > 0 else { return false }
+        let w = max(0, min(f.x + f.width, c.x + c.width) - max(f.x, c.x))
+        let h = max(0, min(f.y + f.height, c.y + c.height) - max(f.y, c.y))
+        return w * h >= 0.5 * c.width * c.height
     }
 
     /// The focused element is the one judged: (a) the same element with its facts unchanged, or (b, text only)

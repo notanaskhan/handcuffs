@@ -85,4 +85,23 @@ import Testing
         ]
         #expect(!CuIdentity.under(axn(3), revealed, inside: judgeTime))  // a new container appeared: refused
     }
+
+    /// A hover swaps in a wrapper: a large inert one (a video preview) passes, a small one (a trash icon) or a
+    /// clickable one refuses.
+    @Test func aHoverWrapperPassesOnlyWhenInertAndLarge() {
+        let control = AXRect(x: 0, y: 0, width: 200, height: 100)
+        func chain(_ wrapper: CuLink) -> [CuLink] {
+            [wrapper, CuLink(node: axn(3), role: "AXLink", label: "lo-fi beats", frame: control)]
+        }
+        let preview = CuLink(
+            node: axn(9), role: "AXGroup", label: nil, inert: true,
+            frame: AXRect(x: 0, y: 0, width: 200, height: 90))
+        #expect(CuIdentity.under(axn(3), chain(preview)))
+        var icon = preview
+        icon.frame = AXRect(x: 180, y: 0, width: 20, height: 20)
+        #expect(!CuIdentity.under(axn(3), chain(icon)))
+        var clickable = preview
+        clickable.inert = false
+        #expect(!CuIdentity.under(axn(3), chain(clickable)))
+    }
 }

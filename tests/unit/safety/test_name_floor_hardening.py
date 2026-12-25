@@ -137,9 +137,17 @@ def test_put_space_on_send_button_through_the_gate() -> None:
 
 
 # 5. Bidi controls can reorder what the user sees
-@pytest.mark.parametrize("bidi", ["‪", "‫", "‬", "‭", "‮", "⁦", "⁩"])
+@pytest.mark.parametrize("bidi", ["\u202b", "\u202e", "\u2067", "\u2068"])
 def test_bidi_controls_are_unknown(bidi: str) -> None:
     assert tap(f"{bidi}DNES") == (Outcome.CONFIRM_MUST, UNKNOWN)
     assert tap("Open", near=f"x{bidi}") == (Outcome.CONFIRM_MUST, UNKNOWN)
     pick = action(Verb.PICK, args={"item": f"{bidi}DNES"})
     assert run(pick, ctx(e1=TargetInfo("AXPopUpButton", "Actions"))) == (Outcome.CONFIRM_MUST, UNKNOWN)
+
+
+# 2026-12-25: left-to-right marks can't reverse a word (a mail app's "Send <LRE>(Cmd+Enter)<PDF>")
+@pytest.mark.parametrize("ltr", ["\u202a", "\u202c", "\u202d", "\u2066", "\u2069"])
+def test_left_to_right_marks_are_read_as_text(ltr: str) -> None:
+    assert tap(f"Send {ltr}(\u2318Enter){ltr}")[0] is Outcome.CONFIRM_MUST  # still the send word
+    assert tap(f"Send {ltr}(\u2318Enter){ltr}")[1] != UNKNOWN
+    assert tap(f"{ltr}Open{ltr}") == (Outcome.ALLOW, ())
