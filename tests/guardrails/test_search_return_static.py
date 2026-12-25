@@ -24,8 +24,9 @@ PROMPT_ORDER = "prompts/budget.py"
 # in a plain window with no default button; it never qualifies a search Return.
 RETURN_PRESS = "safety/return_press.py"
 # Engine Lists (docs/engine/plan.md § 10.3): a map group's landmark subrole (navigation, header, footer)
-# lowers a repeated-items list's score; it never decides a Return, a gate outcome or a confirmation.
-LISTS = "engine/lists.py"
+# lowers a repeated-items list's score, and a dialog subrole marks a consent banner as modal (which
+# button the reflex presses through the gate); neither decides a Return, a gate outcome or a confirmation.
+LISTS = ("engine/lists.py", "engine/consent.py")
 # Modules that only carry the facts (wire -> table -> resolver -> TargetInfo); none decides on them.
 PLUMBING = {
     "wire/observe.py",
@@ -49,7 +50,7 @@ def test_only_the_rule_module_reads_the_facts() -> None:
     for path in sorted(BRAIN.rglob("*.py")):
         rel = path.relative_to(BRAIN).as_posix()
         if (
-            rel in (RULE, LINE_BREAK_RULE, CLOSE_RULE, LONG_TEXT_RULE, PROMPT_ORDER, RETURN_PRESS, LISTS)
+            rel in (RULE, LINE_BREAK_RULE, CLOSE_RULE, LONG_TEXT_RULE, PROMPT_ORDER, RETURN_PRESS, *LISTS)
             or rel in PLUMBING
         ):
             continue
