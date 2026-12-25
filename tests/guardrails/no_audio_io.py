@@ -19,7 +19,8 @@ import ast
 from pathlib import Path
 
 SCOPE_FILES = ("brain/hc/providers/stt.py", "brain/hc/providers/stt_openai.py",
-               "brain/hc/providers/stt_parse.py", "brain/hc/providers/multipart.py")  # fmt: skip
+               "brain/hc/providers/stt_parse.py", "brain/hc/providers/multipart.py",
+               "brain/hc/providers/stt_stream.py", "brain/hc/providers/stt_flux.py")  # fmt: skip
 SCOPE_DIRS = ("brain/hc/audio",)
 BANNED_MODULES = frozenset({"pickle", "marshal", "shelve", "mmap", "subprocess", "tempfile", "wave",
                             "logging",

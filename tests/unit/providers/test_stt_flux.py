@@ -154,7 +154,7 @@ async def test_stream_round_trip(monkeypatch: pytest.MonkeyPatch) -> None:
         ]
     )
     seen: list[tuple[str, dict[str, str]]] = []
-    stream = await _provider(socket, seen).open(keyterms=["Notes"])
+    stream = await _provider(socket, seen).start(keyterms=["Notes"])
     assert seen[0][1] == {"Authorization": "Token " + KEY}
     assert "mip_opt_out=true" in seen[0][0] and KEY not in seen[0][0]
     await stream.send(b"\x00\x01" * 1280)
@@ -184,7 +184,7 @@ async def test_fatal_error_ends_events(monkeypatch: pytest.MonkeyPatch) -> None:
             turn("Update", "never"),
         ]
     )
-    stream = await _provider(socket, []).open(keyterms=[])
+    stream = await _provider(socket, []).start(keyterms=[])
     assert [e.kind async for e in stream.events()] == ["partial", "error"]
 
 
@@ -192,7 +192,7 @@ async def test_fatal_error_ends_events(monkeypatch: pytest.MonkeyPatch) -> None:
 async def test_send_failure_is_fixed_message(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("HC_DEEPGRAM_KEY", KEY)
     socket = FakeSocket([])
-    stream = await _provider(socket, []).open(keyterms=[])
+    stream = await _provider(socket, []).start(keyterms=[])
     socket.closed = True
     with pytest.raises(StreamFailed) as caught:
         await stream.send(b"\x00\x00")
@@ -204,7 +204,7 @@ async def test_no_key_never_connects(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("HC_DEEPGRAM_KEY", raising=False)
     seen: list[tuple[str, dict[str, str]]] = []
     with pytest.raises(StreamFailed, match=NO_KEY):
-        await _provider(FakeSocket([]), seen).open(keyterms=[])
+        await _provider(FakeSocket([]), seen).start(keyterms=[])
     assert seen == []
 
 
@@ -216,6 +216,6 @@ async def test_connect_failure_hides_library_message(monkeypatch: pytest.MonkeyP
         raise OSError(f"failed {url} {headers}")
 
     with pytest.raises(StreamFailed) as caught:
-        await FluxProvider(FluxConfig(), connect=connect).open(keyterms=[])
+        await FluxProvider(FluxConfig(), connect=connect).start(keyterms=[])
     assert str(caught.value) == OPEN_FAILED and caught.value.__context__ is None
     assert KEY not in repr(caught.value)

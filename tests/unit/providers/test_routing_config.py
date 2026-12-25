@@ -73,7 +73,7 @@ def test_stt_only_on_device(tmp_path: Path, provider: str) -> None:
     """F095 rev 2 item 7: every non-STT provider stays refused, with or without a model."""
     for model in (None, "m"):
         refused(tmp_path, PLANNER + job("stt", provider, model=model),
-                r"\[stt\] provider: must be on_device, openai or whisper_cpp")  # fmt: skip
+                r"\[stt\] provider: must be on_device, openai, whisper_cpp or deepgram")  # fmt: skip
 
 
 @pytest.mark.parametrize("provider", ["openai", "whisper_cpp"])

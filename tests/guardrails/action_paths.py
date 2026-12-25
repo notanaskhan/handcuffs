@@ -214,6 +214,14 @@ WRITE_SITES: dict[tuple[str, str, str], str] = {
     "model-info GET/POST to the job's own provider host (no redirects); never the client socket",
     ("brain/hc/providers/stt_openai.py", "OpenAISttProvider._send", "client.send"): "F095: the pool-issued "
     "httpx client's transcription POST to the [stt] route's own host (no redirects); never the client socket",
+    ("brain/hc/audio/cloud.py", "CloudSpeech._work", "stream.send"): "ADR 0088: client audio to the "
+    "provider's speech stream (hc.providers.stt_stream); never the client socket",
+    ("brain/hc/providers/stt_flux.py", "FluxStream.send", "self._socket.send"): "ADR 0088: audio to the "
+    "Deepgram Flux WebSocket (fixed host, no redirects); never the client socket",
+    ("brain/hc/providers/stt_flux.py", "FluxStream.end_turn", "self._socket.send"): "ADR 0088: Flux's "
+    "ForceEndTurn control message; never the client socket",
+    ("brain/hc/providers/stt_flux.py", "FluxStream.close", "self._socket.send"): "ADR 0088: Flux's "
+    "CloseStream control message; never the client socket",
     ("brain/hc/cli/link.py", "Link._on_session", "self.cfg.stderr.write"): "F049 W1: the fixed refusal "
     "line for a test-build client, to the CLI's stderr",
     ("brain/hc/cli/live_phrase.py", "ask", "io.stderr.write"): "F036: the --live phrase prompt to the "

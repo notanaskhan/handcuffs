@@ -28,10 +28,10 @@ import contextlib
 import json
 import math
 import re
-import urllib.parse
 from collections.abc import AsyncIterator, Awaitable, Callable, Sequence
 from dataclasses import dataclass
 from typing import Any, Protocol
+from urllib.parse import quote, urlencode
 
 from hc.providers import http_common as http
 from hc.providers.stt import SAMPLE_RATE
@@ -124,9 +124,7 @@ def flux_url(config: FluxConfig, keyterms: Sequence[str]) -> str:
     if config.eot_timeout_ms is not None:
         params.append(("eot_timeout_ms", str(config.eot_timeout_ms)))
     params += [("keyterm", term) for term in clean_keyterms(keyterms)]
-    return (
-        "wss" + FLUX_URL[len("https") :] + "?" + urllib.parse.urlencode(params, quote_via=urllib.parse.quote)
-    )
+    return "wss" + FLUX_URL[len("https") :] + "?" + urlencode(params, quote_via=quote)
 
 
 def parse_event(message: object) -> StreamEvent | None:
@@ -244,7 +242,7 @@ class FluxProvider:
         self._config = config
         self._connect = connect or _ws_connect
 
-    async def open(self, *, keyterms: Sequence[str]) -> FluxStream:
+    async def start(self, *, keyterms: Sequence[str]) -> FluxStream:
         key, problem = http.read_key(self._config.key_env, required=True)
         if key is None or problem is not None:
             raise StreamFailed(NO_KEY)

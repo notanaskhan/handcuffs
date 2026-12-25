@@ -91,7 +91,7 @@ def test_remote_whisper_is_custom_and_leaves(tmp_path: Path) -> None:
                                       "apple", "fake", "OpenAI"])  # fmt: skip
 def test_other_stt_providers_refused(tmp_path: Path, provider: str) -> None:
     refused(tmp_path, PLANNER + job("stt", provider, model="m"),
-            r"\[stt\] provider: must be on_device, openai or whisper_cpp")  # fmt: skip
+            r"\[stt\] provider: must be on_device, openai, whisper_cpp or deepgram")  # fmt: skip
 
 
 @pytest.mark.parametrize("provider", ["openai", "whisper_cpp"])

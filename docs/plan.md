@@ -408,7 +408,7 @@ Each has a proposal (what this plan assumes) so work can start once approved.
 - **Q11 Bring-forward default.** Proposal: on by default, always disclosed, with a per-agent "ask before bringing apps forward" toggle.
 - **Q12 macOS floor.** Brief says 14+. Proposal: keep 14 with 26+ enhancements behind availability checks; Live testing only on the current Mac (Darwin 27) until someone has a 14 machine. OK to raise the floor to 26 if the test-matrix cost isn't worth it?
 - **Q13 Python version.** Proposal: 3.14.11 (latest 3.14 maintenance) rather than 3.15.1, because `jsonschema` 4.26.0 lists support through 3.14.
-- **Q14 Dependencies (approval required by workflow).** Runtime: `httpx==0.29.0`, `pydantic==2.14.4`. Dev: `pytest==9.2.0`, `pytest-asyncio==1.5.0`, `jsonschema==4.26.0`, `ruff==0.17.7`, `mypy==2.4.1`. Swift: no third-party packages. No `websockets`, no vendor SDKs.
+- **Q14 Dependencies (approval required by workflow).** Runtime: `httpx==0.29.0`, `pydantic==2.14.4`. Dev: `pytest==9.2.0`, `pytest-asyncio==1.5.0`, `jsonschema==4.26.0`, `ruff==0.17.7`, `mypy==2.4.1`. Swift: no third-party packages. No vendor SDKs. ADR 0088 (2026-12-25): runtime `websockets==17.4` for streaming speech (Deepgram Flux), only in `hc.providers`.
 - **Q15 Real-pointer opt-in.** Proposal: Phase 5 only (pointer lending through the coordinator).
 - **Q16 MCP surface.** Not in the brief's phase list. Proposal: Phase 5, off by default, loopback + bearer, spec revision 2026-07-28, every tool through the gate.
 - **Q17 "Sign in with your plan".** Proposal: not built until each provider's terms are reviewed by the human.

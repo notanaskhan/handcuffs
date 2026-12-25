@@ -86,7 +86,8 @@ URL_CREDENTIAL_RE = re.compile(f"(?i){_URL_CRED_SRC}")
 _TAIL = re.compile(r"\S*$")
 _NO_LONG_RUN = re.compile(_SECRETS.pattern.replace(r"|[A-Za-z0-9_\-]{32,})", ")"))
 KEY_PROVIDERS = ("anthropic", "gemini", "openai", "openrouter", "ollama", "lmstudio", "vllm")
-STT_KEY_PROVIDERS = ("whisper_cpp",)  # F095: [stt]-only providers with a key env (HC_WHISPER_CPP_*)
+# F095, ADR 0088: [stt]-only providers with a key env (HC_WHISPER_CPP_*, HC_DEEPGRAM_*)
+STT_KEY_PROVIDERS = ("whisper_cpp", "deepgram")
 _KEY_ENV_NAME = re.compile(
     rf"HC_(?:{'|'.join(p.upper() for p in KEY_PROVIDERS + STT_KEY_PROVIDERS)})_[A-Z0-9_]+"
 )

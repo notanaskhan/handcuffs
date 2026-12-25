@@ -25,7 +25,10 @@ File shape (one table per job; only `planner` is required):
     [stt]                           # optional: on_device (default, the client's Apple speech) | openai |
                                     # whisper_cpp; an HTTP route takes model, base_url, key_env,
                                     # allow_custom_host, language, path, connect_s, read_s, total_s,
-                                    # send_key_locally (F095)
+                                    # send_key_locally (F095). ADR 0088: deepgram (Flux streaming)
+                                    # takes mode = "on_device" (default) | "cloud", model, key_env
+                                    # (HC_DEEPGRAM_*), eot_threshold, eager_eot_threshold, eot_timeout_ms;
+                                    # no base_url (the host is fixed)
 
 Every adapter config is built here, by the adapter's own config class, so a bad value fails at start-up
 and never mid-task. Rules that limit where a planted file can send a key: the key env must be named for
@@ -67,6 +70,8 @@ from hc.providers.openai_compat import OpenAICompatConfig
 from hc.providers.roles import ModelRoles, parse_roles
 from hc.providers.routing_file import RoutingError
 from hc.providers.stt import STT_DEFAULT_URLS, STT_LOCAL_PROVIDERS, STT_PATHS, stt_usual_host
+from hc.providers.stt_flux import DEFAULT_MODEL as FLUX_MODEL
+from hc.providers.stt_flux import FluxConfig
 from hc.providers.stt_openai import MAX_TOTAL_S, SttConfig, language_ok
 from hc.telemetry.timing import check_model
 
@@ -104,7 +109,11 @@ MODEL_PROVIDERS = ", ".join(sorted(CONFIG_CLASSES))
 BAD_URL = "must be https://, or http:// to a local host, with no credentials, query or fragment"
 SEND_KEY_LOCALLY = "only for ollama, lmstudio or vllm on a local host"
 CUSTOM_HOST = "not the provider's usual host; set allow_custom_host = true in this job to use it"
-STT_PROVIDER = "[stt] provider: must be on_device, openai or whisper_cpp"
+STT_PROVIDER = "[stt] provider: must be on_device, openai, whisper_cpp or deepgram"
+STREAM_PROVIDER = "deepgram"  # ADR 0088: streaming [stt] (Deepgram Flux)
+STREAM_SETTINGS = frozenset({"provider", "mode", "model", "key_env", "eot_threshold", "eager_eot_threshold",
+                             "eot_timeout_ms"})  # fmt: skip
+STT_MODES = ("on_device", "cloud")
 
 
 @dataclass(frozen=True, slots=True)
@@ -127,14 +136,25 @@ class JobRoute:
     custom_host: bool = False  # not the provider's usual host (allow_custom_host = true)
     vision: bool | None = None  # F089: routing.toml's image-support override; None = not set
     stt_config: SttConfig | None = dataclasses.field(default=None, repr=False)  # F095: HTTP [stt] only
+    # ADR 0088: a streaming [stt] route (deepgram) and its mode; on_device keeps speech on this Mac
+    stream_config: FluxConfig | None = dataclasses.field(default=None, repr=False)
+    stt_mode: str = "on_device"
     acting: str = "ax"  # vision-core (ADR 0073): [planner] only; "vision" = the computer-use loop (anthropic)
     cu_model: str | None = None  # vision-core: the computer-use model (default claude-sonnet-5-6)
     sends: str = "ask"  # human 2026-12-25: [planner] sends = "never_ask": every send runs without a card
 
     @property
-    def connection(self) -> AdapterConfig | SttConfig | None:
-        """Whichever config holds the route's base URL and timeouts; None for on-device speech."""
+    def connection(self) -> AdapterConfig | SttConfig | FluxConfig | None:
+        """Whichever config holds the route's base URL; None for on-device speech (a streaming route in
+        `on_device` mode included: nothing is sent while it is in that mode)."""
+        if self.stream_config is not None:
+            return self.stream_config if self.stt_mode == "cloud" else None
         return self.adapter_config if self.adapter_config is not None else self.stt_config
+
+    @property
+    def streams(self) -> bool:
+        """ADR 0088: speech streams to a cloud provider (deepgram in `cloud` mode)."""
+        return self.stream_config is not None and self.stt_mode == "cloud"
 
     @property
     def local(self) -> bool:
@@ -201,6 +221,8 @@ def _stt_route(value: object) -> JobRoute:
         if set(table) - {"provider"}:
             raise RoutingError("[stt] has an unknown setting (only provider is allowed)")
         return JobRoute(ON_DEVICE, None, None)
+    if provider == STREAM_PROVIDER:
+        return _stream_route(table)
     if type(provider) is not str or provider not in STT_CONFIG_CLASSES:
         raise RoutingError(STT_PROVIDER)
     if set(table) - STT_COMMON - STT_OPTIONS:
@@ -227,6 +249,26 @@ def _stt_route(value: object) -> JobRoute:
     if config is None:
         raise RoutingError(f"[stt] settings rejected by the {provider} adapter")
     return JobRoute(provider, model, None, custom, None, config)
+
+
+def _stream_route(table: Mapping[str, Any]) -> JobRoute:
+    """ADR 0088: `[stt] provider = "deepgram"`: Flux streaming, used only in `mode = "cloud"`."""
+    if set(table) - STREAM_SETTINGS:
+        raise RoutingError("[stt] has an unknown setting")
+    mode = table.get("mode", ON_DEVICE)
+    if mode not in STT_MODES:
+        raise RoutingError("[stt] mode: must be on_device or cloud")
+    model = _model("stt", STREAM_PROVIDER, _string("stt", table, "model") or FLUX_MODEL)
+    key_env = _key_env("stt", STREAM_PROVIDER, _string("stt", table, "key_env"))
+    tuning = {k: table[k] for k in ("eot_threshold", "eager_eot_threshold", "eot_timeout_ms") if k in table}
+    config: FluxConfig | None = None
+    try:
+        config = FluxConfig(key_env=key_env, model=model, **tuning)
+    except Exception:  # any rejection by the adapter's own checks; its message is never used
+        config = None
+    if config is None:
+        raise RoutingError("[stt] settings rejected by the deepgram adapter")
+    return JobRoute(STREAM_PROVIDER, model, None, stream_config=config, stt_mode=mode)
 
 
 def _model_route(job: str, value: object) -> JobRoute:

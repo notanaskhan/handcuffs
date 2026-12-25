@@ -16,6 +16,10 @@ Spans (`stt_request`): one per request (ok / timeout / error / cancelled), and o
 for a mismatch or Private-mode refusal. On-device writes none: no request was possible. Spans carry the
 agent, provider, model and outcome only; never text or audio. A timing problem never reaches the caller.
 
+ADR 0088 streaming: `check_stream(route, provider, private_app=)` is the same rule for a streaming route
+(Deepgram Flux), checked before any socket opens: not a streaming route -> `on_device`; the route and the
+adapter disagree -> `mismatch`; Private mode -> `private_mode` (a streaming route always leaves this Mac).
+
 The transcript is untrusted data (spec S-10): it becomes a task only through the existing path that fences
 it and gates every action. Nothing here acts.
 """
@@ -29,10 +33,12 @@ from hc.core.refs import require
 from hc.core.spans import SpanRecorder
 from hc.providers.base import ProviderTimeout
 from hc.providers.routing import OnDeviceSTT, SpeechRoute
+from hc.providers.routing_config import JobRoute
 from hc.providers.stt import SpeechAudio, SttRequest
+from hc.providers.stt_stream import StreamingStt
 from hc.wire.session import TranscriptBody
 
-__all__ = ["MISMATCH", "ON_DEVICE", "PRIVATE", "SttRefused", "transcribe_utterance"]
+__all__ = ["MISMATCH", "ON_DEVICE", "PRIVATE", "SttRefused", "check_stream", "transcribe_utterance"]
 
 ON_DEVICE = "hc: speech is transcribed on this Mac by the client; the brain has no audio for it."
 MISMATCH = "hc: speech refused: the [stt] route and its adapter disagree about where the audio would go."
@@ -99,3 +105,13 @@ async def transcribe_utterance(stt: SpeechRoute | OnDeviceSTT, audio: SpeechAudi
         span(outcome)
     return TranscriptBody(utterance_id=utterance_id, is_final=True, text=result.text, confidence_pct=None,
                           audio_end_us=result.audio_ms * 1000)  # fmt: skip
+
+
+def check_stream(route: JobRoute, provider: StreamingStt, *, private_app: str | None) -> None:
+    """ADR 0088: raise `SttRefused` unless audio may stream to this provider now."""
+    if not isinstance(route, JobRoute) or not route.streams:
+        raise SttRefused("on_device", ON_DEVICE)
+    if route.leaves_mac != provider.leaves_mac:
+        raise SttRefused("mismatch", MISMATCH)
+    if private_app is not None:
+        raise SttRefused("private_mode", PRIVATE.format(provider=route.provider_name, host=route.host))

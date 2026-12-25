@@ -28,7 +28,7 @@ HARD = {
     ("safety", "providers"): "the gate calls decisions only through the decide interface, so a provider "
     "outage can't crash or bypass it. Fix: call hc.decide from safety, never hc.providers",
 }  # fmt: skip
-THIRD_PARTY = {"wire": {"pydantic"}, "providers": {"httpx"}}
+THIRD_PARTY = {"wire": {"pydantic"}, "providers": {"httpx", "websockets"}}  # websockets: ADR 0088 (Flux)
 NETWORK = {"socket", "_socket", "ssl", "http", "urllib", "socketserver", "smtplib", "ftplib", "imaplib",
            "poplib", "xmlrpc", "wsgiref", "webbrowser", "multiprocessing.connection",
            "multiprocessing.managers"}  # fmt: skip

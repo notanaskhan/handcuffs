@@ -35,6 +35,7 @@ from hc.core.clock import Clock
 from hc.core.ids import AgentId
 from hc.core.spans import SpanRecorder
 from hc.providers import http_common as http
+from hc.providers.stt_flux import FluxConfig
 
 if TYPE_CHECKING:  # a runtime import would cycle: routing_config -> adapters -> http_stream -> pool
     from hc.providers.routing_config import JobRoute
@@ -127,7 +128,7 @@ class ClientPool:
     def client_factory(self, job: str, route: JobRoute) -> httpx.AsyncClient | None:
         """The Router's ClientFactory: the shared client for the route's (provider, base URL)."""
         config = route.connection  # a model job's config, or an HTTP [stt] route's (F095)
-        if config is None:
+        if config is None or isinstance(config, FluxConfig):  # ADR 0088: a WebSocket, not an httpx client
             return None
         if self._closed:
             raise ValueError("the connection pool is closed")
