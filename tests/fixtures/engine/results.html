@@ -1,0 +1,67 @@
+<!doctype html>
+<!-- Lists test page (docs/engine/plan.md § 10.3-10.4): a header nav menu (must not win), result cards with a
+     title, a time, a price and a Select box each, a cookie banner over the Continue button (reject offered),
+     and Continue opening a new tab. Served on 127.0.0.1 only; no network, no scripts from elsewhere. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Engine results page</title>
+<style>
+  body { font: 15px -apple-system, sans-serif; margin: 0; }
+  header { background: #234; color: #fff; padding: 10px 16px; }
+  nav ul { list-style: none; display: flex; gap: 18px; margin: 0; padding: 0; }
+  nav a { color: #fff; }
+  main { padding: 16px; max-width: 760px; }
+  .card { border: 1px solid #ccc; border-radius: 8px; padding: 12px; margin: 10px 0; display: flex;
+          justify-content: space-between; align-items: center; }
+  .card h3 { margin: 0 0 4px; font-size: 16px; }
+  .price { font-weight: bold; margin-right: 16px; }
+  .select { background: #2a7; color: #fff; padding: 6px 14px; border-radius: 6px; cursor: pointer; }
+  #banner { position: fixed; bottom: 0; left: 0; right: 0; background: #ffd; border-top: 2px solid #cc8;
+            padding: 14px 14px 80px; display: flex; gap: 12px; align-items: center; z-index: 9; }
+  #status { color: #555; }
+  #continue { margin-top: 12px; padding: 8px 18px; }
+</style>
+</head>
+<body>
+<header>
+  <nav aria-label="Main">
+    <ul><li><a href="#home">Home</a></li><li><a href="#flights">Flights</a></li><li><a href="#hotels">Hotels</a></li>
+        <li><a href="#deals">Deals</a></li><li><a href="#help">Help</a></li></ul>
+  </nav>
+</header>
+<main>
+  <p id="status">Ready.</p>
+  <div id="results">
+    <div class="card"><div><h3>Morning flight</h3><span>06:15 · 2h 10m</span></div>
+      <div><span class="price">$420</span><span class="select" role="button" tabindex="0"
+        onclick="pick('Morning')">Select</span></div></div>
+    <div class="card"><div><h3>Noon flight</h3><span>12:05 · 2h 40m</span></div>
+      <div><span class="price">$310</span><span class="select" role="button" tabindex="0"
+        onclick="pick('Noon')">Select</span></div></div>
+    <div class="card"><div><h3>Evening flight</h3><span>18:30 · 2h 05m</span></div>
+      <div><span class="price">$385</span><span class="select" role="button" tabindex="0"
+        onclick="pick('Evening')">Select</span></div></div>
+    <div class="card"><div><h3>Night flight</h3><span>23:50 · 3h 00m</span></div>
+      <div><span class="price">$510</span><span class="select" role="button" tabindex="0"
+        onclick="pick('Night')">Select</span></div></div>
+  </div>
+  <div style="height: 260px"></div>
+  <button id="continue" onclick="window.open('step2.html', '_blank')">Continue</button>
+  <div style="height: 300px"></div>
+</main>
+<div id="banner" role="region" aria-label="Cookie consent"><span>We use cookies to run this site.</span>
+  <button onclick="consent('accepted')">Accept all</button>
+  <button onclick="consent('rejected')">Reject all</button></div>
+<script>
+  function pick(what) {
+    document.getElementById('status').textContent = 'Picked: ' + what;
+    location.hash = 'picked-' + what;
+  }
+  function consent(how) {
+    document.getElementById('banner').remove();
+    document.getElementById('status').textContent = 'Cookies ' + how;
+  }
+</script>
+</body>
+</html>

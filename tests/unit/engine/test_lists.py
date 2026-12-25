@@ -79,3 +79,25 @@ def test_no_groups_means_no_lists() -> None:
     b = MapBuilder()
     b.element("AXButton", "Continue", 0, 0, 100, 30, group=None)
     assert find(b.body()) == ()
+
+
+def test_a_flattened_card_list_takes_its_row_texts() -> None:
+    """Chrome drops the plain card boxes: headings and times sit beside the price boxes under one parent (the
+    shape read live from tests/fixtures/engine/results.html)."""
+    b = MapBuilder()
+    main = b.group(214, 205, 792, 775, subrole="AXLandmarkMain")
+    results = b.group(230, 268, 760, 294, parent=main)
+    selects = []
+    for i, (title, price) in enumerate((("Morning flight", "$420"), ("Noon flight", "$310"),
+                                        ("Evening flight", "$385"))):  # fmt: skip
+        y = 292 + 76 * i
+        right = b.group(858, y, 119, 18, parent=results)
+        head = b.group(243, y - 11, 107, 19, parent=results, role="AXHeading")
+        b.text(title, 243, y - 11, 107, 19, group=head)
+        b.text(f"0{6 + i}:15 · 2h 10m", 243, y + 12, 101, 17, group=results)
+        b.text(price, 858, y, 34, 18, group=right)
+        selects.append(b.element("AXButton", "Select", 907, y - 6, 70, 30, group=right))
+    top = find(b.body())[0]
+    assert [i.action for i in top.items] == selects
+    assert top.items[0].text.startswith("Morning flight") and "$420" in top.items[0].text
+    assert "repeats" in top.items[0].why

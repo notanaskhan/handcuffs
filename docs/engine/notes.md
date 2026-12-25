@@ -25,3 +25,25 @@
   check 51-60 ms (two point checks 50 ms apart), act 37-47 ms (move, 15 ms, down, 15 ms, up), verify ~107 ms to
   `confirmed` (first poll at 100 ms); `noEffect` at ~870 ms. Chrome's checkbox value reached AX only after
   ~800 ms (verify 884 ms). 10/10 steps judged right incl. a re-rendering button and a pass C clickable div.
+- 2026-12-25, Release 1 lists and reflexes (branch engine-lists, protocol v1.26). `map` with `lists: true` adds
+  each element's ancestor `group`, the ancestors (up to 8 levels: role, subrole, frame; no label) and the
+  visible static texts; Lists, the Resolver and the fast-model pick run in the brain (`hc.engine`, pure). Chrome
+  drops plain wrapper divs (a card's box often isn't in the tree), so a one-column list takes the texts beside
+  its items by row band; without that, item text would be the price box only.
+- The reflex (`hc.cu.reflex`) is the first route of every Live computer-use task: only a whole simple command
+  parses ("open" / "play" never press by name: those are app or media requests); no map or no clear target
+  hands over to the planner at once; `noEffect` or `uncertain` after the press hands over too (an uncertain
+  send / purchase / delete stops). Cost of a miss: one map request (20-60 ms) before the planner's look.
+- Consent banners: a region whose own texts carry a consent word (hints.toml `[consent]`) with reject / close /
+  accept buttons. The reflex answers it only when it blocks the target (overlap or a modal dialog), choosing
+  reject or necessary-only, else close, and accept only when nothing else is offered. Never accepts silently
+  otherwise. With hints off nothing is detected and the planner deals with it.
+- New tabs and popup windows: the reader reads the app's focused window on every build, so the next map after a
+  press that opened a tab is the new tab's (live: "Continue" with window.open; the verifier reported `title`).
+- "The first one" = the list's first item: item keys (normalised text) are remembered per agent, app and site
+  across scrolls; when the first key is above the visible part the reflex scrolls up (gated `scroll`, up to 4)
+  and looks again.
+- Live smoke (`PAGE=results.html tools/engine_smoke.sh`, self-made page, separate Chrome): map with lists 18-62 ms
+  (12 elements, 25 groups, 19 texts), resolve < 2 ms, said -> first action (map + resolve + find + check +
+  down/up) 134-259 ms, "click Continue" 356 ms incl. rejecting the cookie banner first; verify ~105 ms to
+  `confirmed`. 3/3 right: first option = Morning, cheapest = Noon ($310), Continue after "Reject all".

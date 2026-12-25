@@ -34,7 +34,8 @@ public enum MapProbe {
         return String(decoding: data, as: UTF8.self)
     }
 
-    public static func run(pid: Int32, boxes: Bool, steps: [Step], print out: (String) -> Void) {
+    /// The client's own live wiring for the probe's target (nil: no map service).
+    static func wire(pid: Int32, boxes: Bool) -> MapService? {
         // pass C needs Chromium's fuller tree (the client leases it while working; the probe's own target)
         if boxes { _ = RealAXFlagBackend().set(.enhancedUserInterface, pid: pid, on: true) }
         let latch = StopLatch()
@@ -55,7 +56,11 @@ public enum MapProbe {
                 latch: latch, arming: arming, armTag: armTag, ledger: ledger, workspace: workspace,
                 privacy: PrivacyMirror(PrivateLatch()), own: own, fence: TaskFence(), send: { _ in },
                 screen: screen))
-        guard let map = cu.map else { return out(line(["error": "no map"])) }
+        return cu.map
+    }
+
+    public static func run(pid: Int32, boxes: Bool, steps: [Step], print out: (String) -> Void) {
+        guard let map = wire(pid: pid, boxes: boxes) else { return out(line(["error": "no map"])) }
         for pass in ["cold", "warm"] {
             let t0 = now()
             let snap = map.store.queue(pid).sync { map.store.build(pid: pid, text: nil, boxes: boxes) }
@@ -112,9 +117,12 @@ public enum MapProbe {
     }
 
     /// A checked step as `CuChecks` would pass it (the probe is its own gate: self-made targets only).
-    static func passed(pid: Int32, snap: MapSnapshot, el: MapElement, step: Step) -> CuChecks.Passed? {
+    static func passed(
+        pid: Int32, snap: MapSnapshot, el: MapElement, step: Step, version: Int? = nil
+    ) -> CuChecks.Passed? {
         let map: [String: Any] = [
-            "map_version": snap.version, "element_id": el.id, "kind": step.kind, "expected": step.expect,
+            "map_version": version ?? snap.version, "element_id": el.id, "kind": step.kind,
+            "expected": step.expect,
             "judged": [
                 "role": el.role, "label": el.label.map { $0 as Any } ?? NSNull(), "sensitive": el.isSensitive,
             ],

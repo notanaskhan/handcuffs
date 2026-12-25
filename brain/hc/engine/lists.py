@@ -15,6 +15,7 @@ never log it.
 7. the lists best first, each with a confidence and the reasons.
 """
 
+import itertools
 import re
 import unicodedata
 from collections.abc import Iterable, Sequence
@@ -177,6 +178,37 @@ def _order(items: list[_Child], rtl: bool) -> list[_Child]:
     return [k for row in rows for k in sorted(row, key=lambda k: k.box.x, reverse=rtl)]
 
 
+def _union(a: Box, b: Box) -> Box:
+    x0, y0 = min(a.x, b.x), min(a.y, b.y)
+    return Box(x0, y0, max(a.x + a.w, b.x + b.w) - x0, max(a.y + a.h, b.y + b.h) - y0)
+
+
+def _band(ordered: list[_Child], tree: _Tree, parent: int | None) -> list[_Child]:
+    """Flattened layouts (a browser drops plain wrapper boxes): in a one-column list, the texts and elements
+    under the same parent but outside every item join the item whose row band holds their centre."""
+    if parent is None or len(ordered) < 2:
+        return ordered
+    tops = [k.box.y for k in ordered]
+    gaps = sorted(b - a for a, b in itertools.pairwise(tops))
+    if not gaps or gaps[0] <= EDGE_PT:
+        return ordered  # a grid or a row: no bands
+    half = gaps[len(gaps) // 2] / 2
+    taken = {e.id for k in ordered for e in k.elements}
+    taken_texts = {id(t) for k in ordered for t in k.texts}
+    extra_e = [e for e in tree.under.get(parent, []) if e.id not in taken]
+    extra_t = [t for t in tree.texts_under.get(parent, []) if id(t) not in taken_texts]
+    out = []
+    for k in ordered:
+        mid = k.box.y + k.box.h / 2
+        es = [e for e in extra_e if abs(e.y + e.h / 2 - mid) < half]
+        ts = [t for t in extra_t if abs(t.y + t.h / 2 - mid) < half]
+        grown = k.box
+        for b in [box(e) for e in es] + [box(t) for t in ts]:
+            grown = _union(grown, b)
+        out.append(_Child(k.ref, grown, k.role, k.kinds, [*k.elements, *es], [*k.texts, *ts]))
+    return out
+
+
 def _text(k: _Child) -> str:
     parts = [t.label for t in sorted(k.texts, key=lambda t: (t.y, t.x))]
     if not parts:
@@ -245,10 +277,11 @@ def find(body: MapResultBody, *, rtl: bool = False, advert: Iterable[str] = ()) 
     scored: list[tuple[float, int | None, list[_Child], list[str]]] = []
     for parent, kids in tree.children().items():
         marked = parent is not None and tree.groups[parent].role in LISTY
-        for cluster in _clusters(kids):
-            rows = all(k.role in ROWS for k in cluster)
-            if len(cluster) < 2 or (len(cluster) == 2 and not (marked or rows)):
+        for raw in _clusters(kids):
+            rows = all(k.role in ROWS for k in raw)
+            if len(raw) < 2 or (len(raw) == 2 and not (marked or rows)):
                 continue
+            cluster = _band(_order(raw, rtl), tree, parent)
             covered = sum(k.box.area for k in cluster)
             texts = sum(min(3, len(k.texts) or (1 if _text(k) else 0)) for k in cluster) / len(cluster)
             score = covered * len(cluster) * (1 + 0.25 * texts)

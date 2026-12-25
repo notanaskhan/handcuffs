@@ -3,17 +3,19 @@
 # Chrome (its own --user-data-dir under the scratch dir, never the user's profile), run hc-map-check against
 # that Chrome's pid, then quit it and stop the server. Moves the real pointer over that window only.
 #   tools/engine_smoke.sh [scratch-dir]
+#   PAGE=results.html tools/engine_smoke.sh   # reflexes: the brain's Lists and Resolver on the real map
 set -u
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 SCRATCH="${1:-/private/tmp/claude-501/hc-engine-smoke}"
 PORT="${PORT:-8765}"
+PAGE="${PAGE:-index.html}"
 CHROME="/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
 mkdir -p "$SCRATCH"
 PROFILE="$(mktemp -d "$SCRATCH/chrome.XXXXXX")"
 python3 -m http.server "$PORT" --bind 127.0.0.1 --directory "$ROOT/tests/fixtures/engine" >/dev/null 2>&1 &
 SERVER=$!
 "$CHROME" --user-data-dir="$PROFILE" --no-first-run --no-default-browser-check --disable-sync \
-  --window-position=80,80 --window-size=1100,900 "http://127.0.0.1:$PORT/index.html" >/dev/null 2>&1 &
+  --window-position=80,80 --window-size=1100,900 "http://127.0.0.1:$PORT/$PAGE" >/dev/null 2>&1 &
 BROWSER=$!
 cleanup() { kill "$BROWSER" 2>/dev/null; kill "$SERVER" 2>/dev/null; sleep 1; rm -rf "$PROFILE"; }
 trap cleanup EXIT
@@ -21,6 +23,11 @@ sleep 4
 osascript -e "tell application \"System Events\" to set frontmost of (first process whose unix id is $BROWSER) to true" \
   >/dev/null 2>&1
 sleep 1
+if [ "$PAGE" = "results.html" ]; then
+  (cd "$ROOT" && uv run --locked python tools/engine_reflex_smoke.py "$ROOT/app/.build/debug/hc-map-check" \
+    "$BROWSER" "select the first option" "the cheapest" "click Continue")
+  exit $?
+fi
 "$ROOT/app/.build/debug/hc-map-check" "$BROWSER" --boxes \
   "click:any:Does nothing" \
   "click:control:I agree to the terms" \
