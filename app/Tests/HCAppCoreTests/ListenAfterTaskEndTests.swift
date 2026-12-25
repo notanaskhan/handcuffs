@@ -48,7 +48,8 @@ import Testing
         #expect(rig.sent.count == 2 && !rig.bar.model.isOpen)  // a Live submit closes the bar…
         #expect(rig.ptt.handsFree && rig.listens.last == Tap.start(3))  // …and listening goes on
         rig.bar.open()
-        rig.bar.driver.perform(rig.bar.model.escape())  // the user closes it: only that utterance is cancelled
+        // the user closes it: only that utterance is cancelled
+        rig.bar.driver.perform(rig.bar.model.escape())
         #expect(rig.ptt.handsFree && rig.listens.last == .listen(id: Tap.utt(3), op: .cancel, app: nil))
         rig.mic(.cancelled, Tap.utt(3))
         #expect(rig.ptt.handsFree && rig.listens.last == Tap.start(4))
