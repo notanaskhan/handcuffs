@@ -152,7 +152,7 @@ extension ListenController {
             }
             current = nil
             phase = .idle
-            utterance.cloud?.finish()
+            utterance.cloud?.abandon()  // H1: a commit already finished it; anything else drops its audio
             utterance.heldFinal = nil  // a final waiting for its commit is dropped with the utterance
             return utterance
         }

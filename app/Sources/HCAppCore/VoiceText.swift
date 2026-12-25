@@ -44,7 +44,10 @@ extension AppText {
     }
     /// ADR 0088: the menu's privacy line while cloud speech is on (routing.toml `[stt] mode = "cloud"`).
     public static let speechCloudMenu =
-        "Speech: Deepgram (cloud) \u{2014} while you talk, your voice goes to Deepgram, which keeps none of it"
+        "Speech: Deepgram (cloud) \u{2014} while you talk, your audio and app and contact names are sent to "
+        + "Deepgram, which is asked not to keep them"
+    /// ADR 0088 security pass: the listening caption's mark while this utterance's audio goes to the cloud.
+    public static let speechCloudMark = "cloud"
     /// The caption's line while listening (hands-free).
     public static func listeningPrompt(key: String) -> String {
         key.isEmpty

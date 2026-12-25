@@ -43,10 +43,10 @@ public final class KeychainKeySource: KeySource, @unchecked Sendable {
         let store = store
         let routed = routed
         queue.async {
-            let (providers, summary) = routed.resolve()
+            let (providers, summary, streams) = routed.resolveWithSpeech()
             let loaded = store.loadAll(only: providers)
             let issue = providers.lazy.compactMap { KeyIssue(loaded.statuses[$0]) }.first
-            let facts = KeyFacts(routing: summary, issue: issue, cloudSpeech: providers.contains(.deepgram))
+            let facts = KeyFacts(routing: summary, issue: issue, cloudSpeech: streams)
             done(KeySet(loaded.keys.keys, facts: facts))
         }
     }

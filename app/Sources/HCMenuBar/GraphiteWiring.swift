@@ -66,7 +66,7 @@ final class GraphiteWiring {
             feed: feed, agent: snapshot.agentName, tile: tile,
             caption: Caption(
                 mic: bar.model.voice, heard: bar.model.heard, hint: bar.model.voiceHint, now: now,
-                key: caps.joined(), since: bar.model.voiceSince),
+                key: caps.joined(), since: bar.model.voiceSince, cloud: bar.model.voiceCloud),
             now: now)
         guard board != lastBoard else { return }
         lastBoard = board

@@ -86,4 +86,18 @@ extension HCAudioTests {
         await settle()
         #expect(privateBox.all.isEmpty)
     }
+
+    @Test func aCancelAbortsInsteadOfEnding() async {  // security pass H1
+        let rig = Rig()
+        let box = Box<CloudAudioEvent>()
+        rig.controller.setCloudSink { box.add($0) }
+        #expect(await rig.controller.begin(id: "utt_cloudC1", stream: true) == .listening)
+        for _ in 0..<5 { rig.audio.deliver(ms: 100, level: -20) }
+        rig.controller.cancel()
+        await eventually("the abort") { box.all.last == .abort(utteranceId: "utt_cloudC1") }
+        #expect(!box.all.contains(.end(utteranceId: "utt_cloudC1")))
+        var tap = CloudAudioTap(utteranceId: "utt_x", emit: { box.add($0) })
+        tap.abandon()  // nothing heard yet: no abort either
+        #expect(box.all.last == .abort(utteranceId: "utt_cloudC1"))
+    }
 }

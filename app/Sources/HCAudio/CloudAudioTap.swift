@@ -7,6 +7,8 @@ public enum CloudAudioEvent: Sendable, Equatable {
     /// Little-endian PCM16, 16 kHz mono, at most `CloudAudioTap.frameSamples` samples.
     case frame(utteranceId: String, seq: Int, pcm: Data)
     case end(utteranceId: String)
+    /// Security pass H1: the utterance ended without a commit (cancel, stop, failure): drop what is queued.
+    case abort(utteranceId: String)
 }
 
 /// A payload that can give its audio as 16 kHz mono PCM16 (the real mic buffer; test payloads).
@@ -68,6 +70,15 @@ public struct CloudAudioTap: Sendable {
         if !pending.isEmpty { send(pending) }
         pending = []
         emit(.end(utteranceId: utteranceId))
+    }
+
+    /// Security pass H1: no commit (Esc, a stop, a failure): nothing more is sent; queued audio is dropped.
+    public mutating func abandon() {
+        guard !finished else { return }
+        finished = true
+        preroll = []
+        pending = []
+        if started { emit(.abort(utteranceId: utteranceId)) }
     }
 
     private mutating func send(_ samples: [Int16]) {

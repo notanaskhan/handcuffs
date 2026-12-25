@@ -18,6 +18,7 @@ extension PTTModel {
         guard let id = activeID, mic.id == id else { return [] }
         switch mic.state {
         case .listening:
+            bar.voiceCloud = mic.speech == .cloud  // ADR 0088: the caption's cloud mark
             let fellBack = echoReported(mic)  // ADR 0083: does this mic cancel echo
             if !fellBack.isEmpty { return fellBack }
             watch(PTTWatchdog.listeningWindow)

@@ -38,7 +38,8 @@ extension VoiceWiring {
         let catalog = AppCatalogBuilder.live()
         let store = EventKitStore()
         let keyterms = KeytermSource(
-            apps: { catalog.build().entries.compactMap(\.name) }, names: { store.firstNames(limit: $0) })
+            apps: { catalog.build().entries.compactMap(\.name) }, names: { store.firstNames(limit: $0) },
+            contactsAllowed: { store.access(.contacts) == .granted })
         return CloudAudioSender(
             send: send, backlog: { HCBridge.HCClient.backlogBytes() }, keyterms: { keyterms.current() },
             uptimeNs: { Int64(clamping: DispatchTime.now().uptimeNanoseconds) })

@@ -19,13 +19,38 @@ public enum RoutingScan {
         public let provider: String
         public let customHost: Bool
         /// ADR 0088: `[stt] provider = "deepgram"` with `mode = "cloud"` and no custom `key_env`: the spawn
-        /// also gets the Deepgram key from the Keychain.
+        /// also gets the Deepgram key from the Keychain (`streamsSpeech` is the disclosure's wider check).
         public var cloudSpeech = false
     }
 
     public static func plannerProvider(_ bytes: [UInt8]) -> String? { planner(bytes)?.provider }
 
+    /// ADR 0088 security pass: whether the brain would stream speech (`[stt] provider = "deepgram"`,
+    /// `mode = "cloud"`, any `key_env`), for the menu's disclosure. Nil-safe: an unreadable file says no.
+    public static func streamsSpeech(_ bytes: [UInt8]) -> Bool {
+        guard let tables = tables(bytes) else { return false }
+        return isCloudSpeech(tables["stt"] ?? [:])
+    }
+
+    static func isCloudSpeech(_ stt: [String: String]) -> Bool {
+        ["\"deepgram\"", "'deepgram'"].contains(stt["provider"] ?? "")
+            && ["\"cloud\"", "'cloud'"].contains(stt["mode"] ?? "")
+    }
+
     public static func planner(_ bytes: [UInt8]) -> Planner? {
+        guard let tables = tables(bytes), let planner = tables["planner"], planner["key_env"] == nil,
+            let raw = planner["provider"],
+            raw.count >= 2, let quote = raw.first, quote == "\"" || quote == "'", raw.last == quote
+        else { return nil }
+        let id = String(raw.dropFirst().dropLast())
+        guard ModelCatalog.provider(id) != nil else { return nil }
+        let custom = tables.values.contains { $0["allow_custom_host"] == "true" }
+        let stt = tables["stt"] ?? [:]
+        let cloud = stt["key_env"] == nil && isCloudSpeech(stt)  // a custom key name gets no key from the app
+        return Planner(provider: id, customHost: custom, cloudSpeech: cloud)
+    }
+
+    static func tables(_ bytes: [UInt8]) -> [String: [String: String]]? {
         guard !bytes.isEmpty, !bytes.starts(with: [0xEF, 0xBB, 0xBF]), !bytes.contains(0),
             let text = String(validating: bytes, as: UTF8.self)
         else { return nil }
@@ -51,17 +76,7 @@ public enum RoutingScan {
                 tables[table]?[key] = value
             }
         }
-        guard let planner = tables["planner"], planner["key_env"] == nil, let raw = planner["provider"],
-            raw.count >= 2, let quote = raw.first, quote == "\"" || quote == "'", raw.last == quote
-        else { return nil }
-        let id = String(raw.dropFirst().dropLast())
-        guard ModelCatalog.provider(id) != nil else { return nil }
-        let custom = tables.values.contains { $0["allow_custom_host"] == "true" }
-        let stt = tables["stt"] ?? [:]
-        let cloud =
-            stt["key_env"] == nil && ["\"deepgram\"", "'deepgram'"].contains(stt["provider"] ?? "")
-            && ["\"cloud\"", "'cloud'"].contains(stt["mode"] ?? "")
-        return Planner(provider: id, customHost: custom, cloudSpeech: cloud)
+        return tables
     }
 
     enum Line: Equatable {

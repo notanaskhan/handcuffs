@@ -75,6 +75,8 @@ public final class TaskBarModel {
     public internal(set) var voiceHint: VoiceHint?
     /// Continuous listening: when `mic{listening}` arrived (seconds of system uptime), for the cap's countdown.
     public internal(set) var voiceSince: Double?
+    /// ADR 0088: the open utterance's audio also goes to the cloud (`mic.speech == cloud`): the caption marks it.
+    public internal(set) var voiceCloud = false
     /// F102: whether an utterance is open (PTTModel), and what closing the bar adds (its cancel).
     var voiceActive: () -> Bool = { false }
     /// F153: whether a confirmation card is up (ConfirmWiring); submits are refused while it is.

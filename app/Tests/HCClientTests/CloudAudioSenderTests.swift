@@ -108,11 +108,60 @@ import Testing
             try? await Task.sleep(for: .milliseconds(2))
         }
         for _ in 0..<5 { rig.audio.deliver(ms: 100, level: -20) }
-        rig.wiring.handle(.listen(tsNs: 2, utteranceId: Self.utt, op: .cancel))
+        rig.wiring.handle(.listen(tsNs: 2, utteranceId: Self.utt, op: .end))
         for _ in 0..<500 where !rig.wiring.controller.isIdle { try? await Task.sleep(for: .milliseconds(2)) }
         sender.flush()
         let types = sent.all.map(\.body.type)
         #expect(types.first == .audioBegin && types.last == .audioEnd)
         #expect(types.contains(.audioFrame))
+    }
+
+    // --- security pass 2026-12-25 ---
+
+    @Test func anAbortPurgesEveryQueuedItemOfThatUtterance() async {  // H1
+        let sent = VoiceWiringTests.Sent()
+        let gate = Gate()
+        gate.backlog = CloudAudioSender.maxBacklogBytes + 1  // nothing drains yet
+        let sender = Self.sender(sent, gate: gate)
+        sender.accept(.begin(utteranceId: Self.utt))
+        for seq in 0..<20 { sender.accept(Self.frame(seq)) }
+        sender.accept(.abort(utteranceId: Self.utt))
+        #expect(sender.waiting == 0)
+        gate.backlog = 0
+        try? await Task.sleep(for: .milliseconds(60))
+        sender.flush()
+        #expect(sent.all.isEmpty)
+    }
+
+    @Test func aCancelledStreamedUtteranceSendsNoEnd() async {  // H1, through the wiring
+        let rig = VoiceWiringTests.Rig()
+        let sent = VoiceWiringTests.Sent()
+        let gate = Gate()
+        gate.backlog = CloudAudioSender.maxBacklogBytes + 1  // frames stay queued
+        let sender = Self.sender(sent, gate: gate)
+        rig.wiring.enableCloud(sender)
+        rig.wiring.handle(.listen(tsNs: 1, utteranceId: Self.utt, op: .start, stream: true))
+        for _ in 0..<500 where !rig.sent.statuses.contains(where: { $0.1 == .listening }) {
+            try? await Task.sleep(for: .milliseconds(2))
+        }
+        for _ in 0..<5 { rig.audio.deliver(ms: 100, level: -20) }
+        rig.wiring.handle(.listen(tsNs: 2, utteranceId: Self.utt, op: .cancel))
+        for _ in 0..<500 where !rig.wiring.controller.isIdle { try? await Task.sleep(for: .milliseconds(2)) }
+        gate.backlog = 0
+        try? await Task.sleep(for: .milliseconds(60))
+        sender.flush()
+        #expect(sent.all.isEmpty)  // the queued begin and frames were purged; no end
+    }
+
+    @Test func aRevokedContactsGrantDropsTheNamesAtOnce() {
+        let allowed = Gate()
+        allowed.backlog = 1
+        let source = KeytermSource(
+            apps: { ["Notes"] }, names: { _ in ["Sam"] }, contactsAllowed: { allowed.backlog == 1 })
+        _ = source.current()
+        source.settle()
+        #expect(source.current() == ["Notes", "Sam"])
+        allowed.backlog = 0  // revoked: no wait for the 300 s refresh
+        #expect(source.current() == ["Notes"])
     }
 }

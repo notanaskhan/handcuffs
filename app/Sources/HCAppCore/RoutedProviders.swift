@@ -29,7 +29,19 @@ public struct RoutedResolver: Sendable {
     }
 
     public func resolve() -> (providers: Set<KeyProvider>, summary: RoutingSummary) {
-        guard case .bytes(let bytes) = peek() else { return ([], .notSetUp) }
+        let (providers, summary, _) = resolveWithSpeech()
+        return (providers, summary)
+    }
+
+    /// As `resolve`, from the same one read, plus (ADR 0088 security pass) whether the brain would stream
+    /// speech (any `key_env`), for the menu's disclosure.
+    public func resolveWithSpeech() -> (providers: Set<KeyProvider>, summary: RoutingSummary, streams: Bool) {
+        guard case .bytes(let bytes) = peek() else { return ([], .notSetUp, false) }
+        let (providers, summary) = Self.resolve(bytes, saved: saved)
+        return (providers, summary, RoutingScan.streamsSpeech(bytes))
+    }
+
+    static func resolve(_ bytes: [UInt8], saved: () -> ModelChoice?) -> (Set<KeyProvider>, RoutingSummary) {
         if let choice = saved(), RoutingRender.render(choice) == bytes {
             let key = choice.provider.keyProvider.map { Set([$0]) } ?? []
             let custom = choice.customHost ? choice.host : nil

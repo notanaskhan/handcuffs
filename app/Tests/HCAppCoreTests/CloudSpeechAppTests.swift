@@ -69,4 +69,29 @@ import Testing
         guard case .mic(let plain) = try AppChannelCodec.decode(Data((old + "\n").utf8)) else { return }
         #expect(plain.speech == nil)
     }
+
+    @Test func theDisclosureShowsWheneverTheBrainWouldStream() {  // security pass
+        let custom =
+            Self.planner
+            + "[stt]\nprovider = \"deepgram\"\nmode = \"cloud\"\nkey_env = \"HC_DEEPGRAM_WORK\"\n"
+        #expect(RoutingScan.streamsSpeech(Array(custom.utf8)))
+        #expect(Self.scan(custom)?.cloudSpeech == false)  // no Keychain key for a custom name
+        let keys = KeyNarrowingTests.load(
+            KeyNarrowingTests.keychain(),
+            KeyNarrowingTests.resolver(saved: nil, file: .bytes(Array(custom.utf8))))
+        #expect(keys.facts.cloudSpeech)
+        #expect(KeyNarrowingTests.env(keys)["HC_DEEPGRAM_KEY"] == nil)
+        #expect(!RoutingScan.streamsSpeech(Array((Self.planner + "[stt]\nprovider = \"deepgram\"\n").utf8)))
+        #expect(AppText.speechCloudMenu.contains("asked not to keep"))
+        #expect(AppText.speechCloudMenu.contains("contact names"))
+    }
+
+    @Test func theListeningCaptionMarksCloudSpeech() {
+        let cloud = Caption(mic: .listening, heard: nil, hint: nil, now: 0, key: "K", cloud: true)
+        let local = Caption(mic: .listening, heard: nil, hint: nil, now: 0, key: "K")
+        let shown = [cloud?.text, cloud?.prompt].compactMap { $0 }.joined(separator: "\n")
+        let plain = [local?.text, local?.prompt].compactMap { $0 }.joined(separator: "\n")
+        #expect(shown.contains("\u{00B7} " + AppText.speechCloudMark))
+        #expect(!plain.contains(AppText.speechCloudMark))
+    }
 }

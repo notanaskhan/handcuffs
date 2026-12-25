@@ -44,6 +44,14 @@ public final class CloudAudioSender: @unchecked Sendable {
     public var waiting: Int { lock.withLock { items.count } }
 
     public func accept(_ event: CloudAudioEvent) {
+        if case .abort(let id) = event {  // H1: none of a cancelled utterance's queued audio goes out
+            lock.withLock {
+                items.removeAll { Self.utterance($0) == id }
+                frames = items.filter(Self.isFrame).count
+                dropped[id] = nil
+            }
+            return
+        }
         let schedule: Bool = lock.withLock {
             if case .frame(let id, _, _) = event {
                 if frames >= Self.capacity, let oldest = items.firstIndex(where: Self.isFrame) {
@@ -60,6 +68,12 @@ public final class CloudAudioSender: @unchecked Sendable {
             return true
         }
         if schedule { queue.async { [weak self] in self?.drain() } }
+    }
+
+    static func utterance(_ event: CloudAudioEvent) -> String {
+        switch event {
+        case .begin(let id), .frame(let id, _, _), .end(let id), .abort(let id): id
+        }
     }
 
     static func isFrame(_ event: CloudAudioEvent) -> Bool {
@@ -104,6 +118,7 @@ public final class CloudAudioSender: @unchecked Sendable {
                 seq <= AudioFrameBody.maxSeq
             else { return nil }
             return .audio(tsNs: ts, body: .audioFrame(AudioFrameBody(utteranceId: id, seq: seq, bytes: pcm)))
+        case .abort: return nil
         case .end(let id):
             let count = lock.withLock { dropped.removeValue(forKey: id) ?? 0 }
             return .audio(
@@ -137,44 +152,52 @@ public final class KeytermSource: @unchecked Sendable {
     private let queue = DispatchQueue(label: "handcuffs.voice.keyterms", qos: .utility)
     private let apps: @Sendable () -> [String]
     private let names: @Sendable (Int) -> [String]
+    /// Security pass: Contacts access, read at every `current()`, so a revoke takes the names out at once.
+    private let contactsAllowed: @Sendable () -> Bool
     private let nowNs: @Sendable () -> UInt64
     private let lock = NSLock()
-    private var cached: [String] = []
+    private var cachedApps: [String] = []
+    private var cachedNames: [String] = []
     private var refreshedNs: UInt64?
     private var refreshing = false
 
     public init(
         apps: @escaping @Sendable () -> [String], names: @escaping @Sendable (Int) -> [String],
+        contactsAllowed: @escaping @Sendable () -> Bool = { true },
         nowNs: @escaping @Sendable () -> UInt64 = { DispatchTime.now().uptimeNanoseconds }
     ) {
         self.apps = apps
         self.names = names
+        self.contactsAllowed = contactsAllowed
         self.nowNs = nowNs
     }
 
     public func current() -> [String] {
-        let (list, stale): ([String], Bool) = lock.withLock {
+        let allowed = contactsAllowed()
+        let (apps, names, stale): ([String], [String], Bool) = lock.withLock {
             let stale =
                 !refreshing
                 && (refreshedNs.map { nowNs() &- $0 > Self.refreshSeconds * 1_000_000_000 } ?? true)
             if stale { refreshing = true }
-            return (cached, stale)
+            if !allowed { cachedNames = [] }
+            return (cachedApps, cachedNames, stale)
         }
         if stale { queue.async { [weak self] in self?.refresh() } }
-        return list
+        let people = allowed ? Array(names.prefix(Self.maxNames)) : []
+        let combined = CloudAudioSender.clean(
+            Array(apps.prefix(AudioBeginBody.maxKeyterms - people.count)) + people)
+        return Array(combined.prefix(AudioBeginBody.maxKeyterms))
     }
 
     /// Tests: wait for a refresh in flight.
     public func settle() { queue.sync {} }
 
     private func refresh() {
-        let people = names(Self.maxNames)
+        let people = contactsAllowed() ? names(Self.maxNames) : []
         let appNames = apps()
-        let combined = CloudAudioSender.clean(
-            Array(appNames.prefix(AudioBeginBody.maxKeyterms - min(people.count, Self.maxNames)))
-                + people.prefix(Self.maxNames))
         lock.withLock {
-            cached = Array(combined.prefix(AudioBeginBody.maxKeyterms))
+            cachedApps = Array(appNames.prefix(AudioBeginBody.maxKeyterms * 2))
+            cachedNames = Array(people.prefix(Self.maxNames))
             refreshedNs = nowNs()
             refreshing = false
         }

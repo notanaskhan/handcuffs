@@ -56,10 +56,10 @@ public struct Caption: Sendable, Equatable {
     /// ("⌃⌥V"; empty when none), `since` when listening began (same clock as `now`).
     public init?(
         mic: MicIndicator.State, heard: String?, hint: TaskBarModel.VoiceHint?, now: Double, key: String = "",
-        since: Double? = nil
+        since: Double? = nil, cloud: Bool = false
     ) {
         guard mic == .off else {
-            self.init(mic: mic, heard: heard, key: key, since: since, now: now)
+            self.init(mic: mic, heard: heard, key: key, since: since, now: now, cloud: cloud)
             // Hands-free: a fixed line ("Nothing to stop.") shows while listening until words come or it expires.
             if !hasWords, let hint, now < hint.until {
                 self = Caption(
@@ -79,10 +79,13 @@ public struct Caption: Sendable, Equatable {
 
     /// Nil when the mic is off (the caption leaves).
     public init?(
-        mic: MicIndicator.State, heard: String?, key: String = "", since: Double? = nil, now: Double = 0
+        mic: MicIndicator.State, heard: String?, key: String = "", since: Double? = nil, now: Double = 0,
+        cloud: Bool = false
     ) {
         guard mic != .off else { return nil }
-        let listening = AppText.listeningPrompt(key: key)
+        // ADR 0088 security pass: a mark while this utterance's audio also goes to the cloud provider
+        let listening =
+            AppText.listeningPrompt(key: key) + (cloud ? " \u{00B7} " + AppText.speechCloudMark : "")
         var prompt: String? = nil
         if mic == .listening {
             prompt = listening

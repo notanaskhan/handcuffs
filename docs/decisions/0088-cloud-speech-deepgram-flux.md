@@ -57,9 +57,10 @@ Billing is per second of audio streamed.
   cloud final within 1.5 s of the on-device final, the on-device final is used. Nothing is shown or spoken.
 - **Lifetime.** One provider socket per tree, opened at the first `audio_begin`, kept across hands-free
   utterances, closed 12 s after the last audio, and with the tree.
-- **Disclosure.** The menu says "Speech: Deepgram (cloud) — while you talk, your voice goes to Deepgram, which
-  keeps none of it" whenever routing.toml turns cloud speech on (the existing status-line pattern of the model
-  line). `mic.speech = "cloud"` (app channel 1.16) marks each streamed utterance for the app.
+- **Disclosure.** The menu says "Speech: Deepgram (cloud) — while you talk, your audio and app and contact names
+  are sent to Deepgram, which is asked not to keep them" whenever routing.toml would make the brain stream (any
+  `key_env`; the existing status-line pattern of the model line). `mic.speech = "cloud"` (app channel 1.16)
+  marks each streamed utterance, and the listening caption shows "· cloud".
 - **Dependency.** `websockets==17.4` (PyPI 2026-10-30, pure-Python fallback, cp314 macOS wheels;
   https://websockets.readthedocs.io/en/stable/reference/asyncio/client.html), only in `hc.providers`. Opened with
   no proxy from the environment, no compression, no redirects (a subclass returns every redirect as an error,
@@ -76,3 +77,16 @@ Billing is per second of audio streamed.
 - Not yet done: a live check with the human's key (latency, accents, names, noise, and that `mip_opt_out` and
   keyterms are accepted as sent); an AssemblyAI adapter; a caption marker for cloud utterances (the app decodes
   `mic.speech` but shows only the menu line).
+
+## Security pass (2026-12-25)
+
+- **H1 (fixed):** a cancel, stop or failure no longer flushes audio. The client's tap `abandon()`s (no `audio_end`),
+  its sender purges every queued item of that utterance, and the brain's relay calls `CloudSpeech.abort(utt)` on
+  any non-commit terminal and on an Esc: queue cleared, stream closed, no final.
+- **H2 (fixed):** a new utterance whose predecessor has no final yet gets a fresh stream (the old one is detached
+  first, so its late EndOfTurn is dropped); a kept stream drops events from turns at or before the last final.
+- **MEDIUMs (fixed):** audio is taken only for the relay's open utterance that it asked to stream; `[stt]` is
+  re-read at each press, so switching to `on_device` stops streaming without a restart; the menu line shows for
+  any `key_env`; wording says "asked not to keep"; the caption marks cloud utterances; keyterms re-check Contacts
+  access at every begin; a frame after the idle close restarts the worker; the merge's backstop drops the
+  oldest entry instead of all.
