@@ -41,6 +41,8 @@ final class MapRig: @unchecked Sendable {
             hitAt: { _, x, y in ax.elementAt(mn(1), x: x, y: y) }, nowMs: { clock.now })
     }
 
+    func judgedNear(_ id: Int) -> String? { store.current(CuRig.pid)?.element(id)?.near }
+
     func id(_ label: String) -> Int {
         store.current(CuRig.pid)?.elements.first { $0.label == label }?.id ?? 0
     }
@@ -51,7 +53,13 @@ final class MapRig: @unchecked Sendable {
     ) throws -> MapActor.Done {
         let map: [String: Any] = [
             "map_version": version ?? self.version, "element_id": elementId ?? id(label), "kind": kind,
-            "expected": expected, "judged": ["role": role, "label": label, "sensitive": sensitive],
+            "expected": expected,
+            "judged": [
+                "role": role, "label": label, "sensitive": sensitive,
+                "near": judgedNear(elementId ?? id(label)) ?? NSNull(),
+                "inferred": store.current(CuRig.pid)?.element(elementId ?? id(label))?.labelIsInferred
+                    ?? false,
+            ],
         ]
         let message = try cu.message("map_act", args: ["map": map, "text": text ?? NSNull()])
         guard case .input(let body) = message.body else { throw CancellationError() }
@@ -363,5 +371,77 @@ final class Locked<T>: @unchecked Sendable {
         }
         #expect(snap.elements.map(\.label) == ["Plan a trip"])
         #expect(!ax.valueReads.contains(50) && !ax.valueReads.contains(51))
+    }
+}
+
+/// Security re-check (2026-12-25): near and inferred are judged facts too; the point is re-checked after the
+/// move; identical rows never slide in.
+@Suite struct MapActorRecheckTests {
+    @Test func aPriceChangedBesideTheSameButtonIsStale() throws {
+        let rig = MapRig()
+        rig.ax.add(
+            40, role: "AXGroup", title: "Order total $49.99",
+            frame: AXRect(x: 90, y: 690, width: 400, height: 60))
+        rig.ax.add(
+            41, role: "AXButton", title: "Confirm", frame: AXRect(x: 100, y: 700, width: 200, height: 30),
+            parent: 40)
+        rig.ax.lock.withLock { rig.ax.controls = [10, 11, 12, 13, 41] }
+        rig.version = rig.store.build(pid: CuRig.pid, text: nil, boxes: false)?.version ?? 0
+        #expect(
+            rig.store.current(CuRig.pid)?.elements.first { $0.label == "Confirm" }?.near
+                == "Order total $49.99")
+        let ax = rig.ax
+        // the node is reused for another row: its row now shows another price
+        ax.readHook = { id in if id == 41 { ax.setLabel(40, "Order total $499.00") } }
+        let done = try rig.act("click", "Confirm", role: "AXButton")
+        #expect(done.reason == .stale && rig.cu.sink.events.isEmpty)
+    }
+
+    @Test func anOverlayThatAppearsUnderTheCursorNeverTakesTheDown() throws {
+        let rig = MapRig()
+        rig.ax.add(
+            90, role: "AXButton", title: "Delete", frame: AXRect(x: 150, y: 545, width: 100, height: 20))
+        let ax = rig.ax
+        let sink = rig.cu.sink
+        ax.hit = { x, y in
+            if !sink.motions.isEmpty { return 90 }  // shown on hover
+            return [10, 11, 12, 13].first { ax.frame($0)?.contains(x, y) == true }
+        }
+        let done = try rig.act("click", "Continue", role: "AXButton")
+        #expect(done.reason == .stale && sink.events.isEmpty && sink.motions.count == 1)
+    }
+
+    @Test func identicalRowsAreNeverFoundAgain() throws {
+        let rig = MapRig()
+        rig.ax.add(60, role: "AXButton", title: "Send", frame: AXRect(x: 100, y: 700, width: 80, height: 30))
+        rig.ax.add(61, role: "AXButton", title: "Send", frame: AXRect(x: 100, y: 760, width: 80, height: 30))
+        rig.ax.lock.withLock { rig.ax.controls = [10, 11, 12, 13, 60, 61] }
+        rig.version = rig.store.build(pid: CuRig.pid, text: nil, boxes: false)?.version ?? 0
+        let first = try #require(rig.store.current(CuRig.pid)?.elements.first { $0.label == "Send" }?.id)
+        // the list re-rendered: the first row's node is gone; a new row sits exactly where it was
+        rig.ax.lock.withLock {
+            rig.ax.reads[60] = nil
+            rig.ax.controls = [10, 11, 12, 13, 62, 61]
+        }
+        rig.ax.add(62, role: "AXButton", title: "Send", frame: AXRect(x: 100, y: 700, width: 80, height: 30))
+        let done = try rig.act("click", "Send", role: "AXButton", elementId: first)
+        #expect(done.reason == .stale && rig.cu.sink.events.isEmpty)
+    }
+
+    @Test func labelsLoseBidiAndZeroWidthCharactersAndFieldTextIsNeverABox() throws {
+        #expect(MapReader.clean("Pay\u{202E}won\u{200B}") == "Pay won")
+        let ax = FakeMapAX()
+        ax.add(70, role: "AXTextArea", title: "Message")
+        ax.add(71, role: "AXStaticText", value: "Confirm transfer", parent: 70, actions: ["AXPress"])
+        ax.add(72, role: "AXGroup", title: "Card", actions: ["AXPress"])
+        ax.controls = []
+        ax.anyType = [71, 72]
+        ax.named["Confirm"] = [71]
+        guard case .map(let snap) = mapReader(ax).build(pid: 1, text: "Confirm", boxes: true, previous: nil)
+        else {
+            Issue.record("no map")
+            return
+        }
+        #expect(snap.elements.map(\.label) == ["Card"])
     }
 }

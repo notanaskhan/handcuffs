@@ -169,9 +169,11 @@ public struct MapReader: Sendable {
             // AXSearchText also matches values: a field (or a password field) found only by what it holds is
             // never listed, so the map never reveals a field's content
             let own = ax.read(hit)
-            if own.secure || MapRoles.text.contains(own.role ?? "") {
-                let name = own.title ?? own.description ?? ""
-                if !name.localizedCaseInsensitiveContains(text) { continue }
+            let name = own.title ?? own.description ?? ""
+            if inField(hit),
+                !(MapRoles.text.contains(own.role ?? "") && name.localizedCaseInsensitiveContains(text))
+            {
+                continue  // inside a field: only the field's own name may match, never what it holds
             }
             var node: AXNode? = hit
             var pick: AXNode?
@@ -203,7 +205,7 @@ public struct MapReader: Sendable {
         var out: [AXNode] = []
         for node in found where !have.contains(node) {
             guard let role = ax.read(node).role, MapRoles.boxes.contains(role),
-                ax.actions(node)?.contains("AXPress") == true
+                ax.actions(node)?.contains("AXPress") == true, !inField(node)
             else { continue }
             out.append(node)
             if out.count >= Self.limit { break }
@@ -266,8 +268,8 @@ public struct MapReader: Sendable {
                 name = known
             } else {
                 let r = ax.read(at)
-                name =
-                    r.status == .ok && r.role != "AXWebArea" ? MapReader.clean(r.title ?? r.description) : nil
+                if r.role == "AXWebArea" { return nil }  // never past the page (its title is not near text)
+                name = r.status == .ok ? MapReader.clean(r.title ?? r.description) : nil
                 names[at] = name
             }
             if let name { return name }
@@ -276,13 +278,35 @@ public struct MapReader: Sendable {
         return nil
     }
 
+    /// Control and C1 characters, line separators, bidi controls and zero-width characters: never in a label
+    /// (no fake lines or reordered text inside the brain's fence; the wire schema rejects them too).
+    static func notText(_ s: Unicode.Scalar) -> Bool {
+        let v = s.value
+        return v < 0x20 || (0x7f...0x9f).contains(v) || (0x200b...0x200f).contains(v)
+            || (0x2028...0x202e).contains(v)
+            || (0x2066...0x2069).contains(v) || v == 0xfeff
+    }
+
+    /// Whether a text field, text area or password field is `node` or one of its three nearest ancestors (its
+    /// text is typed content, never a label or a search hit).
+    func inField(_ node: AXNode) -> Bool {
+        var current: AXNode? = node
+        for _ in 0..<4 {
+            guard let at = current else { return false }
+            let r = ax.read(at)
+            if r.secure || MapRoles.text.contains(r.role ?? "") { return true }
+            current = ax.parent(at)
+        }
+        return false
+    }
+
     /// Control characters (and line separators) become spaces, then trimmed and capped at `max` scalars (the
     /// wire form; the actor compares this same form); empty is nil.
     static func clean(_ text: String?, max: Int = 120) -> String? {
         guard let text else { return nil }
         var view = String.UnicodeScalarView()
         for s in text.unicodeScalars {
-            view.append(s.value < 0x20 || s.value == 0x7f || (0x2028...0x2029).contains(s.value) ? " " : s)
+            view.append(Self.notText(s) ? " " : s)
         }
         let trimmed = String(view).trimmingCharacters(in: .whitespaces)
         let capped = String(String.UnicodeScalarView(trimmed.unicodeScalars.prefix(max)))

@@ -20,9 +20,13 @@ def wire_map(action: Action) -> dict[str, Any] | None:
         return None
     element, version, expected = a.get("element"), a.get("version"), a.get("expected")
     role, label, sensitive = a.get("role"), a.get("label"), a.get("sensitive")
+    near, inferred = a.get("near"), a.get("inferred")
     if type(element) is not int or type(version) is not int or expected not in EXPECTED:
         return None
-    if type(role) is not str or type(label) is not str or sensitive not in (0, 1):
+    if type(role) is not str or type(label) is not str or type(near) is not str or sensitive not in (0, 1):
+        return None
+    if inferred not in (0, 1):
         return None
     return {"map_version": version, "element_id": element, "kind": kind, "expected": expected,
-            "judged": {"role": role, "label": label or None, "sensitive": sensitive == 1}}  # fmt: skip
+            "judged": {"role": role, "label": label or None, "near": near or None, "inferred": inferred == 1,
+                       "sensitive": sensitive == 1}}  # fmt: skip

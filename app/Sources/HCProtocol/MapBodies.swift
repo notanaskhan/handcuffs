@@ -118,11 +118,17 @@ public enum MapExpected: String, Codable, Sendable {
 public struct MapJudged: Codable, Sendable, Equatable {
     public var role: String
     @Nullable public var label: String?
+    /// The nearest named ancestor's label the gate read (the money and send rules), and whether the label
+    /// was inferred from a child's text.
+    @Nullable public var near: String?
+    public var inferred: Bool
     public var sensitive: Bool
 
-    public init(role: String, label: String?, sensitive: Bool) {
+    public init(role: String, label: String?, near: String? = nil, inferred: Bool = false, sensitive: Bool) {
         self.role = role
         self.label = label
+        self.near = near
+        self.inferred = inferred
         self.sensitive = sensitive
     }
 }

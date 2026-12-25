@@ -117,6 +117,7 @@ public enum MapProbe {
             "map_version": snap.version, "element_id": el.id, "kind": step.kind, "expected": step.expect,
             "judged": [
                 "role": el.role, "label": el.label.map { $0 as Any } ?? NSNull(), "sensitive": el.isSensitive,
+                "near": el.near.map { $0 as Any } ?? NSNull(), "inferred": el.labelIsInferred,
             ],
         ]
         let args: [String: Any] = [

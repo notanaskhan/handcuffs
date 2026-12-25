@@ -36,7 +36,13 @@ def test_the_body_carries_exactly_the_judged_element_and_text() -> None:
         "element_id": 7,
         "kind": "type",
         "expected": "text",
-        "judged": {"role": "AXTextField", "label": "Search", "sensitive": False},
+        "judged": {
+            "role": "AXTextField",
+            "label": "Search",
+            "near": None,
+            "inferred": False,
+            "sensitive": False,
+        },
     }
     assert got["args"]["text"] == "Dubai" and got["args"]["point"] is None
     assert got["app"] == {"bundle_id": "com.google.Chrome", "pid": 4242}
@@ -47,12 +53,27 @@ def test_a_step_that_differs_from_the_judged_action_has_no_body() -> None:
     action, view = made()
     for change in ({"text": "Paris"}, {"map": {**view.cu_step.args["map"], "element_id": 8}},
                    {"map": {**view.cu_step.args["map"], "judged": {"role": "AXButton", "label": "Send",
+                                                               "near": None, "inferred": False,
                                                                "sensitive": False}}},
+                   {"map": {**view.cu_step.args["map"], "judged": {**view.cu_step.args["map"]["judged"],
+                                                               "near": "Order total $499"}}},
+                   {"map": {**view.cu_step.args["map"], "judged": {**view.cu_step.args["map"]["judged"],
+                                                               "inferred": True}}},
                    {"point": {"x": 1, "y": 2}}):  # fmt: skip
         step = CuStep(shot_id=view.cu_step.shot_id, member="map_act", args={**view.cu_step.args, **change})
         assert body(action, replace(view, cu_step=step)) is None, change
-    other = replace(action, args={**action.args, "label": "Send"})
-    assert body(other, view) is None
+    for change in ({"label": "Send"}, {"near": "Order total $499"}, {"inferred": 1}):
+        assert body(replace(action, args={**action.args, **change}), view) is None, change
+
+
+def test_near_and_inferred_are_bound_in_the_digest_and_the_body() -> None:
+    priced = MapElement(**{**ELEMENT.model_dump(), "role": "AXButton", "label": "Confirm",
+                           "near": "Order total $49.99"})  # fmt: skip
+    action, view = build("click", priced, version=4, expected="page", text=None, agent=AGENT, app=APP,
+                         turn=TURN, line_no=1, shot_id=None, site=None)  # fmt: skip
+    assert action.args["near"] == "Order total $49.99" and action.args["inferred"] == 0
+    got = body(action, view)
+    assert got is not None and got["args"]["map"]["judged"]["near"] == "Order total $49.99"
 
 
 def test_a_key_binds_its_combo_and_a_click_carries_no_text() -> None:

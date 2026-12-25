@@ -101,12 +101,19 @@ struct MapActor {
         else { return nil }
         let fresh = store.build(pid: pid, text: old.text, boxes: old.boxes) ?? store.current(pid)
         guard let snap = fresh, !snap.stale else { return nil }
-        if snap.version == args.mapVersion, let same = snap.element(args.elementId) { return (snap, same) }
+        // the same version keeps ids for look-alike elements: the node itself must be the judged one
+        if snap.version == args.mapVersion, let same = snap.element(args.elementId), same.node == judged.node
+        {
+            return (snap, same)
+        }
         // the same node is still there: `same` re-checks it before posting
         if ax.read(judged.node).status == .ok { return (snap, judged) }
+        // only a target that was unique in its own map can be found again (identical rows never slide in)
+        let twins = old.elements.filter { Self.key($0) == Self.key(judged) }
+        guard twins.count == 1 else { return nil }
         let around = Self.neighbours(judged, in: old)
         let matches = snap.elements.filter {
-            $0.role == judged.role && $0.label == judged.label && $0.frame.close(to: judged.frame, within: 4)
+            Self.key($0) == Self.key(judged) && $0.frame.close(to: judged.frame, within: 4)
                 && Self.neighbours($0, in: snap) == around
         }
         return matches.count == 1 ? (snap, matches[0]) : nil
@@ -115,10 +122,12 @@ struct MapActor {
     /// The role and label of the elements just before and after `el` in map order.
     static func neighbours(_ el: MapElement, in snap: MapSnapshot) -> [String] {
         guard let i = snap.elements.firstIndex(where: { $0.id == el.id }) else { return [] }
-        return [i - 1, i + 1].map { j in
-            snap.elements.indices.contains(j)
-                ? "\(snap.elements[j].role)|\(snap.elements[j].label ?? "")" : "-"
-        }
+        return [i - 1, i + 1].map { j in snap.elements.indices.contains(j) ? key(snap.elements[j]) : "-" }
+    }
+
+    /// Role, label, near text and whether the label was inferred: what the gate judged of an element.
+    static func key(_ el: MapElement) -> String {
+        "\(el.role)|\(el.label ?? "")|\(el.near ?? "")|\(el.labelIsInferred)"
     }
 
     /// Security review H2: the live element still has the judged role, secure flag and label, the label
@@ -126,7 +135,10 @@ struct MapActor {
     func same(_ node: AXNode, _ judged: MapJudged) -> Bool {
         let r = ax.read(node)
         guard r.status == .ok, r.role == judged.role, r.secure == judged.sensitive else { return false }
-        return verifier.reader.label(node, r).0 == judged.label
+        let (label, inferred) = verifier.reader.label(node, r)
+        guard label == judged.label, inferred == judged.inferred else { return false }
+        var names: [AXNode: String?] = [:]
+        return verifier.reader.near(node, &names) == judged.near  // the price or send words the gate read
     }
 
     /// § 10.5 steps 1-5: a stable frame, a clear point checked twice, then move / down / up.
@@ -142,7 +154,16 @@ struct MapActor {
             return .covered
         }
         timings.checkMs = nowMs() - c0
-        return post(point, passed, pid) { same(node, judged) }
+        let parent = ax.parent(node)
+        return post(point, passed, pid) {
+            // after the move, right before the down: still the judged element, and still the one at the point
+            // (a hover overlay that appeared under the cursor never takes the click)
+            guard same(node, judged), let f = ax.read(node).frame, f.contains(point.x, point.y) else {
+                return false
+            }
+            let hit = hitAt(pid, point.x, point.y)
+            return accepts(hit, node, parent) || twin(hit, judged, visible) == node
+        }
     }
 
     /// Reads the frame until two reads agree (moved: wait 50 ms, again, at most 1 s); a changed label is stale.
@@ -190,9 +211,9 @@ struct MapActor {
         for _ in 0..<3 {
             guard let at = node else { return nil }
             let r = ax.read(at)
-            if r.status == .ok, let f = r.frame, f.intersection(box) != nil, r.role == judged.role,
-                r.secure == judged.sensitive, verifier.reader.label(at, r).0 == judged.label,
-                f.intersection(box).map({ $0.close(to: box, within: 4) }) == true
+            if r.status == .ok, let f = r.frame,
+                f.intersection(box).map({ $0.close(to: box, within: 4) }) == true,
+                same(at, judged)
             {
                 return at
             }
@@ -278,6 +299,7 @@ struct MapActor {
         if MapRoles.text.contains(el.role), let refusal = key("cmd+a", passed, pid) { return refusal }
         for chunk in Self.chunks(text) {
             if let refusal = input.held(passed) { return refusal }
+            if let refusal = still(el, judged, pid) { return refusal }  // the judged field, still focused
             if case .failure(let why) = input.stroke(.key(0), text: chunk, passed, pid) { return why }
         }
         return nil

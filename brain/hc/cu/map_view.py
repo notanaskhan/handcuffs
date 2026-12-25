@@ -51,6 +51,7 @@ def build(kind: str, element: MapElement, *, version: int, expected: str, text: 
     """`text`: the typed text (`type`) or the key combo (`key`)."""
     args: dict[str, Any] = {"cu": "map_act", "kind": kind, "element": element.id, "version": version,
                             "expected": expected, "role": element.role, "label": element.label or "",
+                            "near": element.near or "", "inferred": int(element.inferred),
                             "sensitive": int(element.sensitive)}  # fmt: skip
     verb = VERB[kind]
     if verb is Verb.PUT:
@@ -63,8 +64,8 @@ def build(kind: str, element: MapElement, *, version: int, expected: str, text: 
             "amount": None, "repeat": None, "duration_ms": None, "mods": None, "files": None,
             "integration": None,
             "map": {"map_version": version, "element_id": element.id, "kind": kind, "expected": expected,
-                    "judged": {"role": element.role, "label": element.label,
-                               "sensitive": element.sensitive}}}  # fmt: skip
+                    "judged": {"role": element.role, "label": element.label, "near": element.near,
+                               "inferred": element.inferred, "sensitive": element.sensitive}}}  # fmt: skip
     step = CuStep(shot_id=shot_id or NO_SHOT, member="map_act", args=wire, fingerprint=None)
     info = target_info(element)
     focus = info if kind in ("type", "key") else None
