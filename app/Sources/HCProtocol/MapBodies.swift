@@ -181,7 +181,7 @@ public struct MapResultBody: Codable, Sendable, Equatable {
 }
 
 public enum MapActKind: String, Codable, Sendable {
-    case click, focus, type, key
+    case click, focus, type, key, choose, set
 }
 
 /// What the action is expected to do (§ 10.6's table, closed).

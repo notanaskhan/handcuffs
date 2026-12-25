@@ -1,0 +1,160 @@
+<!doctype html>
+<!-- Forms test page (docs/engine/plan.md § 5 R2.3, § 10.5): a field with an ARIA suggestion list, a field with
+     plain-div suggestions (no ARIA), a native select, a custom listbox, a checkbox, radios, a switch, a native
+     date input, two calendar pickers of different shapes and a password field the agent must refuse. Served on
+     127.0.0.1 only; no network, no scripts from elsewhere. Nothing is ever submitted. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Forms test page</title>
+<style>
+  body { font: 15px -apple-system, sans-serif; margin: 0; padding: 16px; }
+  .row { margin: 10px 0; display: flex; gap: 10px; align-items: center; position: relative; }
+  .row > label:first-child { width: 120px; }
+  .pop { position: absolute; top: 30px; left: 130px; background: #fff; border: 1px solid #889; z-index: 5;
+         min-width: 220px; list-style: none; margin: 0; padding: 0; }
+  .pop [role=option], .pop .sugg { padding: 6px 10px; cursor: pointer; }
+  .pop [aria-selected=true] { background: #def; }
+  .cal { position: absolute; top: 30px; left: 130px; background: #fff; border: 1px solid #889; padding: 8px;
+         z-index: 6; }
+  .cal table { border-collapse: collapse; }
+  .cal td { width: 28px; height: 24px; text-align: center; cursor: pointer; }
+  .cal button.day { width: 30px; }
+  #status { color: #555; white-space: pre; font: 12px monospace; }
+  [role=switch] { width: 46px; height: 24px; border-radius: 12px; border: 1px solid #889; background: #ddd; }
+  [role=switch][aria-checked=true] { background: #2a7; }
+</style>
+</head>
+<body>
+<h1>Book a test flight</h1>
+<form id="f" onsubmit="event.preventDefault(); show('submitted'); return false;">
+  <div class="row"><label for="from">From</label>
+    <input id="from" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="from-list"
+           autocomplete="off">
+    <ul id="from-list" class="pop" role="listbox" aria-label="From suggestions" hidden></ul></div>
+  <div class="row"><label for="to">To</label>
+    <input id="to" autocomplete="off">
+    <div id="to-list" class="pop" hidden></div></div>
+  <div class="row"><label for="cabin">Cabin</label>
+    <select id="cabin"><option>Economy</option><option>Premium economy</option><option>Business</option>
+      <option>First</option></select></div>
+  <div class="row"><label id="seat-label">Seat</label>
+    <button type="button" id="seat" aria-haspopup="listbox" aria-expanded="false"
+            aria-labelledby="seat-label seat">No preference</button>
+    <ul id="seat-list" class="pop" role="listbox" aria-label="Seat" hidden>
+      <li role="option">No preference</li><li role="option">Window</li><li role="option">Aisle</li>
+      <li role="option">Middle</li></ul></div>
+  <div class="row"><label><input id="agree" type="checkbox"> I agree to the terms</label></div>
+  <div class="row"><label><input type="radio" name="trip" value="oneway" checked> One way</label>
+    <label><input type="radio" name="trip" value="return"> Return trip</label></div>
+  <div class="row"><span id="flex-label">Flexible dates</span>
+    <button type="button" role="switch" aria-checked="false" aria-labelledby="flex-label" id="flex"></button></div>
+  <div class="row"><label for="depart">Depart</label><input id="depart" type="date"></div>
+  <div class="row"><label for="back">Return date</label>
+    <input id="back" readonly placeholder="Pick a date">
+    <div id="cal1" class="cal" role="dialog" aria-label="Choose return date" hidden>
+      <button type="button" aria-label="Previous month" onclick="cal1.move(-1)">‹</button>
+      <strong id="cal1-head" aria-live="polite"></strong>
+      <button type="button" aria-label="Next month" onclick="cal1.move(1)">›</button>
+      <div id="cal1-grid" role="grid"></div></div></div>
+  <div class="row"><label for="checkin">Check-in</label>
+    <input id="checkin" placeholder="DD/MM/YYYY">
+    <button type="button" id="checkin-open" aria-label="Open calendar">📅</button>
+    <div id="cal2" class="cal" hidden>
+      <span id="cal2-head"></span> <span class="nav" onclick="cal2.move(-1)" title="Earlier">«</span>
+      <span class="nav" onclick="cal2.move(1)" title="Later">»</span>
+      <table id="cal2-grid"></table></div></div>
+  <div class="row"><label for="pw">Password</label><input id="pw" type="password"></div>
+  <div class="row"><button type="submit">Search flights</button></div>
+</form>
+<p id="status"></p>
+<script>
+  const CITIES = ['Dubai (DXB)', 'Dubai World Central (DWC)', 'Doha (DOH)', 'Dublin (DUB)', 'Delhi (DEL)',
+                  'London Heathrow (LHR)', 'London Gatwick (LGW)', 'Lisbon (LIS)'];
+  const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September',
+                  'October', 'November', 'December'];
+  const $ = id => document.getElementById(id);
+  function show() {
+    $('status').textContent = ['from', 'to', 'cabin', 'depart', 'back', 'checkin']
+      .map(k => k + '=' + $(k).value).join('\n') + '\nseat=' + $('seat').textContent + '\nagree=' +
+      $('agree').checked + '\nflex=' + $('flex').getAttribute('aria-checked') + '\ntrip=' +
+      document.querySelector('[name=trip]:checked').value;
+  }
+  // From: ARIA combobox, list filtered after a 150 ms debounce
+  let t1;
+  $('from').addEventListener('input', () => { clearTimeout(t1); t1 = setTimeout(fromList, 150); });
+  function fromList() {
+    const q = $('from').value.toLowerCase(), ul = $('from-list');
+    ul.innerHTML = '';
+    const hits = q ? CITIES.filter(c => c.toLowerCase().includes(q)) : [];
+    for (const c of hits) {
+      const li = document.createElement('li');
+      li.setAttribute('role', 'option'); li.textContent = c;
+      li.onmousedown = e => { e.preventDefault(); $('from').value = c; ul.hidden = true;
+                              $('from').setAttribute('aria-expanded', 'false'); show(); };
+      ul.appendChild(li);
+    }
+    ul.hidden = hits.length === 0;
+    $('from').setAttribute('aria-expanded', String(!ul.hidden));
+  }
+  // To: plain divs with click handlers, rebuilt on every key (300 ms "network")
+  let t2;
+  $('to').addEventListener('input', () => { clearTimeout(t2); t2 = setTimeout(toList, 300); });
+  function toList() {
+    const q = $('to').value.toLowerCase(), box = $('to-list');
+    box.innerHTML = '';
+    for (const c of q ? CITIES.filter(c => c.toLowerCase().startsWith(q)) : []) {
+      const d = document.createElement('div'); d.className = 'sugg'; d.textContent = c;
+      d.onclick = () => { $('to').value = c; box.hidden = true; show(); };
+      box.appendChild(d);
+    }
+    box.hidden = !box.children.length;
+  }
+  // Seat: custom listbox
+  $('seat').onclick = () => { const l = $('seat-list'); l.hidden = !l.hidden;
+                              $('seat').setAttribute('aria-expanded', String(!l.hidden)); };
+  for (const li of $('seat-list').children) {
+    li.onclick = () => { $('seat').textContent = li.textContent; $('seat-list').hidden = true;
+                         for (const o of $('seat-list').children) o.setAttribute('aria-selected', o === li);
+                         $('seat').setAttribute('aria-expanded', 'false'); show(); };
+  }
+  $('flex').onclick = () => { const b = $('flex');
+    b.setAttribute('aria-checked', b.getAttribute('aria-checked') === 'true' ? 'false' : 'true'); show(); };
+  // calendar 1: a dialog with day buttons named "3 January 2027", heading "January 2027"
+  function calendar(input, panel, head, grid, opener, shape) {
+    const c = { y: 2026, m: 11 };
+    c.draw = () => {
+      $(head).textContent = MONTHS[c.m] + ' ' + c.y;
+      const g = $(grid); g.innerHTML = '';
+      const days = new Date(c.y, c.m + 1, 0).getDate();
+      let row;
+      for (let d = 1; d <= days; d++) {
+        if (shape === 'buttons') {
+          const b = document.createElement('button'); b.type = 'button'; b.className = 'day';
+          b.textContent = d; b.setAttribute('aria-label', d + ' ' + MONTHS[c.m] + ' ' + c.y);
+          b.onclick = () => c.pick(d); g.appendChild(b);
+        } else {
+          if ((d - 1) % 7 === 0) { row = document.createElement('tr'); g.appendChild(row); }
+          const td = document.createElement('td'); td.textContent = d; td.onclick = () => c.pick(d);
+          row.appendChild(td);
+        }
+      }
+    };
+    c.move = n => { c.m += n; if (c.m < 0) { c.m = 11; c.y--; } if (c.m > 11) { c.m = 0; c.y++; } c.draw(); };
+    c.pick = d => {
+      const dd = String(d).padStart(2, '0'), mm = String(c.m + 1).padStart(2, '0');
+      $(input).value = shape === 'buttons' ? d + ' ' + MONTHS[c.m] + ' ' + c.y : dd + '/' + mm + '/' + c.y;
+      $(panel).hidden = true; show();
+    };
+    $(opener).addEventListener('click', () => { $(panel).hidden = !$(panel).hidden; c.draw(); });
+    return c;
+  }
+  const cal1 = calendar('back', 'cal1', 'cal1-head', 'cal1-grid', 'back', 'buttons');
+  const cal2 = calendar('checkin', 'cal2', 'cal2-head', 'cal2-grid', 'checkin-open', 'table');
+  for (const id of ['from', 'to', 'cabin', 'agree', 'depart', 'checkin'])
+    $(id).addEventListener('change', show);
+  document.querySelectorAll('[name=trip]').forEach(r => r.addEventListener('change', show));
+  show();
+</script>
+</body>
+</html>

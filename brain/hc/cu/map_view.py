@@ -48,7 +48,7 @@ def target_info(element: MapElement) -> TargetInfo:
 def build(kind: str, element: MapElement, *, version: int, expected: str, text: str | None, agent: AgentRef,
           app: AppRef, turn: TurnId, line_no: int, shot_id: str | None, site: str | None,
           read: bool = False) -> tuple[Action, MapView]:  # fmt: skip
-    """`text`: the typed text (`type`) or the key combo (`key`)."""
+    """`text`: the typed text (`type`), the key combo (`key`), the value (`choose`) or on / off (`set`)."""
     args: dict[str, Any] = {"cu": "map_act", "kind": kind, "element": element.id, "version": version,
                             "expected": expected, "role": element.role, "label": element.label or "",
                             "near": element.near or "", "inferred": int(element.inferred),
@@ -58,9 +58,13 @@ def build(kind: str, element: MapElement, *, version: int, expected: str, text: 
         args["text"], args["at"] = text or "", "selection"
     elif verb is Verb.KEYS:
         args["combo"] = text or ""
+    elif kind == "choose":  # v1.28: the item the user named (an option, a suggestion or an ISO date)
+        args["item"] = text or ""
+    elif kind == "set":
+        args["state"] = text or ""
     action = Action(id=ActionId.new(), agent=agent, app=app, verb=verb, args=args, target=REF, turn=turn,
                     line_no=line_no)  # fmt: skip
-    wire = {"point": None, "to": None, "text": text if kind in ("type", "key") else None, "direction": None,
+    wire = {"point": None, "to": None, "text": text if kind in ("type", "key", "choose", "set") else None, "direction": None,
             "amount": None, "repeat": None, "duration_ms": None, "mods": None, "files": None,
             "integration": None,
             "map": {"map_version": version, "element_id": element.id, "kind": kind, "expected": expected,

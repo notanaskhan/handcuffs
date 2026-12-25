@@ -83,3 +83,21 @@ def test_a_key_binds_its_combo_and_a_click_carries_no_text() -> None:
     click, cview = made("click", None, "page")
     got = body(click, cview)
     assert got is not None and got["args"]["text"] is None and got["args"]["map"]["kind"] == "click"
+
+
+def test_v128_choose_is_a_pick_of_the_value_and_set_a_press_of_on_or_off() -> None:
+    from hc.core.action import Verb
+
+    action, view = made("choose", "Business", "control")
+    got = body(action, view)
+    assert action.verb is Verb.PICK and action.args["item"] == "Business"
+    assert got is not None and got["args"]["text"] == "Business" and got["args"]["map"]["kind"] == "choose"
+    assert view.policy_facts()["member"] == "map.choose"
+    action, view = made("set", "on", "control")
+    got = body(action, view)
+    assert action.verb is Verb.TAP and action.args["state"] == "on"
+    assert got is not None and got["args"]["text"] == "on"
+    for kind, text, other in (("choose", "Business", "First"), ("set", "on", "off")):
+        action, view = made(kind, text, "control")
+        step = CuStep(shot_id=view.cu_step.shot_id, member="map_act", args={**view.cu_step.args, "text": other})
+        assert body(action, replace(view, cu_step=step)) is None  # a value the gate didn't judge: no body

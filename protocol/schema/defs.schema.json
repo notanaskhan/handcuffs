@@ -4770,7 +4770,9 @@
             "click",
             "focus",
             "type",
-            "key"
+            "key",
+            "choose",
+            "set"
           ]
         },
         "expected": {

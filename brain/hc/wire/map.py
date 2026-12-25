@@ -19,7 +19,7 @@ from hc.wire.common import AppTarget, MessageId, Role, Wire
 
 MapStatus = Literal["ok", "not_ready", "no_web_content", "refused"]
 MapReason = Literal["private_mode", "denied_app", "stopped", "private_window", "failed", "no_permission"]
-MapKind = Literal["click", "focus", "type", "key"]
+MapKind = Literal["click", "focus", "type", "key", "choose", "set"]
 Expected = Literal["page", "menu", "control", "text", "search", "scroll", "any"]
 Outcome = Literal["confirmed", "no_effect", "uncertain", "blocked"]
 Effect = Literal["address", "title", "window", "dialog", "control", "text", "focus", "layout", "none"]

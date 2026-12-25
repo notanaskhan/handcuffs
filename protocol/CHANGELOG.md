@@ -254,3 +254,11 @@ Major version `v` lives in every message envelope (plan.md section 3). Additive 
   there anyway.
 - Fixtures: valid `map--beyond`; invalid `map_result--view-negative`; every `map` fixture carries `beyond`, every
   `map_result` `view`.
+
+## v1.28 (forms: choose and set, docs/engine/plan.md § 5 R2.3)
+- Lockstep minor 28; golden `hello` / `hello_ok` / `hello--test-harness` carry `minor: 28`.
+- `map_act_args.kind` gains `choose` (args `text`: the value; a dropdown, listbox, suggestion field or date
+  field is set to the option or date named by it, opened, chosen and verified on the client; a date is ISO
+  `yyyy-mm-dd`) and `set` (args `text`: `on` | `off`; a checkbox, radio or switch is pressed only when its
+  state differs, then verified). The gate judges `choose` as a pick of that item, `set` as a press.
+- Fixtures: valid `input--map-choose`, `input--map-set`.

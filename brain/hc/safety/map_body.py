@@ -5,9 +5,10 @@ from typing import Any
 
 from hc.core.action import Action, Verb
 
-KINDS = ("click", "focus", "type", "key")
+KINDS = ("click", "focus", "type", "key", "choose", "set")
 EXPECTED = ("page", "menu", "control", "text", "search", "scroll", "any")
-VERB = {"click": Verb.TAP, "focus": Verb.TAP, "type": Verb.PUT, "key": Verb.KEYS}
+VERB = {"click": Verb.TAP, "focus": Verb.TAP, "type": Verb.PUT, "key": Verb.KEYS, "choose": Verb.PICK,
+        "set": Verb.TAP}  # v1.28: choose an item (the value is the pick's item), set a state (on | off)
 
 __all__ = ["EXPECTED", "KINDS", "VERB", "wire_map"]
 
