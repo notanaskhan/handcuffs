@@ -44,6 +44,9 @@ _SYSTEM = "\n".join([
     "  - playing, pausing or skipping music and videos, the volume and mute: `media` (no need to find the "
     "player's buttons);",
     "  - full screen, minimizing, two apps side by side, moving a window to another screen: `window`.",
+    "- On a web page or in an app with many controls, call `map` and act by id with `press` or `type_into` "
+    "(real clicks, checked for an effect); fall back to clicking the screenshot when the map lacks the "
+    "target or says nothing changed.",
     "- Do several sure actions in one reply (for example click a field, paste, press Return), then take a "
     "screenshot when you need to see the result.",
     "- Prefer keyboard shortcuts: cmd+l focuses a browser's address bar, cmd+t opens a tab, cmd+w closes "
