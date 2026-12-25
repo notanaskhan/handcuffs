@@ -19,7 +19,7 @@ from typing import Any, Protocol
 from hc.core.action import IntentClass, Verb
 from hc.core.match import FIELD_CAP, has_phrase, normalise
 from hc.safety.close import close_combo, close_press
-from hc.safety.entry import entry_control
+from hc.safety.entry import entry_control, entry_words
 from hc.safety.return_press import as_click
 from hc.safety.search_return import (
     AMBIGUOUS_RETURN,
@@ -358,7 +358,7 @@ def _press(verb: Verb, item: str, target: TargetInfo | None, ok: bool) -> Classi
         found = _stems(normalise(item), [*base, why]) if item else None
         return found or _done(IC.NAVIGATE, [*base, why], confirm=True)
     words, oversized = _words(target, with_value=True, extra=item)
-    spend = normalise(item) if entry_control(target) else None  # human 2026-12-26: a field only fills in
+    spend = entry_words(target, item) if entry_control(target) else None  # human 2026-12-26: fills in
     found = _stems(words, base, spend) or _close(target, item, words, base)  # near text, values may raise it
     if found is not None:
         return found

@@ -8,8 +8,8 @@ that an action would press.
   (label_words.strong_money: a currency symbol, a code or currency word next to a number, a price), so a
   zoom popup at "100%" or a slider at "250" just runs (Rev 2 item 3). Human 2026-12-26 (a sign-up form asked
   spend on every field click): year- and date-like numbers are never money on the wide reading, and a tap
-  or pick on a form field (hc.safety.entry) reads only the picked item and a checkbox's or pop-up's own
-  label (strong signals only).
+  or pick on a form field (hc.safety.entry) reads only the picked item and a pop-up's, combo's or
+  checkbox's own label (wide, dates stripped; security review HIGH 1).
 - `check(action, ctx)`: `("money:press",)` when the action presses a control showing money: tap or pick on
   a resolved target; keys space (any modifiers) or a combo with return on a resolved, non-editable focus;
   put into a resolved, non-editable target (hc.safety.pressed). `("money:unreadable",)` when this module's
@@ -29,7 +29,7 @@ from typing import Any
 
 from hc.core.action import Action, Verb
 from hc.core.match import FIELD_CAP, normalise
-from hc.safety.entry import entry_control
+from hc.safety.entry import entry_control, label_read
 from hc.safety.intent import TargetInfo, is_named
 from hc.safety.label_words import money, strong_money
 from hc.safety.locale_words import mixed_script
@@ -56,9 +56,6 @@ _DATES = re.compile(
 )
 
 
-PRICED_ENTRY = frozenset({"AXCheckBox", "AXPopUpButton"})  # a web button with aria-haspopup is a pop-up
-
-
 def _wide(fields: list[str]) -> bool:
     """label_words.money with year- and date-like numbers taken out (strong signals read first, untouched)."""
     if strong_money(fields, normalise(" ".join(fields))):
@@ -69,13 +66,11 @@ def _wide(fields: list[str]) -> bool:
 
 def spend_press(target: TargetInfo, item: str = "", *, entry: bool = False) -> bool:
     """The always-confirm reading: wide on the control's name, strong only on its value and named near.
-    `entry`: a tap or pick on a form field (hc.safety.entry) reads only the picked item, and a checkbox's or
-    pop-up's own label for strong signals ("I agree to pay $9.99 per month" ticks an agreement to be charged;
-    a web "Pay $49.99" button with aria-haspopup reads as a pop-up)."""
+    `entry`: a tap or pick on a form field (hc.safety.entry) reads only the picked item and, on a pop-up,
+    combo or checkbox (`label_read`: a web "Buy now ▾" with aria-haspopup is a pop-up), its own label."""
     if entry:
-        box = target.label[:FIELD_CAP] if target.role in PRICED_ENTRY and target.label else ""
-        picked = bool(item) and _wide([item[:FIELD_CAP]])
-        return picked or (bool(box) and strong_money([box], normalise(box)))
+        own = [f[:FIELD_CAP] for f in (item, target.label if label_read(target) else None) if f]
+        return bool(own) and _wide(own)
     named = is_named(target, item)
     name = [f[:FIELD_CAP] for f in (target.label, item, None if named else target.near) if f]
     extra = [f[:FIELD_CAP] for f in (target.value, target.near if named else None) if f]

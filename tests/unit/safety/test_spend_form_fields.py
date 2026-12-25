@@ -111,3 +111,20 @@ def test_a_real_buy_press_still_asks_spend(name: str) -> None:
 def test_a_priced_item_picked_from_a_select_still_asks() -> None:
     d = click(hit("AXPopUpButton", label="Plan"), Verb.PICK, item="$49.99 / year")
     assert SPEND in d.rule_ids, d.reasons
+
+
+BUY_LABELS = ["Buy now", "Buy now ▾", "Place order", "Complete purchase", "Checkout", "Subscribe", "Upgrade",
+              "Start free trial", "Get Premium", "Auto-renew", "Upgrade to annual"]  # fmt: skip
+LABEL_READ = {"pop-up": ("AXPopUpButton", None), "combo": ("AXComboBox", None),
+              "checkbox": ("AXCheckBox", None), "switch": ("AXCheckBox", "AXSwitch")}  # fmt: skip
+
+
+@pytest.mark.parametrize("kind", list(LABEL_READ))
+@pytest.mark.parametrize("label", BUY_LABELS)
+def test_a_purchase_word_on_a_selectable_controls_own_label_still_asks(kind: str, label: str) -> None:
+    """Security review HIGH 1: Chrome reports <button aria-haspopup> as a pop-up and role=switch as a
+    checkbox, so a pop-up, combo or checkbox keeps the wide reading on its own label (near text and
+    value stay out)."""
+    role, subrole = LABEL_READ[kind]
+    d = click(hit(role, label=label, subrole=subrole))
+    assert d.outcome is Outcome.CONFIRM_MUST and SPEND in d.rule_ids, (kind, label, d.rule_ids, d.reasons)
