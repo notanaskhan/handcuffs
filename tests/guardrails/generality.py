@@ -15,7 +15,7 @@ from collections.abc import Iterator
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-SCOPE = ("brain/hc/cu", "brain/hc/safety")
+SCOPE = ("brain/hc/cu", "brain/hc/safety", "brain/hc/engine")
 VERIFIER = ("brain/hc/session/outcome.py", "brain/hc/session/outcome_log.py",
             "brain/hc/session/step_check.py", "brain/hc/session/step_end.py")  # fmt: skip
 # The policy data that may name apps (security denials and protected lists, general-agent.md § 2), and the

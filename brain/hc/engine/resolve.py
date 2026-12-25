@@ -1,0 +1,177 @@
+"""Resolver (docs/engine/plan.md § 3 "Resolver", § 10.4): words -> one reflex, and a name -> one map element
+or a short list of candidates. Never acts. Pure; no site rules.
+
+Reflexes: press(name) | press_item(index) | extreme(cheapest|...) | focus(name) | type(text, field) |
+choose(value, control) | scroll(direction, amount) | back | forward | tab(next|previous|close|name) | that.
+Only a whole simple command parses (one verb, one target; "and" / "then" / commas never do): anything else is
+the planner's. Names match exact > starts with > contains > close spelling (>= 0.85); one clear winner needs a
+gap of 0.15 to the runner-up, otherwise the best 12 go to the fast model (hc.engine.pick).
+"""
+
+import re
+from collections.abc import Sequence
+from dataclasses import dataclass
+from difflib import SequenceMatcher
+from typing import Final
+
+from hc.engine.lists import FIELDS, norm
+from hc.wire.map import MapElement
+
+GAP: Final = 0.15
+CLOSE: Final = 0.85
+TOP: Final = 12
+NAME_WORDS: Final = 8
+
+ORDINALS: Final = {"first": 1, "1st": 1, "second": 2, "2nd": 2, "third": 3, "3rd": 3, "fourth": 4, "4th": 4,
+                   "fifth": 5, "5th": 5, "sixth": 6, "6th": 6, "seventh": 7, "7th": 7, "eighth": 8, "8th": 8,
+                   "ninth": 9, "9th": 9, "tenth": 10, "10th": 10, "last": -1, "second to last": -2,
+                   "second last": -2, "top": 1}  # fmt: skip
+EXTREMES: Final = {"cheapest": "cheapest", "lowest price": "cheapest", "lowest priced": "cheapest",
+                   "least expensive": "cheapest", "cheapest one": "cheapest", "most expensive": "priciest",
+                   "priciest": "priciest", "highest price": "priciest", "earliest": "earliest",
+                   "latest": "latest", "shortest": "shortest", "fastest": "shortest", "quickest": "shortest",
+                   "longest": "longest", "best rated": "best_rated", "highest rated": "best_rated",
+                   "top rated": "best_rated", "worst rated": "worst_rated"}  # fmt: skip
+NOUNS: Final = (r"one|option|result|item|link|card|entry|choice|row|listing|match|hit|video|product|"
+                r"flight|hotel|room|offer|deal|article|story|post|song|track|email|message|thing|"
+                r"button")  # fmt: skip
+VERBS: Final = r"click|press|tap|hit|push|select|choose|pick|open|activate|take|book|go with|play"
+POLITE: Final = re.compile(r"^(?:please |can you |could you |would you |now |just |ok |okay |and )+|"
+                           r"(?: please| for me| now| thanks| thank you)+$")  # fmt: skip
+COMPOUND: Final = re.compile(r"\b(?:and|then|after that|also)\b|[,;]")
+FOCUS: Final = r"(?:focus|go to|click in|click into|jump to) (?:the )?(.+?) (?:field|box|input)"
+CHOOSE: Final = r"(?:choose|select|pick|set) (.+?) (?:from|in|as) (?:the )?(.+?)(?: menu| list| dropdown)?"
+ROLE_WORDS: Final = r"(?: button| link| tab| option| checkbox| icon| menu| item)?"
+
+
+@dataclass(frozen=True, slots=True)
+class Reflex:
+    kind: str  # press | press_item | extreme | focus | type | choose | scroll | back | forward | tab | that
+    name: str | None = None  # press / focus: the target's name; type: the field; choose: the control
+    index: int | None = None  # press_item: 1-based, negative from the end
+    extreme: str | None = None
+    text: str | None = None  # type: the text; choose: the value; tab: next | previous | close | a name
+    direction: str | None = None
+    amount: str | None = None
+
+
+def _clean(said: str) -> str:
+    t = " ".join(said.strip().split())
+    t = t.rstrip(".!?").strip()
+    low = t.casefold()
+    for _ in range(3):
+        low = POLITE.sub("", low).strip()
+    return low
+
+
+def parse(said: str) -> Reflex | None:
+    """The reflex for one simple command, or None (the planner's)."""
+    if not said or len(said) > 200:
+        return None
+    raw = " ".join(said.strip().split()).rstrip(".!?")
+    t = _clean(said)
+    if not t or COMPOUND.search(t):
+        return None
+    if m := re.fullmatch(r"(?:type|enter|write) (.+?)(?: (?:in|into) (?:the )?(.+?)(?: field| box)?)?", t):
+        typed = _original(raw, m.group(1))
+        return Reflex("type", name=m.group(2), text=typed)
+    if re.fullmatch(r"(?:go )?back|go to the previous page|previous page", t):
+        return Reflex("back")
+    if re.fullmatch(r"(?:go )?forward|next page", t):
+        return Reflex("forward")
+    if m := re.fullmatch(r"(?:go to |switch to )?(?:the )?(next|previous|prev|last) tab", t):
+        return Reflex("tab", text={"prev": "previous", "last": "previous"}.get(m.group(1), m.group(1)))
+    if re.fullmatch(r"close (?:this |the )?tab", t):
+        return Reflex("tab", text="close")
+    if m := re.fullmatch(r"scroll(?: (up|down|left|right))?(?: (a bit|a little|a lot|more|to the top|to the "
+                         r"bottom|to top|to bottom))?", t):  # fmt: skip
+        return Reflex("scroll", direction=m.group(1) or ("up" if "top" in (m.group(2) or "") else "down"),
+                      amount=m.group(2))  # fmt: skip
+    if m := re.fullmatch(r"page (up|down)", t):
+        return Reflex("scroll", direction=m.group(1), amount="page")
+    ords = "|".join(sorted((re.escape(k) for k in ORDINALS), key=len, reverse=True))
+    lead = rf"(?:(?:{VERBS}) )?(?:on )?(?:the )?"
+    tail = rf"(?: (?:{NOUNS}))?(?: (?:in|on|from) the (?:list|page|results))?"
+    if m := re.fullmatch(rf"{lead}({ords}){tail}", t):
+        return Reflex("press_item", index=ORDINALS[m.group(1)])
+    if m := re.fullmatch(rf"{lead}(?:{NOUNS}|number|#) ?(\d{{1,2}})", t):
+        return Reflex("press_item", index=int(m.group(1)))
+    exts = "|".join(sorted((re.escape(k) for k in EXTREMES), key=len, reverse=True))
+    if m := re.fullmatch(rf"{lead}({exts})(?: [\w-]+){{0,2}}", t):
+        return Reflex("extreme", extreme=EXTREMES[m.group(1)])
+    if re.fullmatch(rf"(?:{VERBS}) (?:on )?(?:that|it|this)(?: one)?", t):
+        return Reflex("that")
+    if m := re.fullmatch(FOCUS, t):
+        return Reflex("focus", name=m.group(1))
+    if m := re.fullmatch(CHOOSE, t):
+        return Reflex("choose", name=m.group(2), text=_original(raw, m.group(1)))
+    if m := re.fullmatch(rf"(?:{VERBS}) (?:on )?(?:the )?(.+?){ROLE_WORDS}", t):
+        name = m.group(1)
+        if len(name.split()) <= NAME_WORDS and name not in ("it", "that", "this"):
+            return Reflex("press", name=_original(raw, name))
+    return None
+
+
+def _original(raw: str, low: str) -> str:
+    """The user's own casing for a captured part (matching is case-free anyway; typed text keeps it)."""
+    at = raw.casefold().rfind(low)
+    return raw[at : at + len(low)] if at >= 0 else low
+
+
+@dataclass(frozen=True, slots=True)
+class Scored:
+    element: MapElement
+    score: float
+    how: str  # exact | starts | contains | close
+
+
+@dataclass(frozen=True, slots=True)
+class Match:
+    winner: MapElement | None
+    candidates: tuple[Scored, ...]  # best first, at most 12
+    reason: str
+
+
+def score(name: str, label: str) -> tuple[float, str] | None:
+    q, n = norm(name), norm(label)
+    if not q or not n:
+        return None
+    if n == q:
+        return 1.0, "exact"
+    if n.startswith(q + " ") or n.startswith(q):
+        return (0.85 if n.startswith(q + " ") else 0.8), "starts"
+    if re.search(rf"(?:^|\s){re.escape(q)}(?:\s|$)", n) or (len(q) >= 4 and q in n):
+        return 0.7, "contains"
+    ratio = SequenceMatcher(None, q, n).ratio()
+    if ratio >= CLOSE:
+        return 0.5 + (ratio - CLOSE), "close"
+    return None
+
+
+def pressable(e: MapElement) -> bool:
+    return e.press and e.role not in FIELDS and not e.sensitive
+
+
+def typeable(e: MapElement) -> bool:
+    return e.role in FIELDS and not e.sensitive
+
+
+def match(name: str, elements: Sequence[MapElement], *, fields: bool = False) -> Match:
+    """The element `name` names among the map's enabled elements (fields for focus / type)."""
+    ok = typeable if fields else pressable
+    pool = [e for e in elements if ok(e) and e.enabled and e.label]
+    scored = [Scored(e, s, how) for e in pool if (got := score(name, e.label or "")) for s, how in [got]]
+    scored.sort(key=lambda s: -s.score)
+    top = tuple(scored[:TOP])
+    if not top:
+        disabled = [e for e in elements if ok(e) and not e.enabled and e.label and score(name, e.label)]
+        return Match(None, (), "disabled" if disabled else "no element has that name")
+    if len(top) == 1 or top[0].score - top[1].score >= GAP:
+        return Match(top[0].element, top, f"one {top[0].how} match")
+    return Match(None, top, "several elements match")
+
+
+def item_index(index: int, count: int) -> int | None:
+    """A 1-based or from-the-end index as a 0-based position, or None when out of range."""
+    i = index - 1 if index > 0 else count + index
+    return i if 0 <= i < count else None

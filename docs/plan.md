@@ -65,7 +65,8 @@ spikes/              throwaway (never imported)
 | `agents` | profiles, persona wording (speech/chat/confirm text) | core |
 | `prompts` | planner + decision prompt builders (strict, persona-free) | core, observe, lang |
 | `audio` | STT job routing, endpointing policy | core, providers, wire |
-| `cu` | vision-first computer use (ADR 0073, docs/design/vision-first.md): the tool loop behind `acting = "vision"`, tool-call parsing and bounds, the gate view of a step, screen/hit-test requests, input delivery | wire, telemetry, observe, providers, safety, act, session |
+| `cu` | vision-first computer use (ADR 0073, docs/design/vision-first.md): the tool loop behind `acting = "vision"`, tool-call parsing and bounds, the gate view of a step, screen/hit-test requests, input delivery | wire, telemetry, observe, providers, safety, act, session, engine |
+| `engine` | control engine (docs/engine/plan.md § 3): Lists, Resolver and the fast-model pick over the live map; pure, never acts | core, wire, observe, providers, prompts |
 | `session` | orchestration: turn loop, streaming dispatch, stop, confirmations | everything above |
 | `server` | Unix-socket transport to client; later loopback MCP with bearer token | core, wire, session |
 | `app` | the menu-bar app ↔ brain channel codec (F101, ADR 0032; `protocol/app/`); the task bar's progress feed and result rule (F180, ADR 0036: reads the dispatcher's records, the resolver's labels and its redacting rule ids); the confirmation pop-up's prompter and card codec (F153, ADR 0053: speaks the session's confirm types; `session` never imports `app`) | core, safety, act, session |

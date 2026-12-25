@@ -12,3 +12,23 @@ open_url = [
   "https://www.google.com/search?q=weather+dubai",
   "https://en.wikipedia.org/wiki/Special:Search?search=mars",
 ]
+
+[lists]
+# Words that mark a repeated item as possibly an advert (docs/engine/plan.md § 10.3). Lower case; whole words.
+# Lists only report and skip such items when counting positions; nothing is ever pressed because of them.
+advert = ["ad", "ads", "sponsored", "promoted", "advertisement", "anzeige", "gesponsert", "annonce",
+  "sponsorisé", "patrocinado", "anuncio", "publicidad", "sponsorizzato", "广告", "スポンサー", "إعلان", "ممول"]
+
+[consent]
+# Cookie and consent banners (docs/engine/notes.md): the choice made when one covers the page. Lower case;
+# a button label matches when it equals one of these or starts with one followed by a space.
+reject = ["reject all", "reject", "decline", "decline all", "refuse", "refuse all", "deny", "only necessary",
+  "necessary only", "only essential", "essential only", "use necessary cookies only", "necessary cookies only",
+  "allow necessary only", "continue without accepting", "alle ablehnen", "ablehnen", "tout refuser", "refuser",
+  "rechazar todo", "rechazar", "rifiuta tutto", "rifiuta"]
+close = ["close", "dismiss", "×", "x", "not now", "no thanks", "schließen", "fermer", "cerrar", "chiudi"]
+accept = ["accept all", "accept", "allow all", "agree", "i agree", "got it", "ok", "accept cookies",
+  "alle akzeptieren", "akzeptieren", "tout accepter", "accepter", "aceptar todo", "aceptar", "accetta tutto"]
+# Words in a banner's own text that mark it as a cookie or consent notice.
+banner = ["cookie", "cookies", "consent", "privacy", "gdpr", "tracking", "datenschutz", "confidentialité",
+  "privacidad"]
