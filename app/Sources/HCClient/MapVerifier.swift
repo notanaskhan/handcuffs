@@ -19,6 +19,11 @@ public struct MapFacts: Equatable, Sendable {
     public var fingerprint: UInt64?
     public var count: Int?
     public var loading: Bool
+    /// v1.28: an in-process digest of the target's value (`text` effects only; the value stays local) and
+    /// whether it is exactly the expected text: retyping over a field that already contained the text counts
+    /// once the value changed or reads exactly the text.
+    public var valueDigest: Int? = nil
+    public var textExact: Bool = false
 }
 
 public struct MapVerifier: Sendable {
@@ -38,8 +43,12 @@ public struct MapVerifier: Sendable {
         let area = snap.area.map { ax.read($0) }
         let t = ax.read(target.node)
         var hasText = false
+        var digest: Int?
+        var exact = false
         if let text, t.status == .ok, !t.secure, let v = ax.value(target.node, max: 4000) {
             hasText = v.localizedCaseInsensitiveContains(text)
+            digest = v.hashValue
+            exact = MapForms.same(v, text)
         }
         var selected = t.selected
         if t.status == .ok, let role = t.role, MapRoles.stateValued.contains(role),
@@ -60,7 +69,7 @@ public struct MapVerifier: Sendable {
             url: area?.status == .ok ? area?.url : nil, title: window?.title, windows: windows,
             focused: ax.focused(app), frame: t.status == .ok ? t.frame : nil, enabled: t.enabled,
             selected: selected, expanded: t.expanded, label: t.title ?? t.description, hasText: hasText,
-            fingerprint: fp, count: count, loading: loading)
+            fingerprint: fp, count: count, loading: loading, valueDigest: digest, textExact: exact)
     }
 
     /// What changed between two fact sets, strongest first. The focus moving onto the clicked element itself is
@@ -76,7 +85,7 @@ public struct MapVerifier: Sendable {
         {
             out.append(.control)
         }
-        if !a.hasText && b.hasText { out.append(.text) }
+        if b.hasText, !a.hasText || a.valueDigest != b.valueDigest || b.textExact { out.append(.text) }
         if a.focused != b.focused, b.focused == nil || b.focused != target { out.append(.focus) }
         if a.fingerprint != b.fingerprint || a.frame != b.frame { out.append(.layout) }
         return out

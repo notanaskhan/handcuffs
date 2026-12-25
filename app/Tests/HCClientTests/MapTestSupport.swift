@@ -107,6 +107,12 @@ final class FakeMapAX: MapAX, @unchecked Sendable {
     func focused(_ app: AXNode) -> AXNode? { lock.withLock { focusedID.map(mn) } }
     func elementAt(x: Double, y: Double) -> AXNode? { hit(x, y).map(mn) }
     func loadingProgress(_ area: AXNode) -> Double? { lock.withLock { progress } }
+    /// v1.28: other attributes by node id and name (AXSelectedTextRange "0,5", AXHasPopup "1", ...)
+    var attrs: [Int: [String: String]] = [:]
+    func setAttr(_ id: Int, _ name: String, _ v: String?) { lock.withLock { attrs[id, default: [:]][name] = v } }
+    func attribute(_ node: AXNode, _ name: String, max: Int) -> String? {
+        lock.withLock { attrs[Self.id(node)]?[name] }
+    }
 }
 
 /// A clock the reader's waits advance.

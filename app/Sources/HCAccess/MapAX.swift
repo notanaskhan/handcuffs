@@ -85,4 +85,11 @@ public protocol MapAX: Sendable {
     func focused(_ app: AXNode) -> AXNode?
     /// The web area's page load progress (0...1) when the app reports one.
     func loadingProgress(_ area: AXNode) -> Double?
+    /// v1.28 forms: one more attribute as text (a string, a number, a boolean as "1" / "0", a range as
+    /// "location,length"; at most `max` characters), or nil. Never on a secure field: callers check `read`.
+    func attribute(_ node: AXNode, _ name: String, max: Int) -> String?
+}
+
+extension MapAX {
+    public func attribute(_ node: AXNode, _ name: String, max: Int) -> String? { nil }
 }

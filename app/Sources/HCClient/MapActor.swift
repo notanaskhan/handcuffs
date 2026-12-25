@@ -53,6 +53,10 @@ struct MapActor {
         }
         guard world.frontApp()?.pid == pid else { return blocked(.stale, route: route) }
         timings.findMs = nowMs() - t0
+        if args.kind == .choose || args.kind == .set {  // v1.28 forms: their own checks and verification
+            if el.isSensitive || world.secureInputOn() { return blocked(.secureField, route: route) }
+            return form(args.kind, passed.body.args.text, el, judged, snap, passed, pid, timings)
+        }
         let text = args.kind == .type ? passed.body.args.text : nil
         let before = verifier.facts(snap, el, text: text)
         let t1 = nowMs()
@@ -66,20 +70,10 @@ struct MapActor {
             acted =
                 focus(el, judged, snap, passed, pid, &timings)
                 ?? keyOn(el, judged, passed.body.args.text, passed, pid)
+        case .choose, .set: acted = .unsupported  // handled by `form` above
         }
         timings.actMs = max(0, nowMs() - t1 - timings.checkMs)
-        if let acted {
-            let refusal: Set<InputReason> = [
-                .stale, .covered, .disabled, .secureField, .busy, .userActive, .outOfRange,
-            ]
-            if refusal.contains(acted) || acted == .stopped || acted == .notArmed || acted == .replaced {
-                return blocked(acted, route: route)
-            }
-            return Done(
-                status: .failed, reason: acted,
-                outcome: MapOutcome(outcome: .noEffect, effectSeen: .none, routeUsed: route, timings: timings)
-            )
-        }
+        if let acted { return Self.ended(acted, route, timings) }
         store.watch(pid)
         let t2 = nowMs()
         let expected: MapExpected = args.kind == .focus && args.expected == .any ? .any : args.expected
@@ -91,6 +85,18 @@ struct MapActor {
         return Done(
             status: .done, reason: nil,
             outcome: MapOutcome(outcome: outcome, effectSeen: effect, routeUsed: route, timings: timings))
+    }
+
+    /// An action that couldn't finish: a refusal is `blocked`, anything else `noEffect` (nothing was done).
+    static func ended(_ acted: InputReason, _ route: MapRoute, _ timings: MapTimings) -> Done {
+        let refusal: Set<InputReason> = [
+            .stale, .covered, .disabled, .secureField, .busy, .userActive, .outOfRange, .stopped, .notArmed,
+            .replaced,
+        ]
+        let outcome: MapActOutcome = refusal.contains(acted) ? .blocked : .noEffect
+        return Done(
+            status: refusal.contains(acted) ? .refused : .failed, reason: acted,
+            outcome: MapOutcome(outcome: outcome, effectSeen: .none, routeUsed: route, timings: timings))
     }
 
     /// The element the action names: from its own version; else the same node when it is still there; else
@@ -155,13 +161,15 @@ struct MapActor {
     }
 
     /// § 10.5 steps 1-5: a stable frame, a clear point checked twice, then move / down / up.
+    /// `within`: where the target may be clicked (default: the web area's visible part; an open native menu
+    /// lies outside it, so its items pass their own frame).
     func click(
         _ el: MapElement, _ judged: MapJudged, _ snap: MapSnapshot, _ passed: CuChecks.Passed, _ pid: Int32,
-        _ timings: inout MapTimings
+        _ timings: inout MapTimings, within: AXRect? = nil
     ) -> InputReason? {
         let c0 = nowMs()
         guard let frame = stableFrame(el, judged) else { return .stale }
-        guard let visible = (snap.visible ?? frame).intersection(frame) else { return .outOfRange }
+        guard let visible = (within ?? snap.visible ?? frame).intersection(frame) else { return .outOfRange }
         guard let (point, node) = clearPoint(visible, el.node, judged, pid) else {
             timings.checkMs = nowMs() - c0
             return .covered
@@ -255,14 +263,18 @@ struct MapActor {
     /// Select all, then the text as Unicode key events of at most 16 UTF-16 units, never splitting a character;
     /// modifiers clear on each event (the ledger's flags for this pid). A line break is never typed (Return is
     /// a `key` step, judged by the gate).
-    func type(_ text: String?, _ el: MapElement, _ judged: MapJudged, _ passed: CuChecks.Passed, _ pid: Int32)
-        -> InputReason?
-    {
+    func type(
+        _ text: String?, _ el: MapElement, _ judged: MapJudged, _ passed: CuChecks.Passed, _ pid: Int32,
+        oneByOne: Bool = false
+    ) -> InputReason? {
         guard let text, !text.isEmpty, !text.contains(where: \.isNewline) else { return .unsupported }
         if world.secureInputOn() { return .secureField }
         if let refusal = still(el, judged, pid) { return refusal }
-        if MapRoles.text.contains(el.role), let refusal = key("cmd+a", passed, pid) { return refusal }
-        for chunk in Self.chunks(text) {
+        if MapRoles.text.contains(el.role), let refusal = selectAll(el, passed, pid) { return refusal }
+        // a field with suggestions gets one character per event (§ 10.5 typing 5: its list follows each key)
+        let chunks = oneByOne ? text.map { Array(String($0).utf16) } : Self.chunks(text)
+        for chunk in chunks {
+            if oneByOne { world.sleepMs(Self.eventGapMs) }
             if let refusal = input.held(passed) { return refusal }
             if let refusal = still(el, judged, pid) { return refusal }  // the judged field, still focused
             if case .failure(let why) = input.stroke(.key(0), text: chunk, passed, pid) { return why }

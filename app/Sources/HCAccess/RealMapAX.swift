@@ -168,6 +168,25 @@ public struct RealMapAX: MapAX {
         return n.doubleValue
     }
 
+    public func attribute(_ node: AXNode, _ name: String, max: Int) -> String? {
+        guard let element = Self.element(node) else { return nil }
+        var value: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(element, name as CFString, &value) == .success, let value else {
+            return nil
+        }
+        if CFGetTypeID(value) == CFBooleanGetTypeID() { return (value as? Bool) == true ? "1" : "0" }
+        if let s = value as? String { return String(s.unicodeScalars.prefix(max).map(Character.init)) }
+        if let n = value as? NSNumber { return n.stringValue }
+        if CFGetTypeID(value) == AXValueGetTypeID() {
+            let ax = unsafeDowncast(value, to: AXValue.self)
+            var range = CFRange()
+            if AXValueGetType(ax) == .cfRange, AXValueGetValue(ax, .cfRange, &range) {
+                return "\(range.location),\(range.length)"
+            }
+        }
+        return nil
+    }
+
     static func point(_ value: AnyObject) -> CGPoint? {
         guard CFGetTypeID(value) == AXValueGetTypeID() else { return nil }
         let ax = unsafeDowncast(value, to: AXValue.self)
