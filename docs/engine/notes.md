@@ -88,3 +88,14 @@
   window -> `covered`. Another app's window that takes the click on top is now `covered` (map and vision
   paths); no window there stays `stale` (`app_at_point`). Not changed: the act path's pointer-click fallback
   (`PointerAim.clear`) still uses the window list only.
+- 2026-12-25, DuckDuckGo HTML result clicks (time-boxed): not reproduced. Separate Chrome, public page, map probe
+  `click:page` on result links: GET results (`/html/?q=dubai+weather`, links go through the `duckduckgo.com/l/?uddg=`
+  redirect) 2/2 `confirmed` (effect `title`, verify ~105 ms, landed on the target site); POST results (the page's
+  own search form; links point straight at the site) 1/1 `confirmed` (effect `address`, verify 434 ms). Link
+  frames are the title text's box, so the click point is on the text. One first try came back `covered` while
+  Stage Manager had moved the window into its strip (the user was working; not an engine fault). Open
+  suspicion: `MapVerifier.judge` returns `noEffect` once nothing changed for 800 ms even when `expected` is
+  `page`, before the loading-aware 10 s page deadline; a navigation whose response takes longer than ~800 ms
+  (slow network, the redirect hop) changes nothing in AX before it commits, so it would read as `noEffect`.
+  Next: measure on a throttled network whether Chrome's AXLoadingProgress / AXLoaded shows the pending
+  navigation before commit; if it does, keep waiting while loading for `page`.
