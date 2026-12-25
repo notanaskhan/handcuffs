@@ -51,10 +51,16 @@ CU_EXPECTED: dict[str, tuple[tuple[str, str], tuple[str | int, ...]]] = {
     ),
     # v1.25 live map
     "input--map-unknown-kind": (("enum", "body/args/map/kind"), ("body", "args", "map", "kind")),
-    "input--map-element-zero": (("minimum", "body/args/map/element_id"), ("body", "args", "map", "element_id")),
+    "input--map-element-zero": (
+        ("minimum", "body/args/map/element_id"),
+        ("body", "args", "map", "element_id"),
+    ),
     "input_result--map-unknown-outcome": (("enum", "body/map/outcome"), ("body", "map", "outcome")),
     "input_result--map-missing": (("required", "body"), ("body", "map")),
     "map--session-agent": (("not", "agent"), ()),
     "map_result--refused-no-reason": (("type", "body/reason"), ("body",)),
-    "map_result--element-value": (("additionalProperties", "body/elements/0"), ("body", "elements", 0, "value")),
+    "map_result--element-value": (
+        ("additionalProperties", "body/elements/0"),
+        ("body", "elements", 0, "value"),
+    ),
 }

@@ -45,8 +45,8 @@ from hc.wire.codec import (
     Heartbeat,
     HitResult,
     InputResult,
-    MapResult,
     ListenStatus,
+    MapResult,
     Message,
     Observation,
     ScreenResult,
@@ -137,7 +137,7 @@ class Router:
                 self.apps.deliver(message)
             else:
                 self.apps_unbound += 1
-        elif isinstance(message, ScreenResult | HitResult | InputResult | MapResult):  # vision-core: the waiting request
+        elif isinstance(message, ScreenResult | HitResult | InputResult | MapResult):  # vision-core, live map
             if message.agent != SESSION_AGENT:
                 self.inbox.cu.deliver(message)
         elif isinstance(message, UserActivity) and message.agent == SESSION_AGENT:  # ADR 0076: yield

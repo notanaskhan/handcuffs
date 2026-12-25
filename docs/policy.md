@@ -235,12 +235,12 @@ Everything else is unchanged; the matrix pins today's behaviour for it.
 | `open_url` | — | `open_url` |
 | `spotlight` | `keys cmd+space` | `spotlight` |
 | `switch_app` | bring forward, `keys cmd+tab`, `ctrl+left/right` | `space_left`, `space_right` |
-| `click` | `tap`, `pick` | `left_click`, `left_mouse_down`, `left_mouse_up` |
+| `click` | `tap`, `pick` | `left_click`, `left_mouse_down`, `left_mouse_up`, `map.click`, `map.focus` |
 | `secondary_click` | — | `double_click`, `triple_click`, `right_click`, `middle_click` |
 | `drag` | — | `left_click_drag` |
 | `scroll` | `scroll` | `scroll` |
-| `type` | `put`, typing keys, `cmd+v` | `type`, `paste` |
-| `key` | other `keys` (space, cmd+b, F-keys) | `key`, `hold_key` |
+| `type` | `put`, typing keys, `cmd+v` | `type`, `paste`, `map.type` |
+| `key` | other `keys` (space, cmd+b, F-keys) | `key`, `hold_key`, `map.key` |
 | `shortcut` | `keys cmd+l/t/n/r/f/g/1-9`, `ctrl+tab` | — |
 | `return` | `keys return` (any modifiers), a typed line break | — |
 | `escape` | `keys escape/tab/arrows` | — |
@@ -248,7 +248,7 @@ Everything else is unchanged; the matrix pins today's behaviour for it.
 | `quit` | `keys cmd+q`, a Quit item | — |
 | `media_key` | — | `media` |
 | `window` | — | `window` |
-| `read` | `look`, `find` | `screenshot`, `zoom`, `wait`, `cursor_position`, `mouse_move` |
+| `read` | `look`, `find` | `screenshot`, `zoom`, `wait`, `cursor_position`, `mouse_move`, `map.read` |
 | `file_read` | — | `files.list`, `files.reveal`, `files.stat` |
 | `file_open` | — | `files.open` |
 | `file_change` | — | `files.new_folder`, `files.move`, `files.rename`, `files.zip`, `files.screenshot` |

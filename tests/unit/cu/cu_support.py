@@ -21,10 +21,10 @@ from hc.session.act_send import ActSender
 from hc.session.run_once import RunSettings, TurnIO, run_turn
 from hc.session.session import CLI_RUN_PROFILE, Session
 from hc.session.stop import StopSwitch
-from hc.wire.codec import HitResult, InputResult, ScreenResult, dump, parse
+from hc.wire.codec import HitResult, InputResult, MapResult, ScreenResult, dump, parse
 from hc.wire.cu import HitFacts, HitResultBody, InputResultBody, ScreenContext, ScreenResultBody
 from hc.wire.integration import IntegrationOutcome
-from hc.wire.map import MapOutcome
+from hc.wire.map import MapElement, MapOutcome, MapResultBody
 from hc.wire.outbox import ActOutbox
 from unit.safety.ticket_support import reference_verify
 
@@ -104,6 +104,7 @@ class CuLink:
         self.lost = asyncio.Event()
         self.sender: ActSender | None = None
         self.screens = 0
+        self.map_elements: list[MapElement] = []  # v1.25: what `map` answers (version 3, Safari 4242)
 
     def of(self, kind: str) -> list[Any]:
         return [m for m in self.sent if m.type == kind]
@@ -117,6 +118,14 @@ class CuLink:
                                     cursor={"x": 10, "y": 10}, context=CTX)  # type: ignore[arg-type]  # fmt: skip
             self.inbox.cu.deliver(ScreenResult(v=1, id="msg_screenres001", agent=message.agent, ts_ns=1,
                                                type="screen_result", body=body))  # fmt: skip
+        elif message.type == "map":
+            mapped = MapResultBody(reply_to=message.id, status="ok", reason=None, map_version=3,
+                                 fingerprint="mfp_0123456789abcdef",
+                                 app={"bundle_id": "com.apple.Safari", "pid": 4242}, site="example.test",
+                                 title="Results", stale=False, truncated=False, ms=4,
+                                 elements=self.map_elements)  # type: ignore[arg-type]  # fmt: skip
+            self.inbox.cu.deliver(MapResult(v=1, id="msg_mapresult01", agent=message.agent, ts_ns=1,
+                                            type="map_result", body=mapped))  # fmt: skip
         elif message.type == "hit_test":
             got = self.hits.pop(0) if self.hits else facts()
             status = "refused" if got == "refused" else "none" if got is None else "ok"

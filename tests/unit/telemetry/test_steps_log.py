@@ -148,3 +148,19 @@ def test_cu_step_names_a_stale_refusals_sub_cause_from_its_closed_set(tmp_path: 
     [named, plain] = lines(tmp_path)
     assert named["stale_why"] == "judged_gone_no_twin" and "stale_why" not in plain
     assert set(get_args(StaleWhy)) == steps_log.STALE_WHYS
+
+
+def test_cu_step_traces_a_map_action_with_closed_values_only(tmp_path: Path) -> None:
+    """v1.25 (plan § 7 trace): route, target role, expected and seen effect, timings; never a label or text."""
+    log = StepsLog(tmp_path, FakeClock())
+    step = {"agent": AGENT, "run": RUN, "step": 1, "member": "map_act", "gate": "allow", "rules": (),
+            "status": "done", "reason": None, "ms": {"hit": 0, "act": 80, "check": 50, "verify": 210}}  # fmt: skip
+    facts = {"kind": "click", "expected": "page", "role": "AXButton", "outcome": "confirmed",
+             "effect": "address", "route": "click"}  # fmt: skip
+    log.cu_step(**step, map=facts)
+    for text in FREE_TEXT:
+        log.cu_step(**step, map={**facts, "role": text})
+        log.cu_step(**step, map={**facts, "effect": text})
+    log.close()
+    [traced] = lines(tmp_path)
+    assert traced["map"] == facts and traced["verify_ms"] == 210 and traced["check_ms"] == 50

@@ -28,6 +28,7 @@ from hc.core.action import Action, Verb
 from hc.core.browsers import is_browser
 from hc.safety.hard_deny import launch_target
 from hc.safety.integration_body import integration_args, wire_app
+from hc.safety.map_body import wire_map
 
 FINGERPRINT = re.compile(r"fp_[0-9a-f]{16}")
 SHOT = re.compile(r"shot_[0-9a-f]{8,32}")
@@ -85,8 +86,27 @@ def _point(value: Any) -> tuple[int, int] | None:
     return None
 
 
+def _map_agrees(step: CuStep, action: Action) -> bool:
+    """v1.25: a map action's body agrees with the Action the gate judged: the same element, version, kind,
+    expected effect and element facts, the typed text or key combo, and nothing else."""
+    a = action.args
+    if step.args.get("map") != wire_map(action) or step.args.get("map") is None:
+        return False
+    if any(step.args.get(k) is not None for k in ARG_KEYS if k not in ("map", "text")):
+        return False
+    text = step.args.get("text")
+    kind = a.get("kind")
+    if kind == "type":
+        return type(text) is str and text == a.get("text")
+    if kind == "key":
+        return type(text) is str and text == a.get("combo")
+    return text is None
+
+
 def _agrees(step: CuStep, action: Action) -> bool:
     a = action.args
+    if step.member == "map_act" or a.get("cu") == "map_act":
+        return step.member == "map_act" and a.get("cu") == "map_act" and _map_agrees(step, action)
     if a.get("cu") != step.member or VERB_OF.get(step.member) is not action.verb:
         return False
     point = _point(step.args.get("point"))

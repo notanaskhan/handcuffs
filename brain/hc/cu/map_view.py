@@ -1,0 +1,66 @@
+"""Live map actions as the gate sees them (protocol v1.25, docs/engine/plan.md § 3 and § 9: every action goes
+through the existing safety gate).
+
+A map action is an ordinary `Action` (a click or a focus is a `tap`, typing a `put`, a key a `keys`) whose
+args carry the member (`cu: map_act`), the element id, the map version, the expected effect and the element's
+facts (role, label, sensitive), so the decision's digest binds them. Its resolver is a `MapView`: the map
+element's real facts as the one target `e1` (and as the focus for typing and keys), so name_floor, the send /
+spend / delete rules, hard_deny and the policy table apply unchanged. The view names its member
+`map.<kind>` for the policy table. The ticketed `input` body is built by hc.safety.cu_body from the Action
+and the step, never from model input.
+"""
+
+from dataclasses import dataclass
+from typing import Any
+
+from hc.core.action import Action, Verb
+from hc.core.ids import ActionId, TurnId
+from hc.core.refs import AgentRef, AppRef
+from hc.cu.view import REF, CuView
+from hc.safety.cu_body import CuStep
+from hc.safety.intent import TargetInfo
+from hc.safety.map_body import VERB
+from hc.wire.map import MapElement
+
+NO_SHOT = "shot_00000000"  # a map action names an element, not a shot point (the client ignores it)
+
+
+@dataclass(frozen=True, slots=True)
+class MapView(CuView):
+    kind: str = "click"
+
+    def policy_facts(self) -> dict[str, object]:
+        return {"member": f"map.{self.kind}", "site": self.site}
+
+
+def target_info(element: MapElement) -> TargetInfo:
+    """The element's facts as the gate's TargetInfo. The container is unknown (None: treated as modal, so it
+    only over-asks); the element is in web content."""
+    return TargetInfo(role=element.role, label=element.label, value=None, near=None, secure=element.sensitive,
+                      context=None, subrole=None, in_web=True)  # fmt: skip
+
+
+def build(kind: str, element: MapElement, *, version: int, expected: str, text: str | None, agent: AgentRef,
+          app: AppRef, turn: TurnId, line_no: int, shot_id: str | None, site: str | None,
+          read: bool = False) -> tuple[Action, MapView]:  # fmt: skip
+    """`text`: the typed text (`type`) or the key combo (`key`)."""
+    args: dict[str, Any] = {"cu": "map_act", "kind": kind, "element": element.id, "version": version,
+                            "expected": expected, "role": element.role, "label": element.label or "",
+                            "sensitive": int(element.sensitive)}  # fmt: skip
+    verb = VERB[kind]
+    if verb is Verb.PUT:
+        args["text"], args["at"] = text or "", "selection"
+    elif verb is Verb.KEYS:
+        args["combo"] = text or ""
+    action = Action(id=ActionId.new(), agent=agent, app=app, verb=verb, args=args, target=REF, turn=turn,
+                    line_no=line_no)  # fmt: skip
+    wire = {"point": None, "to": None, "text": text if kind in ("type", "key") else None, "direction": None,
+            "amount": None, "repeat": None, "duration_ms": None, "mods": None, "files": None,
+            "integration": None,
+            "map": {"map_version": version, "element_id": element.id, "kind": kind, "expected": expected,
+                    "judged": {"role": element.role, "label": element.label,
+                               "sensitive": element.sensitive}}}  # fmt: skip
+    step = CuStep(shot_id=shot_id or NO_SHOT, member="map_act", args=wire, fingerprint=None)
+    info = target_info(element)
+    focus = info if kind in ("type", "key") else None
+    return action, MapView(step, target=info, focus=focus, site=site, kind=kind)

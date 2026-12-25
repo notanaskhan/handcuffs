@@ -46,6 +46,14 @@ ROLES = frozenset({"fast", "planner", "recovery"})  # ADR 0086 (hc.providers.rol
 STALE_WHYS = frozenset({"front_changed", "app_at_point", "fingerprint_unjudged", "judged_gone_no_twin",
                         "twin_ambiguous", "facts_changed", "site_changed", "not_under", "moved",
                         "focus_changed"})  # fmt: skip
+# v1.25 live map: a map action's closed facts (never a label, a value or typed text)
+MAP_FIELDS = {"kind": frozenset({"click", "focus", "type", "key"}),
+              "expected": frozenset({"page", "menu", "control", "text", "search", "scroll", "any"}),
+              "outcome": frozenset({"confirmed", "no_effect", "uncertain", "blocked"}),
+              "effect": frozenset({"address", "title", "window", "dialog", "control", "text", "focus",
+                                   "layout", "none"}),
+              "route": frozenset({"click", "click_point2", "keys", "type"})}  # fmt: skip
+_ROLE = re.compile(r"AX[A-Za-z]{1,62}")
 MAX_RULES = 8
 COUNT_MAX = 10**6
 
@@ -142,11 +150,17 @@ class StepsLog:
         reason: str | None,
         ms: dict[str, int],
         stale_why: str | None = None,
+        map: dict[str, str] | None = None,
     ) -> None:
         """vision-core: one computer-use action: the member, the gate, the client's answer and its timings;
         v1.24: a `stale` refusal's closed sub-cause (`stale_why`, only when there is one)."""
         with contextlib.suppress(Rejected):
-            why = {} if stale_why is None else {"stale_why": _closed(stale_why, STALE_WHYS, "stale_why")}
+            why: dict[str, object] = {}
+            if stale_why is not None:
+                why["stale_why"] = _closed(stale_why, STALE_WHYS, "stale_why")
+            if map is not None:  # v1.25: the route, the target's role and the judged effect (closed values)
+                why["map"] = {k: _match(v, _ROLE, k) if k == "role" else _closed(v, MAP_FIELDS[k], k)
+                              for k, v in map.items() if k == "role" or k in MAP_FIELDS}  # fmt: skip
             self._write({"kind": "cu_step", **why, "agent": _match(str(agent), _AGENT, "agent"),
                          "run": _match(run, _RUN, "run"), "step": _count(step, "step"),
                          "member": _match(member, _REASON, "member"), "gate": _closed(gate, GATE, "gate"),

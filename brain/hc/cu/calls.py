@@ -21,6 +21,7 @@ from hc.cu import (
     gate_action,
     integration_run,
     labels,
+    map_run,
     recipient,
     send,
     send_hold,
@@ -93,6 +94,7 @@ class State:
     screens: int = 0
     gate_ms: int = 0  # ADR 0077: time in Session.submit for posting steps (a card's wait not included)
     unchanged: str | None = None  # ADR 0082: the last posted step's member when it changed nothing
+    map: Any = None  # v1.25: the latest live map (MapResultBody) the model was shown
 
 
 def _err(tool_id: str, toolset: str | None, text: str) -> CuResult:
@@ -141,6 +143,7 @@ class Runner:
         self.hold_s = send_hold.HOLD_S
         self.kinds: list[str] = []
         self.last_decision: Any = None  # ADR 0081 item 7: each posted step's kind (hc.cu.settled)
+        self.map_trace: dict[str, str] | None = None  # v1.25: a map action's closed facts for the steps log
 
     async def run(self, call: dict[str, Any]) -> CuResult:
         toolset = TOOLSET if call.get("toolset_name") == TOOLSET else None
@@ -148,6 +151,8 @@ class Runner:
         shot = self.state.shot
         if shot is None or shot.result.body.shot_id is None:
             return _err(tool_id, toolset, "Error: take a screenshot first.")
+        if call.get("toolset_name") != TOOLSET and call.get("name") in map_run.NAMES:
+            return await self._map(call, toolset, tool_id)
         try:
             cu = parse(call, shot.result.body.width, shot.result.body.height)
         except CuParseError as err:
@@ -174,6 +179,20 @@ class Runner:
             if got is not None:
                 return got
         return CuResult(tool_id, toolset, text="done")
+
+    async def _map(self, call: dict[str, Any], toolset: str | None, tool_id: str) -> CuResult:
+        """v1.25 live map tools: `map` is a look; `press` / `type_into` post (hc.cu.map_run)."""
+        if call.get("name") != "map":
+            raw = call.get("input")
+            data: dict[str, Any] = raw if isinstance(raw, dict) else {}
+            typed = data.get("text") if isinstance(data.get("text"), str) else None
+            probe = CuAction(tool_id=tool_id, name="type", text=typed)
+            if typed and _carries_fence(probe, (self.session.tag, *self.state.fence_tags)):
+                return _err(tool_id, toolset, "Not allowed here (deny.fence_text). Stop and tell the user.")
+            if yield_wait.active(self.io.inbox.cu):
+                self.state.paused = True
+                return _err(tool_id, toolset, REASONS["user_active"])
+        return await map_run.run(self, call, toolset)
 
     async def _read(self, cu: CuAction, toolset: str | None) -> CuResult:
         verb = Verb.LOOK  # docs/policy.md "Vision path": screenshot, zoom, wait, cursor_position are `look`
@@ -366,10 +385,16 @@ class Runner:
         log = self.diag
         if log is None or done.decision is None:
             return
+        ms = {"hit": hit_ms, "act": act_ms}
+        facts = dict(self.map_trace) if cu.name == "map_act" and self.map_trace is not None else None
+        outcome = getattr(self.last_sent, "map", None) if facts is not None else None
+        if facts is not None and outcome is not None:  # v1.25: the judged effect and its timings
+            facts |= {"outcome": outcome.outcome, "effect": outcome.effect_seen, "route": outcome.route_used}
+            t = outcome.timings
+            ms |= {"find": t.find_ms, "check": t.check_ms, "verify": t.verify_ms}
         log.cu_step(agent=self.session.agent.id, run=self.run_id, step=self.state.steps, member=cu.name,
                     gate=done.decision.outcome.value, rules=done.decision.rule_ids, status=status,
-                    reason=reason, stale_why=stale_why,
-                    ms={"hit": hit_ms, "act": act_ms})  # fmt: skip
+                    reason=reason, stale_why=stale_why, ms=ms, map=facts)  # fmt: skip
 
 
 def _with_point(cu: CuAction, point: tuple[int, int]) -> CuAction:

@@ -1,0 +1,28 @@
+"""v1.25 live map: the wire `args.map` a map Action stands for (hc.cu.map_view builds both; hc.safety.cu_body
+checks a ticket's body against this, so a body never carries facts the gate didn't judge)."""
+
+from typing import Any
+
+from hc.core.action import Action, Verb
+
+KINDS = ("click", "focus", "type", "key")
+EXPECTED = ("page", "menu", "control", "text", "search", "scroll", "any")
+VERB = {"click": Verb.TAP, "focus": Verb.TAP, "type": Verb.PUT, "key": Verb.KEYS}
+
+__all__ = ["EXPECTED", "KINDS", "VERB", "wire_map"]
+
+
+def wire_map(action: Action) -> dict[str, Any] | None:
+    """The `args.map` a map Action stands for, exactly as the gate judged it; None when malformed."""
+    a = action.args
+    kind = a.get("kind")
+    if a.get("cu") != "map_act" or kind not in VERB or VERB[kind] is not action.verb:
+        return None
+    element, version, expected = a.get("element"), a.get("version"), a.get("expected")
+    role, label, sensitive = a.get("role"), a.get("label"), a.get("sensitive")
+    if type(element) is not int or type(version) is not int or expected not in EXPECTED:
+        return None
+    if type(role) is not str or type(label) is not str or sensitive not in (0, 1):
+        return None
+    return {"map_version": version, "element_id": element, "kind": kind, "expected": expected,
+            "judged": {"role": role, "label": label or None, "sensitive": sensitive == 1}}  # fmt: skip

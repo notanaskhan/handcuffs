@@ -28,8 +28,11 @@ Size = Annotated[int, Field(ge=0, le=100000)]
 Ms = Annotated[int, Field(ge=0, le=600000)]
 
 
+SearchText = Annotated[str, StringConstraints(min_length=1, max_length=120, pattern=r"^[^\x00-\x1f\x7f]+$")]
+
+
 class MapBody(Wire):
-    text: Annotated[str, StringConstraints(min_length=1, max_length=120, pattern=r"^[^\x00-\x1f\x7f]+$")] | None
+    text: SearchText | None
     boxes: bool  # pass C: plain clickable boxes (slower; with Chromium's enhanced flag on)
 
 

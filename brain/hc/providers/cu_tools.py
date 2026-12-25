@@ -14,6 +14,8 @@ integrations (ADR 0085): `calendar`, `reminders`, `contacts`, the background cap
 
 from typing import Any
 
+from hc.providers import map_tools
+
 
 def _object(props: dict[str, Any], required: list[str]) -> dict[str, Any]:
     return {"type": "object", "additionalProperties": False, "required": required, "properties": props}
@@ -111,4 +113,5 @@ SCHEMAS: tuple[dict[str, Any], ...] = (
         "launch an app, a media key). `summary` is one short sentence for the user. If an action before it "
         "fails you get the results instead and go on."),
      "strict": True, "input_schema": _object({"summary": _STR}, ["summary"])},
+    *map_tools.SCHEMAS,  # v1.25 live map: act by element id
 )  # fmt: skip

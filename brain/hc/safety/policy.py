@@ -294,6 +294,8 @@ CU_KINDS: Mapping[str, Kind] = MappingProxyType({
     "reminders.list": K.REMINDERS_READ, "reminders.stat": K.REMINDERS_READ,
     "reminders.create": K.REMINDERS_CHANGE,
     "reminders.complete": K.REMINDERS_CHANGE, "contacts.resolve": K.CONTACTS_READ,
+    # live map (v1.25): the view names the member `map.<kind>` (hc.cu.map_view)
+    "map.click": K.CLICK, "map.focus": K.CLICK, "map.type": K.TYPE, "map.key": K.KEY, "map.read": K.READ,
 })  # fmt: skip
 
 

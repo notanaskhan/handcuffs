@@ -10,11 +10,13 @@ from typing import Any
 
 from hc.core.clock import Clock
 from hc.session.cu_replies import CuReplies
-from hc.wire.codec import HitResult, HitTest, Screen, ScreenResult
+from hc.wire.codec import HitResult, HitTest, Map, MapResult, Screen, ScreenResult
 from hc.wire.cu import HitTestBody, Region, ScreenBody, ShotPoint
+from hc.wire.map import MapBody
 
 SCREEN_TIMEOUT_S = 4.0
 HIT_TIMEOUT_S = 1.5
+MAP_TIMEOUT_S = 5.0  # v1.25: waking a page may take up to 3 s
 POLL_S = 0.05
 
 
@@ -72,3 +74,10 @@ class CuClient:
                           type="hit_test", body=HitTestBody(shot_id=shot_id, point=at))  # fmt: skip
         got = await self._ask(message, HIT_TIMEOUT_S)
         return got if isinstance(got, HitResult) else None
+
+    async def map(self, text: str | None = None, boxes: bool = False) -> MapResult | None:
+        """v1.25: the front app's live map (read-only, no ticket)."""
+        message = Map(v=1, id=self._id(), agent=self._agent, ts_ns=self._clock.monotonic_ns(), type="map",
+                      body=MapBody(text=text, boxes=boxes))  # fmt: skip
+        got = await self._ask(message, MAP_TIMEOUT_S)
+        return got if isinstance(got, MapResult) else None

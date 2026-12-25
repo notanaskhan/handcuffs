@@ -33,6 +33,7 @@ class Sent:
     changed: bool | None = None  # ADR 0082: the client's "did the front window change" for a done step
     integration: Any = None  # ADR 0085: an `integration` step's IntegrationOutcome
     stale_why: str | None = None  # v1.24: the client's closed sub-cause of a `stale` refusal
+    map: Any = None  # v1.25: a `map_act` step's MapOutcome (outcome, effect seen, route, timings)
 
 
 async def deliver(acts: ActSender, done: Dispatched, replies: CuReplies, cursor: Point | None,
@@ -69,7 +70,14 @@ async def deliver(acts: ActSender, done: Dispatched, replies: CuReplies, cursor:
         acts.emit(_json({"event": "result", "action_id": action_id, "agent": agent, "status": body.status,
                           "reason": body.reason, "ms": body.ms}))  # fmt: skip
         return Sent(
-            body.status, body.reason, body.ms, body.files, body.changed, body.integration, body.stale_why
+            body.status,
+            body.reason,
+            body.ms,
+            body.files,
+            body.changed,
+            body.integration,
+            body.stale_why,
+            body.map,
         )
     finally:
         replies.forget_input(agent, action_id)

@@ -1,0 +1,179 @@
+"""v1.25 live map tools in the computer-use loop (docs/engine/plan.md § 10.7: live map, then vision): `map`
+reads the front window's elements (gated as a look), `press` and `type_into` act on one element by id through
+the gate (hc.cu.map_view) and the ticketed `input` member `map_act`, and answer with the effect the client
+judged. Page text is fenced before the model sees it; the steps log gets closed values only (no label, value
+or typed text). Errors are fixed text, never input echoed back.
+"""
+
+import re
+from typing import Any
+
+from hc.core.action import Verb
+from hc.core.refs import AppRef
+from hc.cu import settled, unchanged
+from hc.cu.actions import CuAction
+from hc.cu.map_view import build
+from hc.observe.fence import fence
+from hc.providers.computer_use import CuResult
+from hc.providers.map_tools import EXPECT, NAMES
+from hc.wire.map import MapElement, MapResultBody
+
+__all__ = ["NAMES", "describe", "run"]
+
+TEXT_MAX = 4000
+WAIT_S = 14.0  # the client's verify waits up to 10 s for a page
+NO_MAP = "Error: call map first (ids belong to the latest map)."
+NO_ID = "Error: that id isn't in the latest map; call map again."
+REFUSED = {
+    "private_window": "Not allowed: a private browsing window is in front; stop and tell the user.",
+    "private_mode": "Not allowed: Private mode.",
+    "denied_app": "Not allowed: that app is off limits; tell the user.",
+    "stopped": "Stopped by the user.",
+}
+BLOCKED = {
+    "stale": "The page changed and that element is gone or moved; call map again.",
+    "covered": "Something covers that element (a banner or dialog?); deal with it first, or call map again.",
+    "disabled": "That element is disabled.",
+    "secure_field": "Not allowed: that is a password or secure field; the user must do it.",
+    "out_of_range": "That element is outside the visible page; scroll to it first.",
+    "user_active": "Paused: the user is using the Mac.",
+    "busy": "Paused: the user is using the Mac.",
+}
+SAID = {
+    "address": "the address changed", "title": "the page title changed",
+    "window": "a new tab or window opened",
+    "dialog": "new elements appeared", "control": "the control changed", "text": "the field shows the text",
+    "focus": "the focus moved", "layout": "the page changed", "none": "nothing changed",
+}  # fmt: skip
+
+
+def _role(role: str) -> str:
+    words = re.findall(r"[A-Z][a-z]*", role.removeprefix("AX"))
+    return " ".join(w.lower() for w in words) or "element"
+
+
+def _line(e: MapElement) -> str:
+    flags = [f for f, on in (("disabled", not e.enabled), ("focused", e.focused), ("selected", e.selected),
+                             ("password", e.sensitive), ("name guessed", e.inferred)) if on]  # fmt: skip
+    label = f' "{e.label}"' if e.label else ""
+    return f"#{e.id} {_role(e.role)}{label}" + (f" ({', '.join(flags)})" if flags else "")
+
+
+def describe(body: MapResultBody, tag: str) -> str:
+    """The map as the model reads it: a fixed head, then the fenced element lines (page text)."""
+    if body.status == "not_ready":
+        return (
+            "The page isn't ready yet (still loading); wait a moment and call map again, or use the "
+            "screenshot."
+        )
+    if body.status == "no_web_content":
+        return "This window has no page content the map can read; use the screenshot and computer actions."
+    head = f"Map version {body.map_version}: {len(body.elements)} elements" + (
+        " (more not shown)" if body.truncated else "") + ". Act with press or type_into by #id."  # fmt: skip
+    return head + "\n" + fence("screen", "\n".join(_line(e) for e in body.elements), tag=tag)
+
+
+async def run(runner: Any, call: dict[str, Any], toolset: str | None) -> CuResult:
+    tool_id, name = str(call.get("id", "")), call.get("name")
+    raw = call.get("input")
+    data: dict[str, Any] = raw if isinstance(raw, dict) else {}
+    if name == "map":
+        return await _map(runner, tool_id, toolset, data)
+    snap: MapResultBody | None = getattr(runner.state, "map", None)
+    element_id = data.get("element_id")
+    if snap is None or snap.status != "ok" or snap.map_version is None or snap.app is None:
+        return CuResult(tool_id, toolset, text=NO_MAP, is_error=True)
+    found = (e for e in snap.elements if e.id == element_id)
+    element = next(found, None) if type(element_id) is int else None
+    if element is None:
+        return CuResult(tool_id, toolset, text=NO_ID, is_error=True)
+    if name == "press":
+        expect = data.get("expect")
+        if expect not in EXPECT:
+            return CuResult(tool_id, toolset, text="Error: expect must be one of " + ", ".join(EXPECT) + ".",
+                            is_error=True)  # fmt: skip
+        return await _act(runner, tool_id, toolset, snap, element, "click", str(expect), None)
+    text = data.get("text")
+    if type(text) is not str or not text or len(text) > TEXT_MAX or any(c in text for c in "\r\n"):
+        return CuResult(tool_id, toolset, text="Error: text is one line of at most 4000 characters; use "
+                        "submit to press Return.", is_error=True)  # fmt: skip
+    typed = await _act(runner, tool_id, toolset, snap, element, "type", "text", text)
+    if typed.is_error or data.get("submit") is not True:
+        return typed
+    # Return through the vision key step: the gate reads the real focus facts (search box or send) there
+    shot = runner.state.shot.result.body.shot_id if runner.state.shot is not None else None
+    if shot is None:
+        return CuResult(tool_id, toolset, text=f"{typed.text} Return was not pressed: take a screenshot.")
+    halted = await runner._post(CuAction(tool_id=tool_id, name="key", combos=("return",)), "return", toolset,
+                                shot)  # fmt: skip
+    if halted is not None:
+        return CuResult(tool_id, toolset, text=f"{typed.text} Then Return: {halted.text}", is_error=True)
+    return CuResult(tool_id, toolset, text=f"{typed.text} Then pressed Return.")
+
+
+async def _map(runner: Any, tool_id: str, toolset: str | None, data: dict[str, Any]) -> CuResult:
+    text, boxes = data.get("text"), data.get("boxes", False)
+    if text is not None and (type(text) is not str or not 0 < len(text) <= 120 or not text.isprintable()):
+        return CuResult(tool_id, toolset, text="Error: text is up to 120 characters.", is_error=True)
+    denied = await runner._gate_read(CuAction(tool_id=tool_id, name="map"), Verb.LOOK)
+    if denied is not None:
+        return CuResult(tool_id, toolset, text=denied, is_error=True)
+    got = await runner.client.map(text=text, boxes=boxes is True)
+    if got is None:
+        return CuResult(tool_id, toolset, text="Error: the map couldn't be read; use the screenshot.",
+                        is_error=True)  # fmt: skip
+    body: MapResultBody = got.body
+    if body.status == "refused":
+        why = REFUSED.get(body.reason or "", "Error: the map couldn't be read; use the screenshot.")
+        return CuResult(tool_id, toolset, text=why, is_error=True)
+    runner.state.map = body
+    return CuResult(tool_id, toolset, text=describe(body, runner.session.tag))
+
+
+async def _act(runner: Any, tool_id: str, toolset: str | None, snap: MapResultBody, element: MapElement,
+               kind: str, expected: str, text: str | None) -> CuResult:  # fmt: skip
+    from hc.cu.calls import REASONS, USER_ACTIVE  # the loop's own refusal texts
+
+    if runner.state.steps >= runner.cap:
+        runner.capped = True
+        return CuResult(tool_id, toolset, text="Error: the step limit for this task was reached.",
+                        is_error=True)  # fmt: skip
+    assert snap.app is not None and snap.map_version is not None
+    front = runner._front()
+    name = front.name if front.bundle_id == snap.app.bundle_id else snap.app.bundle_id
+    app = AppRef(bundle_id=snap.app.bundle_id, pid=snap.app.pid, name=name[:255])
+    shot = runner.state.shot.result.body.shot_id if runner.state.shot is not None else None
+    action, view = build(kind, element, version=snap.map_version, expected=expected, text=text,
+                         agent=runner.session.agent, app=app, turn=runner.turn, line_no=runner._line(),
+                         shot_id=shot, site=snap.site)  # fmt: skip
+    cu = CuAction(tool_id=tool_id, name="map_act")
+    runner.map_trace = {"kind": kind, "expected": expected, "role": element.role}  # closed values only
+    try:
+        got = await runner.submit_step(cu, toolset, action, view, wait_s=WAIT_S)
+    finally:
+        runner.map_trace = None
+    runner.kinds.append(settled.OTHER)
+    sent = runner.last_sent
+    if got is not None:  # denied, held, refused, stopped: the loop's fixed texts
+        reason = getattr(sent, "reason", None)
+        if sent is not None and reason in BLOCKED:
+            if reason in USER_ACTIVE:
+                runner.state.paused = True
+            return CuResult(tool_id, toolset, text=BLOCKED[reason], is_error=True)
+        result: CuResult = got
+        return result
+    outcome = getattr(sent, "map", None)
+    if outcome is None:
+        return CuResult(tool_id, toolset, text=REASONS["unsupported"], is_error=True)
+    seen = SAID.get(outcome.effect_seen, "something changed")
+    ms = outcome.timings
+    timing = f"({ms.find_ms + ms.check_ms + ms.act_ms} ms to act, {ms.verify_ms} ms to check)"
+    if outcome.outcome == "confirmed":
+        return CuResult(tool_id, toolset, text=f"Done: {seen} {timing}.")
+    if outcome.outcome == "no_effect":
+        runner.state.unchanged = "map_act"
+        return CuResult(tool_id, toolset, text=f"No effect: nothing changed {timing}. Try another way.")
+    if unchanged.effectful(runner.last_decision):  # § 9: an uncertain send or purchase is never repeated
+        return CuResult(tool_id, toolset, text=unchanged.UNSURE, is_error=True)
+    return CuResult(tool_id, toolset, text=f"Unsure: {seen}, but not what was expected {timing}. Look at the "
+                    "screen before going on.")  # fmt: skip
