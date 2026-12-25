@@ -121,7 +121,7 @@ def main() -> int:
         sent = time.monotonic()
         row["said_to_act_sent_ms"] = int((sent - t0) * 1000)
         done = probe.act(body, target, expect)
-        row |= {k: done.get(k) for k in ("outcome", "effect", "find_ms", "check_ms", "act_ms", "verify_ms",
+        row |= {k: done.get(k) for k in ("status", "outcome", "effect", "find_ms", "check_ms", "act_ms", "verify_ms",
                                          "reason")}  # fmt: skip
         row["said_to_first_action_ms"] = row["said_to_act_sent_ms"] + sum(
             done.get(k, 0) for k in ("find_ms", "check_ms", "act_ms")

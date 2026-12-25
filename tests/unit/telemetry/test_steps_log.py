@@ -165,3 +165,22 @@ def test_cu_step_traces_a_map_action_with_closed_values_only(tmp_path: Path) -> 
     log.close()
     [traced] = lines(tmp_path)
     assert traced["map"] == facts and traced["verify_ms"] == 210 and traced["check_ms"] == 50
+
+
+def test_a_reflex_line_holds_closed_values_and_timings_only(tmp_path: Path) -> None:
+    """engine § 10.4: kind, end, confidence bucket, outcome, consent choice and timings; no label or text."""
+    log = StepsLog(tmp_path, FakeClock())
+    ok = {"agent": AGENT, "run": RUN, "kind": "press_item", "end": "done", "confidence": 0.84,
+          "outcome": "confirmed", "banner": "reject",
+          "ms": {"map": 40, "choose": 1, "total": 260}}  # fmt: skip
+    log.reflex(**ok)  # type: ignore[arg-type]
+    log.reflex(**{**ok, "confidence": None, "outcome": None, "banner": None})  # type: ignore[arg-type]
+    for text in FREE_TEXT:
+        log.reflex(**{**ok, "kind": text})  # type: ignore[arg-type]
+        log.reflex(**{**ok, "end": text})  # type: ignore[arg-type]
+        log.reflex(**{**ok, "ms": {text: 1}})  # type: ignore[arg-type]
+    log.close()
+    first, second = lines(tmp_path)
+    assert first["reflex"] == "press_item" and first["confidence"] == "high" and first["banner"] == "reject"
+    assert first["map_ms"] == 40 and first["total_ms"] == 260 and first["outcome"] == "confirmed"
+    assert second["confidence"] == "none" and second["outcome"] is None

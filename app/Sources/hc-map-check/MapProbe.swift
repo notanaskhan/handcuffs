@@ -140,7 +140,8 @@ public enum MapProbe {
         let body: [String: Any] = [
             "action_id": "act_probe\(Int.random(in: 0...99999))", "decision_id": "dec_probe",
             "ticket": String(repeating: "a", count: 64), "arm_id": "msg_mapprobe0001",
-            "expires_ns": Int64(clamping: DispatchTime.now().uptimeNanoseconds) + 2_000_000_000,
+            // the probe's own ticket; a full-tree Chrome (the smoke's flag) reads slowly
+            "expires_ns": Int64(clamping: DispatchTime.now().uptimeNanoseconds) + 10_000_000_000,
             "task_seq": 1,
             "shot_id": "shot_00000000", "member": "map_act", "args": args,
             "app": ["bundle_id": "probe.target", "pid": Int(pid)], "fingerprint": NSNull(),

@@ -30,6 +30,7 @@ class Plan:
     expected: str
     text: str | None
     why: str
+    confidence: float | None = None  # the list's, for a position or an extreme
 
 
 @dataclass(frozen=True, slots=True)
@@ -141,12 +142,14 @@ async def _item(runner: Any, settings: Any, said: str, reflex: Reflex, snap: Map
             if e is not None:
                 options.append((e, f"list {n}, item {at + 1 if at is not None else 0}"))
         e = await _ask(runner, settings, said, snap, options)
-        return Plan(e, "click", expected(e), None, "the fast model chose the list") if e is not None else None
+        if e is None:
+            return None
+        return Plan(e, "click", expected(e), None, "the fast model chose the list", 0.5)
     items = top.real()
     if reflex.kind == "extreme":
         item, why = extremes.pick(reflex.extreme or "", items)
         e = by_id(snap, item.action) if item is not None else None
-        return Plan(e, "click", expected(e), None, why) if e is not None else None
+        return Plan(e, "click", expected(e), None, why, top.confidence) if e is not None else None
     mem.keys = merge(mem.keys, [i.key for i in items])
     index = reflex.index or 1
     if index > 0 and index <= len(mem.keys):
@@ -162,7 +165,9 @@ async def _item(runner: Any, settings: Any, said: str, reflex: Reflex, snap: Map
             return None
         item = items[at]
     e = by_id(snap, item.action)
-    return Plan(e, "click", expected(e), None, f"item {item.index}: {item.why}") if e is not None else None
+    if e is None:
+        return None
+    return Plan(e, "click", expected(e), None, f"item {item.index}: {item.why}", top.confidence)
 
 
 def remember(runner: Any, snap: MapResultBody, e: MapElement) -> None:

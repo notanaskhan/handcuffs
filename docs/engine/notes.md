@@ -56,3 +56,9 @@
   (12 elements, 25 groups, 19 texts), resolve < 2 ms, said -> first action (map + resolve + find + check +
   down/up) 134-259 ms, "click Continue" 356 ms incl. rejecting the cookie banner first; verify ~105 ms to
   `confirmed`. 3/3 right: first option = Morning, cheapest = Noon ($310), Continue after "Reject all".
+- After merging engine-core (security re-checks; the smoke Chrome now runs with
+  --force-renderer-accessibility): the same 3/3 reflex smoke is right but slower: map with lists 89-359 ms (the
+  full tree has more ancestors), the actor's fresh re-find 88-377 ms, said -> first action 0.5-2.4 s. Next: read
+  ancestry only for elements that can be list items, and let the actor reuse a map that is younger than ~100 ms.
+- Steps log `reflex` line (closed values only): kind, end (done, no_map, no_target, handed_over, ...), list
+  confidence bucket (high >= 0.8, medium >= 0.6, low, none), the judged outcome, the consent choice, timings.

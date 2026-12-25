@@ -93,7 +93,9 @@ class CuTask:
         elif self.history is None:
             if not self.reflexed and not self.roles.escalated:  # engine § 10.4: a simple command, no planner
                 self.reflexed = True
-                ended = await reflex.attempt(session, task, io, settings, client, self.state)
+                ended = await reflex.attempt(session, task, io, settings, client, self.state,
+                                             diag=getattr(progress, "diag", None),
+                                             run=getattr(progress, "run", ""))  # fmt: skip
                 if ended is not None:
                     return self._said(settings, ended)
             shot, _ = await capture(client, self.state)

@@ -53,6 +53,12 @@ MAP_FIELDS = {"kind": frozenset({"click", "focus", "type", "key"}),
               "effect": frozenset({"address", "title", "window", "dialog", "control", "text", "focus",
                                    "layout", "none"}),
               "route": frozenset({"click", "click_point2", "keys", "type"})}  # fmt: skip
+# engine § 10.4 reflexes: the kind, how it ended, the list's confidence bucket (never a label or typed text)
+REFLEX_KINDS = frozenset({"press", "press_item", "extreme", "focus", "type", "that"})
+REFLEX_ENDS = frozenset({"done", "no_map", "no_target", "handed_over", "not_done", "unsure_effectful",
+                         "scroll_failed", "too_many_tries", "stopped"})  # fmt: skip
+BANNERS = frozenset({"reject", "close", "accept"})
+REFLEX_MS = frozenset({"map", "choose", "scrolls", "total", "first_action"})
 _ROLE = re.compile(r"AX[A-Za-z]{1,62}")
 MAX_RULES = 8
 COUNT_MAX = 10**6
@@ -168,6 +174,22 @@ class StepsLog:
                          "status": None if status is None else _match(status, _REASON, "status"),
                          "reason": None if reason is None else _match(reason, _REASON, "reason"),
                          **{f"{_match(k, _REASON, 'ms')}_ms": _count(v, k)
+                            for k, v in ms.items()}})  # fmt: skip
+
+    def reflex(self, *, agent: AgentId, run: str, kind: str, end: str, confidence: float | None,
+               outcome: str | None, banner: str | None, ms: dict[str, int]) -> None:  # fmt: skip
+        """engine § 10.4: one reflex attempt: its kind, how it ended, the list's confidence as a bucket
+        (high >= 0.8, medium >= 0.6, low; none without a list), the press's judged outcome, the consent
+        choice and its timings. Closed values only."""
+        with contextlib.suppress(Rejected):
+            bucket = ("none" if confidence is None else "high" if confidence >= 0.8
+                      else "medium" if confidence >= 0.6 else "low")  # fmt: skip
+            self._write({"kind": "reflex", "agent": _match(str(agent), _AGENT, "agent"),
+                         "run": _match(run, _RUN, "run"), "reflex": _closed(kind, REFLEX_KINDS, "reflex"),
+                         "end": _closed(end, REFLEX_ENDS, "end"), "confidence": bucket,
+                         "outcome": _closed(outcome, MAP_FIELDS["outcome"], "outcome"),
+                         "banner": _closed(banner, BANNERS, "banner"),
+                         **{f"{_closed(k, REFLEX_MS, 'ms')}_ms": _count(v, k)
                             for k, v in ms.items()}})  # fmt: skip
 
     def cu_end(self, *, agent: AgentId, run: str, counts: dict[str, int], role: str | None = None) -> None:

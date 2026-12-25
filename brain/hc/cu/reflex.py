@@ -15,6 +15,8 @@ call. The first route of a computer-use task (hc.cu.loop), Live only:
 Nothing here reads or logs page text beyond the fenced pick prompt.
 """
 
+import time
+from dataclasses import dataclass, field
 from typing import Any, Final
 
 from hc.core.action import Verb
@@ -34,7 +36,24 @@ TOOL: Final = "reflex"
 DONE: Final = {"window": "Done: it opened in a new tab or window.", "text": "Typed it."}
 
 
-async def attempt(session: Any, task: str, io: Any, settings: Any, client: Any, state: Any) -> Finish | None:
+@dataclass
+class Trace:
+    """The steps log's `reflex` record (closed values and timings only: no label, no typed text)."""
+
+    kind: str
+    began: float = field(default_factory=time.monotonic)
+    end: str = "no_map"
+    confidence: float | None = None
+    outcome: str | None = None
+    banner: str | None = None
+    scrolls: int = 0
+    map_ms: int = 0
+    choose_ms: int = 0
+    first_action_ms: int | None = None
+
+
+async def attempt(session: Any, task: str, io: Any, settings: Any, client: Any, state: Any, *,
+                  diag: Any = None, run: str = "") -> Finish | None:  # fmt: skip
     """The reflex's end of the task, or None: the planner loop runs as before (nothing was done, or the
     last step changed nothing that matters)."""
     if session.ctx.mode is not Mode.LIVE or getattr(settings, "loop", True) is not True:
@@ -42,41 +61,76 @@ async def attempt(session: Any, task: str, io: Any, settings: Any, client: Any, 
     reflex = resolve.heard(task)
     if reflex is None or reflex.kind not in RUNS:
         return None
-    runner = Runner(session, io, client, state, TurnId.new(), cap=settings.max_steps)
-    snap = await look(runner)
+    trace = Trace(reflex.kind)
+    runner = Runner(session, io, client, state, TurnId.new(), cap=settings.max_steps, diag=diag, run=run)
+    try:
+        return await _run(runner, settings, task, reflex, trace)
+    finally:
+        trace.first_action_ms = state.first_action_ms
+        if diag is not None and hasattr(diag, "reflex"):
+            diag.reflex(agent=session.agent.id, run=run, kind=trace.kind, end=trace.end,
+                        confidence=trace.confidence, outcome=trace.outcome, banner=trace.banner,
+                        ms={"map": trace.map_ms, "choose": trace.choose_ms, "scrolls": trace.scrolls,
+                            "total": int((time.monotonic() - trace.began) * 1000),
+                            **({} if trace.first_action_ms is None
+                               else {"first_action": trace.first_action_ms})})  # fmt: skip
+
+
+async def _run(runner: Runner, settings: Any, task: str, reflex: Any, trace: Trace) -> Finish | None:
+    session, state = runner.session, runner.state
+
+    async def mapped() -> MapResultBody | None:
+        began = time.monotonic()
+        got = await look(runner)
+        trace.map_ms += int((time.monotonic() - began) * 1000)
+        return got
+
+    snap = await mapped()
     dismissed = False
     for _ in range(SCROLLS + 2):
         if snap is None or session.stopped:
+            trace.end = "stopped" if session.stopped else "no_map"
             return None
+        began = time.monotonic()
         plan = await reflex_target.choose(runner, settings, task, reflex, snap)
+        trace.choose_ms += int((time.monotonic() - began) * 1000)
         if isinstance(plan, reflex_target.Scroll):
+            trace.scrolls += 1
             if not await scroll_up(runner):
+                trace.end = "scroll_failed"
                 return None
-            snap = await look(runner)
+            snap = await mapped()
             continue
         if plan is None:
+            trace.end = "no_target"
             return None
+        trace.confidence = plan.confidence
         if not dismissed and (banner := _banner(snap)) is not None and banner.blocks(box(plan.element)):
             dismissed = True
-            if await _dismiss(runner, snap, banner, plan):
-                snap = await look(runner)
+            if await _dismiss(runner, snap, banner, plan, trace):
+                snap = await mapped()
                 continue
         got = await map_run._act(runner, f"{TOOL}_{state.steps + 1}", None, snap, plan.element, plan.kind,
                                  plan.expected, plan.text)  # fmt: skip
         outcome = getattr(runner.last_sent, "map", None)
+        trace.outcome = outcome.outcome if outcome is not None else None
         if got.text == unchanged.UNSURE:
+            trace.end = "unsure_effectful"
             return Finish(Verb.FAIL, unchanged.UNSURE)
         if outcome is not None and outcome.outcome == "confirmed":
+            trace.end = "done"
             reflex_target.remember(runner, snap, plan.element)
             return Finish(Verb.DONE, DONE.get(outcome.effect_seen, "Done."))
         if getattr(runner.last_sent, "reason", None) == "covered" and not dismissed:
             dismissed = True
-            snap = await look(runner)
+            snap = await mapped()
             banner = _banner(snap) if snap is not None else None
-            if snap is not None and banner is not None and await _dismiss(runner, snap, banner, plan):
-                snap = await look(runner)
+            if snap is not None and banner is not None and await _dismiss(runner, snap, banner, plan, trace):
+                snap = await mapped()
                 continue
+        trace.end = "not_done" if outcome is None else "handed_over"
         return None
+    trace.end = "too_many_tries"
     return None
 
 
@@ -98,9 +152,10 @@ def _banner(snap: MapResultBody) -> consent.Banner | None:
                         banner=hints.words("consent", "banner"))  # fmt: skip
 
 
-async def _dismiss(runner: Runner, snap: MapResultBody, banner: consent.Banner,
-                   plan: reflex_target.Plan) -> bool:  # fmt: skip
+async def _dismiss(runner: Runner, snap: MapResultBody, banner: consent.Banner, plan: reflex_target.Plan,
+                   trace: Trace) -> bool:  # fmt: skip
     choice = banner.choice(box(plan.element))
+    trace.banner = choice[1] if choice is not None else None
     element = reflex_target.by_id(snap, choice[0]) if choice is not None else None
     if element is None:
         return False

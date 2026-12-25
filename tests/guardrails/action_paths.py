@@ -124,6 +124,8 @@ NOT_PATHS: dict[tuple[str, str, str], str] = {
     "of a ConfirmRequest, not Session.submit; it returns an answer, never an act (F179: `confirm` wraps it "
     "to mark the wait)",
     (SERVER, "_parse", "parse"): "codec.parse: the server's one read path for client lines (Rev 3 MEDIUM 1)",
+    ("tools/engine_reflex_smoke.py", "Probe.map", "parse"): "codec.parse: the reflex smoke reads the local "
+    "probe's map_result line; it never acts",
     (HELLO, "check_hello", "parse"): "codec.parse: the hello handshake's read of the first client line",
     ("brain/hc/session/observe_once.py", "<module>", "Message"): "the `Send` type alias for a wire sender",
     ("brain/hc/session/router.py", "<module>", "Message"): "F034: the Router's `Send` type alias (it only "
@@ -198,6 +200,8 @@ WRITE_SITES: dict[tuple[str, str, str], str] = {
     ("brain/hc/session/task_apps.py", "TaskApps._request", "self._sender.send"): "F191: the Sender wrapper, "
     "which accepts only build_observe / build_apps outputs (hc.session.sender); never an act",
     ("tools/gen_protocol_corpus.py", "main", "fh.write"): "the generated corpus file under app/.build",
+    ("tools/engine_reflex_smoke.py", "Probe.ask", "self.proc.stdin.write"): "reflex smoke: a map / act "
+    "request line to the local hc-map-check probe it spawned (self-made targets only; never a brain session)",
     ("tools/live/hclive/cli.py", "cmd_run", "report.write"): "live harness: report.md/report.json into the "
     "local results folder; never the client socket",
     ("tools/live/hclive/cli.py", "main", "report.write"): "live harness: report.md/report.json into the "

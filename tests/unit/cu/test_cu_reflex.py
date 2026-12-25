@@ -1,11 +1,16 @@
 """Engine reflexes (plan § 10.4, § 10.7): a simple command on the current page runs on the live map with no
 planner call, through the gate; anything unclear hands over to the planner loop."""
 
+import json
+from pathlib import Path
 from typing import Any
 
 import pytest
 
+from hc.core.clock import FakeClock
 from hc.cu import reflex_target
+from hc.telemetry import steps_log
+from hc.telemetry.steps_log import StepsLog
 from hc.wire.map import MapOutcome, MapTimings
 from unit.cu.cu_support import FakeCu, play, rig
 from unit.engine.maps import MapBuilder, cards, nav
@@ -115,3 +120,18 @@ async def test_the_first_one_scrolls_back_when_the_list_moved() -> None:
     assert kinds[0] == "scroll" and kinds[-1] == "map_act"
     morning = next(e for e in first.elements if e.label == "Select")
     assert again.link.of("input")[-1].body.args.map.element_id == morning.id
+
+
+async def test_the_reflex_trace_goes_to_the_steps_log(tmp_path: Path,
+                                                      monkeypatch: pytest.MonkeyPatch) -> None:  # fmt: skip
+    log = StepsLog(tmp_path, FakeClock())
+    monkeypatch.setattr(steps_log, "beside", lambda _timing: log)
+    await go("the cheapest", page())
+    log.close()
+    files = [f for f in tmp_path.rglob("*") if f.is_file()]
+    records = [json.loads(line) for f in files for line in f.read_text().splitlines()]
+    (rec,) = [r for r in records if r["kind"] == "reflex"]
+    assert rec["reflex"] == "extreme" and rec["end"] == "done" and rec["outcome"] == "confirmed"
+    assert rec["confidence"] in ("high", "medium", "low") and "total_ms" in rec and "map_ms" in rec
+    assert "Select" not in json.dumps(records) and "$310" not in json.dumps(records)
+    assert any(r["kind"] == "cu_step" and r.get("map", {}).get("outcome") == "confirmed" for r in records)
