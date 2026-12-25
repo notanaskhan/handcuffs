@@ -319,3 +319,22 @@ private final class ConvertingTap: @unchecked Sendable {
         if let chunk { onChunk(chunk) }
     }
 }
+
+/// ADR 0088: the mic buffer as 16 kHz mono PCM16 for cloud speech (channel 0; float or int16 input). Compiled,
+/// never run in tests (no real audio there); the conversion itself is `CloudAudioTap.resample`, tested.
+extension RealPCMPayload: PCM16Convertible {
+    public func pcm16Mono(sampleRate target: Int) -> [Int16] {
+        let frames = Int(buffer.frameLength)
+        let rate = Int(buffer.format.sampleRate)
+        guard frames > 0, rate > 0 else { return [] }
+        if let floats = buffer.floatChannelData {
+            return CloudAudioTap.resample(Array(UnsafeBufferPointer(start: floats[0], count: frames)), from: rate, to: target)
+        }
+        if let ints = buffer.int16ChannelData {
+            let samples = Array(UnsafeBufferPointer(start: ints[0], count: frames))
+            if rate == target { return samples }
+            return CloudAudioTap.resample(samples.map { Float($0) / Float(Int16.max) }, from: rate, to: target)
+        }
+        return []
+    }
+}

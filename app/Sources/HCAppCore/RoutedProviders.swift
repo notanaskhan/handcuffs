@@ -8,8 +8,9 @@
 ///    strict scanner (`RoutingScan`); a cloud id gives that provider, anything else none;
 /// 3. otherwise none.
 ///
-/// At most one provider. The derived provider is never written anywhere (G-S7): it is recomputed each load,
-/// and the moment a choice is saved it stops being used.
+/// At most one model provider, plus Deepgram when the file turns cloud speech on (ADR 0088). The derived
+/// provider is never written anywhere (G-S7): it is recomputed each load, and the moment a choice is saved it
+/// stops being used.
 public enum RoutingSummary: Sendable, Equatable {
     /// No load has said yet (NoKeys, tests).
     case unknown
@@ -36,7 +37,8 @@ public struct RoutedResolver: Sendable {
         }
         guard let scanned = RoutingScan.planner(bytes), let provider = ModelCatalog.provider(scanned.provider)
         else { return ([], .notSetUp) }
-        let key = provider.keyProvider.map { Set([$0]) } ?? []
+        var key = provider.keyProvider.map { Set([$0]) } ?? []
+        if scanned.cloudSpeech { key.insert(.deepgram) }  // ADR 0088: cloud speech's key, from the Keychain
         return (key, .fromFile(provider: scanned.provider, customHost: scanned.customHost))
     }
 }

@@ -39,6 +39,8 @@ TERMINAL: Final = frozenset(STATES) - {"listening", "finishing", "max_duration"}
 
 EchoMode = Literal["cancelled", "raw"]
 ECHOES: Final = get_args(EchoMode)
+SpeechWhere = Literal["on_device", "cloud"]  # ADR 0088 (app channel 1.16)
+SPEECH: Final = get_args(SpeechWhere)
 
 
 @dataclass(frozen=True, slots=True)
@@ -47,6 +49,7 @@ class Mic:
     state: ListenState
     reason: MicReason | None
     echo: EchoMode | None = None
+    speech: SpeechWhere | None = None  # ADR 0088: only on listening; omitted from the line when None
 
 
 @dataclass(frozen=True, slots=True)
@@ -69,7 +72,12 @@ def encode_mic(m: Mic) -> bytes:
         raise ValueError("invalid reason")
     if m.echo is not None and (m.echo not in ECHOES or m.state != "listening"):
         raise ValueError("invalid echo")
-    return encode_line("mic", {"echo": m.echo, "id": m.id, "reason": m.reason, "state": m.state})
+    body: dict[str, object] = {"echo": m.echo, "id": m.id, "reason": m.reason, "state": m.state}
+    if m.speech is not None:
+        if m.speech not in SPEECH or m.state != "listening":
+            raise ValueError("invalid speech")
+        body["speech"] = m.speech
+    return encode_line("mic", body)
 
 
 def encode_heard(h: Heard) -> bytes:

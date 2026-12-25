@@ -148,6 +148,7 @@ public struct MenuModel: Sendable, Equatable {
         case .fromFile(let provider, let custom):
             out.append(AppText.modelFromFile(provider, customHost: custom))
         }
+        if snapshot.cloudSpeech { out.append(AppText.speechCloudMenu) }  // ADR 0088: say where the voice goes
         switch snapshot.keyIssue {
         case .denied: out.append(AppText.keychainDenied)
         case .locked: out.append(AppText.keychainLocked)

@@ -11,6 +11,8 @@ public enum KeyProvider: String, CaseIterable, Sendable {
     case lmstudio = "lmstudio"
     case vllm = "vllm"
     case whisperCpp = "whisper_cpp"
+    /// ADR 0088: Deepgram Flux streaming speech (`[stt] provider = "deepgram"`), the `handcuffs-deepgram` item.
+    case deepgram = "deepgram"
 
     /// The generic-password item's service (the item batch B made is `handcuffs-anthropic`).
     public var service: String { "handcuffs-" + rawValue }
@@ -135,10 +137,13 @@ public enum KeyIssue: Sendable, Equatable {
 public struct KeyFacts: Sendable, Equatable {
     public var routing: RoutingSummary
     public var issue: KeyIssue?
+    /// ADR 0088: routing.toml turns cloud speech on (`[stt] provider = "deepgram"`, `mode = "cloud"`).
+    public var cloudSpeech = false
 
-    public init(routing: RoutingSummary, issue: KeyIssue?) {
+    public init(routing: RoutingSummary, issue: KeyIssue?, cloudSpeech: Bool = false) {
         self.routing = routing
         self.issue = issue
+        self.cloudSpeech = cloudSpeech
     }
 
     public static let none = KeyFacts(routing: .unknown, issue: nil)

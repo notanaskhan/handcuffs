@@ -152,3 +152,9 @@ bundle, so a version mismatch is refused (the brain ends the tree with `ended{er
   step (act on partial speech) while Atlas talks or within 1.5 s after, so its own words or the room can't open
   anything. Closed value, never text. Fixtures: valid `speaking_on`, `speaking_off`; invalid
   `speaking_not_bool`, `speaking_extra_key`.
+
+## 1.16 (cloud speech, ADR 0088, 2026-12-25)
+- brain → app: `mic.speech` (optional; absent or null means on this Mac): on `listening` only, `cloud` when this
+  utterance's audio also goes to the cloud speech provider (Deepgram, zero retention), `on_device` otherwise.
+  Closed values, never text. The app shows the cloud disclosure while it is `cloud`. Fixtures: valid
+  `mic_listening_speech_cloud`; invalid `mic_speech_unknown`.

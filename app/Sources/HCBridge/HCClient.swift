@@ -26,6 +26,12 @@ public enum HCClient {
 
     /// F049: the current session's gate ticket key (nil before `hello_ok` and after close), for the act
     /// path's `TicketVerifier`. Read on every verify; never cached or logged.
+    /// ADR 0088: bytes the current session has queued but not yet written (0 without a session), so the
+    /// cloud audio sender can hold off and never crowd out heartbeats.
+    public static func backlogBytes() -> Int {
+        session.withLock { $0 }?.backlogBytes() ?? 0
+    }
+
     public static func ticketKey() -> RedactedSecret? {
         session.withLock { $0 }?.ticketKey()
     }

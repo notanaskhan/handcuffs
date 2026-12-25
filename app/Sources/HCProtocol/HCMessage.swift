@@ -98,10 +98,10 @@ extension HCMessage {
     }
 
     /// Brain → client push-to-talk control (F102, v1.7): session-level.
-    public static func listen(id: String = makeID(), tsNs: Int64, utteranceId: String, op: ListenOp)
-        -> HCMessage
-    {
-        let body = ListenBody(utteranceId: utteranceId, op: op)
+    public static func listen(
+        id: String = makeID(), tsNs: Int64, utteranceId: String, op: ListenOp, stream: Bool = false
+    ) -> HCMessage {
+        let body = ListenBody(utteranceId: utteranceId, op: op, stream: stream)
         return HCMessage(id: id, agent: sessionAgent, tsNs: tsNs, body: .listen(body))
     }
 
@@ -131,5 +131,10 @@ extension HCMessage {
     /// Client → brain transcript (F093): session-level, so the agent is `agt_session`.
     public static func transcript(id: String = makeID(), tsNs: Int64, body: TranscriptBody) -> HCMessage {
         HCMessage(id: id, agent: sessionAgent, tsNs: tsNs, body: .transcript(body))
+    }
+
+    /// Client → brain audio for cloud speech (ADR 0088, v1.23): session-level, like `transcript`.
+    public static func audio(id: String = makeID(), tsNs: Int64, body: HCBody) -> HCMessage {
+        HCMessage(id: id, agent: sessionAgent, tsNs: tsNs, body: body)
     }
 }

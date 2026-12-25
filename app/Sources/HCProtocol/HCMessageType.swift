@@ -26,6 +26,10 @@ public enum HCMessageType: String, Codable, Sendable, CaseIterable {
     case listen
     case listenStatus = "listen_status"
     case transcript
+    // ADR 0088 (v1.23): client audio for cloud speech
+    case audioBegin = "audio_begin"
+    case audioFrame = "audio_frame"
+    case audioEnd = "audio_end"
     case heartbeat
     case taskCancel = "task_cancel"
     case taskCancelled = "task_cancelled"
@@ -66,6 +70,9 @@ public enum HCBody: Sendable, Equatable {
     case listen(ListenBody)
     case listenStatus(ListenStatusBody)
     case transcript(TranscriptBody)
+    case audioBegin(AudioBeginBody)
+    case audioFrame(AudioFrameBody)
+    case audioEnd(AudioEndBody)
     case heartbeat(HeartbeatBody)
     case taskCancel(TaskCancelBody)
     case taskCancelled(TaskCancelledBody)
@@ -104,6 +111,9 @@ public enum HCBody: Sendable, Equatable {
         case .listen: .listen
         case .listenStatus: .listenStatus
         case .transcript: .transcript
+        case .audioBegin: .audioBegin
+        case .audioFrame: .audioFrame
+        case .audioEnd: .audioEnd
         case .heartbeat: .heartbeat
         case .taskCancel: .taskCancel
         case .taskCancelled: .taskCancelled
@@ -126,7 +136,7 @@ extension HCMessageType {
     public static let clientToBrain: Set<HCMessageType> = [
         .hello, .observation, .actResult, .bringForwardDone, .bringBackDone, .armResult, .stop, .focusChanged,
         .userActivity, .confirmReply, .listenStatus, .transcript, .heartbeat, .taskCancelled,
-        .appsResult, .screenResult, .hitResult, .inputResult,
+        .appsResult, .screenResult, .hitResult, .inputResult, .audioBegin, .audioFrame, .audioEnd,
     ]
     public static let brainToClient: Set<HCMessageType> = [
         .helloOk, .helloErr, .observe, .act, .bringForward, .bringBack, .arm, .disarm, .stopped, .overlay,

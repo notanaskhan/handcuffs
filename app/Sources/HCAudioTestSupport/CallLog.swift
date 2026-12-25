@@ -16,12 +16,19 @@ public final class CallLog: @unchecked Sendable {
     }
 }
 
-/// A payload with no samples: pure code only ever counts frames.
-public struct FakePayload: AudioPayload {
+/// A payload with no real samples: pure code only ever counts frames. ADR 0088: as PCM16 it is `frames`
+/// samples of `tag` (the cloud tap's tests count and tell chunks apart by it).
+public struct FakePayload: AudioPayload, PCM16Convertible {
     public let tag: Int
+    public let frames: Int
 
-    public init(tag: Int = 0) {
+    public init(tag: Int = 0, frames: Int = 0) {
         self.tag = tag
+        self.frames = frames
+    }
+
+    public func pcm16Mono(sampleRate target: Int) -> [Int16] {
+        Array(repeating: Int16(truncatingIfNeeded: tag), count: frames)
     }
 }
 

@@ -110,4 +110,10 @@ public protocol IntegrationStore: Sendable {
     func createReminder(title: String, due: Date?, list: String?) -> Result<String, StoreFailure>
     func complete(reminder id: String, still: (StoreReminder) -> Bool) -> Result<Void, StoreFailure>
     func contacts(matching name: String) -> [StoreContact]
+    /// ADR 0088: distinct contact first names for cloud speech keyterms; empty unless Contacts is granted.
+    func firstNames(limit: Int) -> [String]
+}
+
+extension IntegrationStore {
+    public func firstNames(limit: Int) -> [String] { [] }
 }

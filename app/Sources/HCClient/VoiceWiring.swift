@@ -63,6 +63,7 @@ public final class VoiceWiring<C: Clock>: @unchecked Sendable where C.Duration =
     public func handle(_ message: HCMessage) {
         guard case .listen(let body) = message.body, message.agent == HCMessage.sessionAgent else { return }
         let id = body.utteranceId
+        let stream = body.stream  // ADR 0088: also stream this utterance's audio for cloud speech
         switch body.op {
         case .start:
             lock.withLock { if active == nil { active = id } }
@@ -72,7 +73,7 @@ public final class VoiceWiring<C: Clock>: @unchecked Sendable where C.Duration =
                 beginCount += 1
                 let key = beginCount
                 begins[key] = Task { [weak self] in
-                    let status = await controller.begin(id: id)
+                    let status = await controller.begin(id: id, stream: stream)
                     if status == .listening {
                         self?.applyPending(id)
                     } else {
@@ -123,6 +124,12 @@ public final class VoiceWiring<C: Clock>: @unchecked Sendable where C.Duration =
     public func tick() { controller.tick() }
 
     /// The probe and the ticker, as `hc-client` runs them (VoiceLive.swift).
+    /// ADR 0088: where a streamed utterance's audio goes (a bounded sender to the brain socket). Without it a
+    /// `stream: true` listen is transcribed on this Mac only, as before.
+    public func enableCloud(_ sender: CloudAudioSender) {
+        controller.setCloudSink { sender.accept($0) }
+    }
+
     public func configure() {
         startProbe()
         startTicker()

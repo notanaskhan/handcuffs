@@ -42,6 +42,9 @@ extension AppText {
     public static func voiceHelp(key: String, agent: String = AppText.defaultAgent) -> String {
         "Press \(key) to start listening; just talk — \(agent) acts when you pause. Press again to stop listening."
     }
+    /// ADR 0088: the menu's privacy line while cloud speech is on (routing.toml `[stt] mode = "cloud"`).
+    public static let speechCloudMenu =
+        "Speech: Deepgram (cloud) \u{2014} while you talk, your voice goes to Deepgram, which keeps none of it"
     /// The caption's line while listening (hands-free).
     public static func listeningPrompt(key: String) -> String {
         key.isEmpty

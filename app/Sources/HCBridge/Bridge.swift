@@ -97,6 +97,12 @@ public final class Bridge: @unchecked Sendable, CustomStringConvertible, CustomR
         if let failure { throw failure }
     }
 
+    /// ADR 0088: queued, unwritten output bytes. Thread-safe; never on the bridge queue.
+    public func backlogBytes() -> Int {
+        dispatchPrecondition(condition: .notOnQueue(queue))
+        return queue.sync { output.count - outputOffset }
+    }
+
     /// Ends the session. `onPeerLost(.localClose)` fires if it was established. Idempotent.
     public func close() {
         dispatchPrecondition(condition: .notOnQueue(queue))

@@ -1,6 +1,7 @@
 import Dispatch
 import HCAudio
 import HCProtocol
+import HCBridge
 import HCStop
 
 /// F102: the real push-to-talk wiring for `hc-client`: the real mic (status-only permission) and on-device
@@ -24,12 +25,25 @@ extension VoiceWiring where C == ContinuousClock {
             config: liveConfig,
             privacy: listenPrivacy, isStopped: { latch.isStopped },
             uptimeNs: { Int64(clamping: DispatchTime.now().uptimeNanoseconds) }, send: send)
+        voice.enableCloud(cloudSender(send: send))
         voice.configure()
         return voice
     }
 }
 
 extension VoiceWiring {
+    /// ADR 0088: the real cloud audio sender: the bridge's backlog, keyterms from the installed apps and (only
+    /// with Contacts granted) first names. Audio goes only to the brain socket; this process opens nothing else.
+    static func cloudSender(send: @escaping @Sendable (HCMessage) -> Bool) -> CloudAudioSender {
+        let catalog = AppCatalogBuilder.live()
+        let store = EventKitStore()
+        let keyterms = KeytermSource(
+            apps: { catalog.build().entries.compactMap(\.name) }, names: { store.firstNames(limit: $0) })
+        return CloudAudioSender(
+            send: send, backlog: { HCBridge.HCClient.backlogBytes() }, keyterms: { keyterms.current() },
+            uptimeNs: { Int64(clamping: DispatchTime.now().uptimeNanoseconds) })
+    }
+
     /// The stop tap's `onStop` (F093 note 1, evaluator item 3): the latch is already set, so the mic closes
     /// first, then the held keys are released and the stop is acknowledged.
     static func stopHandler(

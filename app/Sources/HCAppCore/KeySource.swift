@@ -46,7 +46,8 @@ public final class KeychainKeySource: KeySource, @unchecked Sendable {
             let (providers, summary) = routed.resolve()
             let loaded = store.loadAll(only: providers)
             let issue = providers.lazy.compactMap { KeyIssue(loaded.statuses[$0]) }.first
-            done(KeySet(loaded.keys.keys, facts: KeyFacts(routing: summary, issue: issue)))
+            let facts = KeyFacts(routing: summary, issue: issue, cloudSpeech: providers.contains(.deepgram))
+            done(KeySet(loaded.keys.keys, facts: facts))
         }
     }
 }

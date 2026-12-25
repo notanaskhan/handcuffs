@@ -7,10 +7,13 @@ public enum ListenOp: String, Codable, Sendable, CaseIterable {
 public struct ListenBody: Codable, Sendable, Equatable {
     public var utteranceId: String
     public var op: ListenOp
+    /// ADR 0088 (v1.23): on `start`, stream this utterance's audio for cloud speech; false otherwise.
+    public var stream: Bool
 
-    public init(utteranceId: String, op: ListenOp) {
+    public init(utteranceId: String, op: ListenOp, stream: Bool = false) {
         self.utteranceId = utteranceId
         self.op = op
+        self.stream = stream
     }
 }
 

@@ -10,6 +10,9 @@ extension ListenController {
         let seen = utterance.pause.observe(
             level: chunk.level, durationUs: durationUs, hasText: utterance.assembler.hasText,
             unfinished: { UnfinishedSpeech.isUnfinished(utterance.assembler.text) })
+        if utterance.cloud != nil, let payload = chunk.payload as? any PCM16Convertible {
+            utterance.cloud?.push(payload.pcm16Mono(sampleRate: CloudAudioTap.sampleRate), speech: seen.isSpeech)
+        }
         if seen.isSpeech {
             utterance.speechEndUs = utterance.fedUs
             utterance.speechEndAt = clock.now

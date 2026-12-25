@@ -47,6 +47,7 @@ extension SessionHost {
     func record(_ facts: KeyFacts) {
         snapshot.routing = facts.routing
         snapshot.keyIssue = facts.issue
+        snapshot.cloudSpeech = facts.cloudSpeech
     }
 
     func publish(phase: Phase) {

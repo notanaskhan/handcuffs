@@ -143,6 +143,9 @@ extension HCBody: RedactingDescription {
         case .listen(let body): body
         case .listenStatus(let body): body
         case .transcript(let body): body
+        case .audioBegin(let body): body
+        case .audioFrame(let body): body
+        case .audioEnd(let body): body
         case .heartbeat(let body): body
         case .taskCancel(let body): body
         case .taskCancelled(let body): body

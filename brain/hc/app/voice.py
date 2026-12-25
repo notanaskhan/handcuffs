@@ -151,7 +151,9 @@ class VoiceRelay:
                         self._warm(self._app)
                 self._finishing = True
             # ADR 0083: a `listening` carries the mic's echo mode (the app's speaking guard follows it)
-            self._mic(Mic(id=utt, state=state, reason=None, echo=echo if state == "listening" else None))
+            listening = state == "listening"
+            speech = "cloud" if listening and self.streams(utt) else None  # ADR 0088 (app channel 1.16)
+            self._mic(Mic(id=utt, state=state, reason=None, echo=echo if listening else None, speech=speech))
 
     def blocks_task(self) -> bool:
         """An utterance is open and the client hasn't reported finishing: a `task` now is refused as busy."""

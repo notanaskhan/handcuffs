@@ -54,18 +54,30 @@ extension AppChannelCodec {
         case cancelled, raw
     }
 
+    /// ADR 0088 (app channel 1.16): where this utterance's speech is recognised, on `listening`: `cloud`
+    /// (its audio also goes to the cloud provider, Deepgram) or `on_device`. Absent or null: on this Mac.
+    public enum MicSpeech: String, Sendable, Equatable, CaseIterable {
+        case onDevice = "on_device"
+        case cloud
+    }
+
     public struct Mic: Sendable, Equatable {
         public let id: String
         public let state: MicState
         public let reason: MicReason?
         /// Only on `listening` (nil otherwise, or from a brain that doesn't say: the raw mic's rules).
         public let echo: MicEcho?
+        /// ADR 0088: only on `listening`; nil means on this Mac.
+        public let speech: MicSpeech?
 
-        public init(id: String, state: MicState, reason: MicReason?, echo: MicEcho? = nil) {
+        public init(
+            id: String, state: MicState, reason: MicReason?, echo: MicEcho? = nil, speech: MicSpeech? = nil
+        ) {
             self.id = id
             self.state = state
             self.reason = reason
             self.echo = echo
+            self.speech = speech
         }
     }
 
@@ -98,9 +110,12 @@ extension AppChannelCodec {
     }
 
     static func mic(_ body: JSONValue) throws(Invalid) -> Mic {
-        let keys: Set<String> = ["id", "reason", "state"]
-        let withEcho = (try? object(body, keys: keys.union(["echo"]), "mic")) != nil
-        let fields = try object(body, keys: withEcho ? keys.union(["echo"]) : keys, "mic")
+        var keys: Set<String> = ["id", "reason", "state"]
+        if case .object(let raw) = body {
+            let present = Set(raw.members.map(\.key))
+            keys.formUnion(present.intersection(["echo", "speech"]))  // optional (1.14, 1.16)
+        }
+        let fields = try object(body, keys: keys, "mic")
         let id = try utteranceID(fields, "mic")
         guard case .string(let rawState) = fields["state"], let state = MicState(rawValue: rawState) else {
             throw Invalid(what: "mic.state")
@@ -122,7 +137,15 @@ extension AppChannelCodec {
             echo = known
         default: throw Invalid(what: "mic.echo")
         }
-        return Mic(id: id, state: state, reason: reason, echo: echo)
+        var speech: MicSpeech?
+        switch fields["speech"] {
+        case nil, .null?: speech = nil
+        case .string(let raw)? where state == .listening:
+            guard let known = MicSpeech(rawValue: raw) else { throw Invalid(what: "mic.speech") }
+            speech = known
+        default: throw Invalid(what: "mic.speech")
+        }
+        return Mic(id: id, state: state, reason: reason, echo: echo, speech: speech)
     }
 
     static func heard(_ body: JSONValue) throws(Invalid) -> Heard {

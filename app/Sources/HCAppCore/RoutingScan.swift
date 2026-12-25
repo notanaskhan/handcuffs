@@ -18,6 +18,9 @@ public enum RoutingScan {
     public struct Planner: Sendable, Equatable {
         public let provider: String
         public let customHost: Bool
+        /// ADR 0088: `[stt] provider = "deepgram"` with `mode = "cloud"` and no custom `key_env`: the spawn
+        /// also gets the Deepgram key from the Keychain.
+        public var cloudSpeech = false
     }
 
     public static func plannerProvider(_ bytes: [UInt8]) -> String? { planner(bytes)?.provider }
@@ -54,7 +57,11 @@ public enum RoutingScan {
         let id = String(raw.dropFirst().dropLast())
         guard ModelCatalog.provider(id) != nil else { return nil }
         let custom = tables.values.contains { $0["allow_custom_host"] == "true" }
-        return Planner(provider: id, customHost: custom)
+        let stt = tables["stt"] ?? [:]
+        let cloud =
+            stt["key_env"] == nil && ["\"deepgram\"", "'deepgram'"].contains(stt["provider"] ?? "")
+            && ["\"cloud\"", "'cloud'"].contains(stt["mode"] ?? "")
+        return Planner(provider: id, customHost: custom, cloudSpeech: cloud)
     }
 
     enum Line: Equatable {

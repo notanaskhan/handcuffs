@@ -64,6 +64,7 @@ extension ListenController {
             return nil
         }
         phase = .finishing
+        utterance.cloud?.finish()  // ADR 0088: the rest of the audio and the end go out with the commit
         utterance.ended = clock.now
         utterance.pendingCommit = status
         return (session, utterance.generation)
@@ -151,6 +152,7 @@ extension ListenController {
             }
             current = nil
             phase = .idle
+            utterance.cloud?.finish()
             utterance.heldFinal = nil  // a final waiting for its commit is dropped with the utterance
             return utterance
         }

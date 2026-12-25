@@ -239,6 +239,20 @@ public final class EventKitStore: IntegrationStore, @unchecked Sendable {
         }
     }
 
+    /// ADR 0088: given names only, read only while Contacts is already granted (never prompts), distinct.
+    public func firstNames(limit: Int) -> [String] {
+        guard limit > 0, access(.contacts) == .granted else { return [] }
+        let request = CNContactFetchRequest(keysToFetch: [CNContactGivenNameKey as CNKeyDescriptor])
+        var names: [String] = []
+        var seen = Set<String>()
+        try? people.enumerateContacts(with: request) { person, stop in
+            let name = person.givenName.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !name.isEmpty, name.count <= 40, seen.insert(name.lowercased()).inserted { names.append(name) }
+            if names.count >= limit { stop.pointee = true }
+        }
+        return names
+    }
+
     public func contacts(matching name: String) -> [StoreContact] {
         let keys: [CNKeyDescriptor] = [
             CNContactFormatter.descriptorForRequiredKeys(for: .fullName),

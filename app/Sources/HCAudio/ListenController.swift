@@ -83,6 +83,8 @@ public final class ListenController<C: Clock>: @unchecked Sendable where C.Durat
         /// The commit status has been reported; until then a final waits here (`finishStarted` sends it).
         var commitReported = false
         var heldFinal: HCMessage?
+        /// ADR 0088: this utterance's audio for cloud speech (only when the brain asked and Private mode is off).
+        var cloud: CloudAudioTap?
 
         init(generation: Int, began: C.Instant, endpointing: EndpointConfig) {
             self.generation = generation
@@ -113,6 +115,8 @@ public final class ListenController<C: Clock>: @unchecked Sendable where C.Durat
     var current: Utterance?
     var generation = 0
     var cachedProbe: SpeechProbe?
+    /// ADR 0088: where cloud audio events go (the client's bounded sender); nil: never streamed.
+    var cloudSink: (@Sendable (CloudAudioEvent) -> Void)?
     var handled = 0
 
     public init(
@@ -161,9 +165,18 @@ public final class ListenController<C: Clock>: @unchecked Sendable where C.Durat
 
     /// F102 (Rev 2 R5, Rev 3 S6): push-to-talk down for the utterance id the menu-bar app minted. Every status
     /// for it carries that id. A malformed id is `.refused(.badID)`; nothing is read or started.
-    public func begin(id: String) async -> ListenStatus {
+    public func begin(id: String) async -> ListenStatus { await begin(id: id, stream: false) }
+
+    /// ADR 0088: `stream` (the brain's `listen.stream`): also hand this utterance's audio, from the moment
+    /// voice detection hears speech (with 300 ms pre-roll), to the cloud sink. Never in Private mode.
+    public func begin(id: String, stream: Bool) async -> ListenStatus {
         guard Self.isUtteranceID(id) else { return refuse(.badID, id: id) }
-        return await start(id: id)
+        return await start(id: id, stream: stream)
+    }
+
+    /// ADR 0088: the sink for streamed audio (set once by the client's wiring).
+    public func setCloudSink(_ sink: (@Sendable (CloudAudioEvent) -> Void)?) {
+        lock.withLock { cloudSink = sink }
     }
 
     /// `utt_` + 1…64 of A–Z, a–z, 0–9, `_`, `-` (the v1 `utterance_id`).
@@ -177,7 +190,7 @@ public final class ListenController<C: Clock>: @unchecked Sendable where C.Durat
         }
     }
 
-    func start(id given: String?) async -> ListenStatus {
+    func start(id given: String?, stream: Bool = false) async -> ListenStatus {
         if isStopped() { return refuse(.stopped, id: given ?? "") }
         if privacy == .invalid { return refuse(.privateModeInvalid, id: given ?? "") }
         let utterance: Utterance? = lock.withLock {
@@ -186,6 +199,9 @@ public final class ListenController<C: Clock>: @unchecked Sendable where C.Durat
             phase = .starting
             current = Utterance(generation: generation, began: clock.now, endpointing: config.endpointing)
             current?.id = given ?? ""
+            if stream, privacy == .off, let given, let sink = cloudSink {
+                current?.cloud = CloudAudioTap(utteranceId: given, emit: sink)
+            }
             return current
         }
         guard let utterance else { return refuse(.busy, id: given ?? "") }

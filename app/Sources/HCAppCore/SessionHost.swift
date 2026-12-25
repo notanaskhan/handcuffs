@@ -63,6 +63,8 @@ public final class SessionHost: @unchecked Sendable {
         /// F154: the routed key's problem in the last load, and where the routed provider came from.
         public var keyIssue: KeyIssue?
         public var routing: RoutingSummary = .unknown
+        /// ADR 0088: cloud speech is on in routing.toml (the menu's privacy line).
+        public var cloudSpeech = false
         /// F120: what keeps Live off in the current Rehearsal tree (its last `state`), if anything.
         public var liveBlock: AppChannelCodec.LiveBlock?
         /// F188 (1.6): the brain's Sends and Spends labels, once a tree reported them (the menu's labels line).
