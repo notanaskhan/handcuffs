@@ -20,6 +20,7 @@ final class FakeMapAX: MapAX, @unchecked Sendable {
     /// pass A's answer (nil: search unsupported)
     var controls: [Int]? = []
     var anyType: [Int] = []
+    var statics: [Int] = []
     var named: [String: [Int]] = [:]
     var focusedID: Int?
     var hit: (Double, Double) -> Int? = { _, _ in nil }
@@ -90,6 +91,7 @@ final class FakeMapAX: MapAX, @unchecked Sendable {
         lock.withLock {
             if let text { return (named[text] ?? []).map(mn) }
             if keys == [.anyType] { return anyType.map(mn) }
+            if keys == [.staticText] { return statics.map(mn) }
             return controls.map { $0.prefix(limit).map(mn) }
         }
     }

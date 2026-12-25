@@ -226,3 +226,13 @@ Major version `v` lives in every message envelope (plan.md section 3). Additive 
   invalid `map--session-agent`, `map_result--{refused-no-reason,element-value}`,
   `input--map-{unknown-kind,element-zero}`, `input_result--map-{unknown-outcome,missing}`; every `input` /
   `input_result` fixture carries `map: null`.
+
+## v1.26 (live map lists, docs/engine/plan.md § 10.3)
+- Lockstep minor 26; golden `hello` / `hello_ok` carry `minor: 26`.
+- `map` gains a required `lists` (bool): also read the ancestry and the visible texts.
+- `map_element` gains a required `group` (1–65535 | null): its nearest ancestor in `groups` (null without `lists`).
+- `map_result` gains required `groups` [≤ 1000 `{id 1–65535, parent | null, role, subrole "AX…" | null, x, y, w,
+  h}`] (ancestors up to 8 levels below the web area, no label, no value) and `texts` [≤ 300 `{group | null, label
+  1–120, x, y, w, h}`] (visible static texts: untrusted page text, never a secure field). Both `[]` without `lists`.
+- Fixtures: valid `map--lists`, `map_result--lists`; invalid `map_result--{group-bad-subrole,text-group-zero}`;
+  every `map` fixture carries `lists`, every `map_result` `groups` / `texts`, every element `group`.

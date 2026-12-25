@@ -85,7 +85,9 @@ public struct MapReader: Sendable {
     }
 
     /// One full map: wake, then pass A (+ B with `text`, + C with `boxes`). `previous` keeps ids and the version.
-    public func build(pid: Int32, text: String?, boxes: Bool, previous: MapSnapshot?) -> Built {
+    public func build(
+        pid: Int32, text: String?, boxes: Bool, lists: Bool = false, previous: MapSnapshot?
+    ) -> Built {
         let start = nowMs()
         guard let (readiness, page) = wake(pid: pid) else { return .busy }
         var snap = MapSnapshot(
@@ -93,6 +95,7 @@ public struct MapReader: Sendable {
             readiness: readiness, url: page?.areaRead?.url, title: page?.title,
             visible: Self.visible(page), area: page?.area, stale: false, truncated: false, ms: 0, text: text,
             boxes: boxes)
+        snap.lists = lists
         guard readiness == .ready, let area = page?.area else {
             snap.ms = nowMs() - start
             snap.version = (previous?.version ?? 0) + (previous?.readiness == readiness ? 0 : 1)
@@ -108,6 +111,7 @@ public struct MapReader: Sendable {
         snap.elements = assigned
         snap.controlsFingerprint = MapFingerprint.of(Array(assigned.prefix(controls.count)))
         snap.fingerprint = MapFingerprint.of(assigned)
+        if lists { addLists(&snap, area: area) }
         if let previous, previous.fingerprint == snap.fingerprint, previous.readiness == .ready {
             snap.version = previous.version
         } else {

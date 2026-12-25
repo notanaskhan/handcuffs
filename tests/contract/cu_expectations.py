@@ -63,4 +63,10 @@ CU_EXPECTED: dict[str, tuple[tuple[str, str], tuple[str | int, ...]]] = {
         ("additionalProperties", "body/elements/0"),
         ("body", "elements", 0, "value"),
     ),
+    # v1.26 lists
+    "map_result--group-bad-subrole": (
+        ("anyOf", "body/groups/2/subrole"),
+        ("body", "groups", 2, "subrole"),
+    ),
+    "map_result--text-group-zero": (("anyOf", "body/texts/0/group"), ("body", "texts", 0, "group")),
 }

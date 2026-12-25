@@ -55,6 +55,8 @@ public enum MapSearchKey: String, Sendable, CaseIterable {
     case control = "AXControlSearchKey"
     case textField = "AXTextFieldSearchKey"
     case anyType = "AXAnyTypeSearchKey"
+    /// v1.26 Lists: visible static texts (prices, titles); results are filtered by role anyway.
+    case staticText = "AXStaticTextSearchKey"
 }
 
 /// The seam the live map reads through: every call is one IPC to the target app (except `setGlobalTimeout`).

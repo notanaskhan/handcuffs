@@ -19,6 +19,8 @@ public struct MapElement: Equatable, Sendable {
     public var isSensitive: Bool
     public var window: Int
     public var node: AXNode
+    /// v1.26 Lists: the nearest ancestor's id in the snapshot's `groups` (only when lists were asked for).
+    public var group: Int?
 
     /// The identity used to keep ids across versions: role, label and the frame rounded to 4 points.
     var key: String { "\(role)|\(label ?? "")|\(MapFingerprint.rounded(frame))" }
@@ -35,7 +37,45 @@ public struct MapElement: Equatable, Sendable {
             x: clamp(frame.x, -100_000, 100_000), y: clamp(frame.y, -100_000, 100_000),
             w: clamp(frame.width, 0, 100_000), h: clamp(frame.height, 0, 100_000), enabled: enabled,
             focused: focused, selected: selected, press: canPress, sensitive: isSensitive,
-            window: Swift.min(63, Swift.max(0, window)))
+            window: Swift.min(63, Swift.max(0, window)), group: group)
+    }
+}
+
+func mapClamp(_ v: Double, _ lo: Int, _ hi: Int) -> Int {
+    v.isFinite ? Swift.max(lo, Swift.min(hi, Int(v.rounded()))) : 0
+}
+
+/// v1.26 Lists (plan § 10.3): one ancestor of map elements or texts, up to 8 levels, cached per build.
+public struct MapGroup: Equatable, Sendable {
+    public var id: Int
+    public var parent: Int?
+    public var role: String
+    public var subrole: String?
+    public var frame: AXRect
+
+    var body: MapGroupBody {
+        let sub = subrole.flatMap { s in
+            s.hasPrefix("AX") && s.count <= 62 && s.dropFirst(2).allSatisfy { $0.isASCII && $0.isLetter }
+                && s.count > 2 ? s : nil
+        }
+        return MapGroupBody(
+            id: id, parent: parent, role: role, subrole: sub, x: mapClamp(frame.x, -100_000, 100_000),
+            y: mapClamp(frame.y, -100_000, 100_000), w: mapClamp(frame.width, 0, 100_000),
+            h: mapClamp(frame.height, 0, 100_000))
+    }
+}
+
+/// v1.26 Lists: one visible static text (untrusted page text) and its nearest ancestor.
+public struct MapText: Equatable, Sendable {
+    public var group: Int?
+    public var label: String
+    public var frame: AXRect
+
+    var body: MapTextBody {
+        MapTextBody(
+            group: group, label: String(label.unicodeScalars.prefix(120).map(Character.init)),
+            x: mapClamp(frame.x, -100_000, 100_000), y: mapClamp(frame.y, -100_000, 100_000),
+            w: mapClamp(frame.width, 0, 100_000), h: mapClamp(frame.height, 0, 100_000))
     }
 }
 
@@ -64,6 +104,10 @@ public struct MapSnapshot: Equatable, Sendable {
     /// The passes the last request asked for (a refresh repeats them).
     public var text: String?
     public var boxes: Bool
+    /// v1.26: whether this build read the ancestry and texts (a refresh repeats it).
+    public var lists: Bool = false
+    public var groups: [MapGroup] = []
+    public var texts: [MapText] = []
 
     public func element(_ id: Int) -> MapElement? { elements.first { $0.id == id } }
 }

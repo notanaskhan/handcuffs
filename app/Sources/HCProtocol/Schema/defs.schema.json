@@ -4271,7 +4271,8 @@
       "additionalProperties": false,
       "required": [
         "text",
-        "boxes"
+        "boxes",
+        "lists"
       ],
       "properties": {
         "text": {
@@ -4288,6 +4289,9 @@
           ]
         },
         "boxes": {
+          "type": "boolean"
+        },
+        "lists": {
           "type": "boolean"
         }
       }
@@ -4309,7 +4313,8 @@
         "selected",
         "press",
         "sensitive",
-        "window"
+        "window",
+        "group"
       ],
       "properties": {
         "id": {
@@ -4381,6 +4386,136 @@
           "type": "integer",
           "minimum": 0,
           "maximum": 63
+        },
+        "group": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 65535
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "map_group": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "parent",
+        "role",
+        "subrole",
+        "x",
+        "y",
+        "w",
+        "h"
+      ],
+      "properties": {
+        "id": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 65535
+        },
+        "parent": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 65535
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "role": {
+          "$ref": "#/$defs/role"
+        },
+        "subrole": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^AX[A-Za-z]{1,60}(?!\\n)$"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "x": {
+          "type": "integer",
+          "minimum": -100000,
+          "maximum": 100000
+        },
+        "y": {
+          "type": "integer",
+          "minimum": -100000,
+          "maximum": 100000
+        },
+        "w": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100000
+        },
+        "h": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100000
+        }
+      }
+    },
+    "map_text": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "group",
+        "label",
+        "x",
+        "y",
+        "w",
+        "h"
+      ],
+      "properties": {
+        "group": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 65535
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "label": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "x": {
+          "type": "integer",
+          "minimum": -100000,
+          "maximum": 100000
+        },
+        "y": {
+          "type": "integer",
+          "minimum": -100000,
+          "maximum": 100000
+        },
+        "w": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100000
+        },
+        "h": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100000
         }
       }
     },
@@ -4399,7 +4534,9 @@
         "stale",
         "truncated",
         "ms",
-        "elements"
+        "elements",
+        "groups",
+        "texts"
       ],
       "properties": {
         "reply_to": {
@@ -4503,6 +4640,20 @@
           "maxItems": 300,
           "items": {
             "$ref": "#/$defs/map_element"
+          }
+        },
+        "groups": {
+          "type": "array",
+          "maxItems": 1000,
+          "items": {
+            "$ref": "#/$defs/map_group"
+          }
+        },
+        "texts": {
+          "type": "array",
+          "maxItems": 300,
+          "items": {
+            "$ref": "#/$defs/map_text"
           }
         }
       },

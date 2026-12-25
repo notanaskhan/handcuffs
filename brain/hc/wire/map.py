@@ -1,6 +1,8 @@
-"""Live map bodies (protocol v1.25, docs/engine/plan.md § 3 and § 10): `map` asks the client for the front
+"""Live map bodies (protocol v1.25, lists v1.26, docs/engine/plan.md § 3 and § 10): `map` asks the client for the front
 app's current list of things on screen (read-only, no ticket, like `hit_test`); `map_result` is that list,
-compact and capped at 300 elements. A map action is the ticketed `input` member `map_act` (its args in
+compact and capped at 300 elements. v1.26 (`lists: true`, plan § 10.3): each element names its nearest
+ancestor `group`, `groups` lists those ancestors (up to 8 levels, role, subrole and frame only) and `texts`
+the visible static texts (prices, titles) with their group, so the brain can find repeated items. A map action is the ticketed `input` member `map_act` (its args in
 `MapActArgs`) and its answer `input_result.map` (`MapOutcome`).
 
 Element labels and titles are untrusted page text: the brain fences them before any prompt and never logs
@@ -34,6 +36,35 @@ SearchText = Annotated[str, StringConstraints(min_length=1, max_length=120, patt
 class MapBody(Wire):
     text: SearchText | None
     boxes: bool  # pass C: plain clickable boxes (slower; with Chromium's enhanced flag on)
+    lists: bool  # v1.26: also the ancestry (`groups`) and the visible texts (`texts`) for Lists (§ 10.3)
+
+
+GroupId = Annotated[int, Field(ge=1, le=65535)]
+Subrole = Annotated[str, StringConstraints(pattern=r"^AX[A-Za-z]{1,60}$")]
+
+
+class MapGroup(Wire):
+    """One ancestor of map elements or texts: no label, no value."""
+
+    id: GroupId
+    parent: GroupId | None
+    role: Role
+    subrole: Subrole | None
+    x: Coord
+    y: Coord
+    w: Size
+    h: Size
+
+
+class MapText(Wire):
+    """One visible static text (untrusted page text: fenced before any prompt, never logged)."""
+
+    group: GroupId | None
+    label: Annotated[Label, Field(repr=False)]
+    x: Coord
+    y: Coord
+    w: Size
+    h: Size
 
 
 class MapElement(Wire):
@@ -51,6 +82,7 @@ class MapElement(Wire):
     press: bool
     sensitive: bool
     window: Annotated[int, Field(ge=0, le=63)]
+    group: GroupId | None  # v1.26: the nearest ancestor in `groups` (null without `lists`)
 
 
 class MapResultBody(Wire):
@@ -66,6 +98,8 @@ class MapResultBody(Wire):
     truncated: bool
     ms: Ms
     elements: Annotated[list[MapElement], Field(max_length=300)]
+    groups: Annotated[list[MapGroup], Field(max_length=1000)]
+    texts: Annotated[list[MapText], Field(repr=False, max_length=300)]
 
     @model_validator(mode="after")
     def _rules(self) -> Self:

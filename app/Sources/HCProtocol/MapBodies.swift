@@ -7,10 +7,13 @@ import Foundation
 public struct MapBody: Codable, Sendable, Equatable {
     @Nullable public var text: String?
     public var boxes: Bool
+    /// v1.26: also the ancestry (`groups`) and the visible texts (`texts`) for Lists (plan § 10.3).
+    public var lists: Bool
 
-    public init(text: String? = nil, boxes: Bool = false) {
+    public init(text: String? = nil, boxes: Bool = false, lists: Bool = false) {
         self.text = text
         self.boxes = boxes
+        self.lists = lists
     }
 }
 
@@ -46,10 +49,12 @@ public struct MapElementBody: Codable, Sendable, Equatable {
     public var press: Bool
     public var sensitive: Bool
     public var window: Int
+    /// v1.26: the nearest ancestor in `groups` (nil without `lists`).
+    @Nullable public var group: Int?
 
     public init(
         id: Int, role: String, label: String?, inferred: Bool, x: Int, y: Int, w: Int, h: Int, enabled: Bool,
-        focused: Bool, selected: Bool?, press: Bool, sensitive: Bool, window: Int
+        focused: Bool, selected: Bool?, press: Bool, sensitive: Bool, window: Int, group: Int? = nil
     ) {
         self.id = id
         self.role = role
@@ -65,6 +70,49 @@ public struct MapElementBody: Codable, Sendable, Equatable {
         self.press = press
         self.sensitive = sensitive
         self.window = window
+        self.group = group
+    }
+}
+
+/// v1.26: one ancestor of map elements or texts (up to 8 levels): role, subrole and frame, never a label.
+public struct MapGroupBody: Codable, Sendable, Equatable {
+    public var id: Int
+    @Nullable public var parent: Int?
+    public var role: String
+    @Nullable public var subrole: String?
+    public var x: Int
+    public var y: Int
+    public var w: Int
+    public var h: Int
+
+    public init(id: Int, parent: Int?, role: String, subrole: String?, x: Int, y: Int, w: Int, h: Int) {
+        self.id = id
+        self.parent = parent
+        self.role = role
+        self.subrole = subrole
+        self.x = x
+        self.y = y
+        self.w = w
+        self.h = h
+    }
+}
+
+/// v1.26: one visible static text (untrusted page text) and its nearest ancestor in `groups`.
+public struct MapTextBody: Codable, Sendable, Equatable {
+    @Nullable public var group: Int?
+    public var label: String
+    public var x: Int
+    public var y: Int
+    public var w: Int
+    public var h: Int
+
+    public init(group: Int?, label: String, x: Int, y: Int, w: Int, h: Int) {
+        self.group = group
+        self.label = label
+        self.x = x
+        self.y = y
+        self.w = w
+        self.h = h
     }
 }
 
@@ -81,11 +129,14 @@ public struct MapResultBody: Codable, Sendable, Equatable {
     public var truncated: Bool
     public var ms: Int
     public var elements: [MapElementBody]
+    public var groups: [MapGroupBody]
+    public var texts: [MapTextBody]
 
     public init(
         replyTo: String, status: MapStatus, reason: MapRefusal? = nil, mapVersion: Int? = nil,
         fingerprint: String? = nil, app: AppTarget? = nil, site: String? = nil, title: String? = nil,
-        stale: Bool = false, truncated: Bool = false, ms: Int = 0, elements: [MapElementBody] = []
+        stale: Bool = false, truncated: Bool = false, ms: Int = 0, elements: [MapElementBody] = [],
+        groups: [MapGroupBody] = [], texts: [MapTextBody] = []
     ) {
         self.replyTo = replyTo
         self.status = status
@@ -99,6 +150,8 @@ public struct MapResultBody: Codable, Sendable, Equatable {
         self.truncated = truncated
         self.ms = ms
         self.elements = elements
+        self.groups = groups
+        self.texts = texts
     }
 }
 
