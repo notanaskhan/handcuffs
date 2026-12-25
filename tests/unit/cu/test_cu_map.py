@@ -6,13 +6,13 @@ from typing import Any
 import pytest
 
 from hc.wire.map import MapElement, MapOutcome, MapTimings
-from unit.cu.cu_support import FakeCu, facts, play, rig
+from unit.cu.cu_support import FakeCu, call, facts, play, rig
 
 pytestmark = pytest.mark.asyncio
 
 
 def el(i: int, role: str, label: str | None, **kw: Any) -> MapElement:
-    base: dict[str, Any] = {"id": i, "role": role, "label": label, "inferred": False, "x": 100,
+    base: dict[str, Any] = {"id": i, "role": role, "label": label, "near": None, "inferred": False, "x": 100,
                             "y": 100 + 40 * i, "w": 200, "h": 30, "enabled": True, "focused": False,
                             "selected": None, "press": True, "sensitive": False, "window": 0}  # fmt: skip
     return MapElement(**(base | kw))
@@ -113,3 +113,41 @@ async def test_a_blocked_map_act_is_explained() -> None:
     _, provider = await run_with((tool("map"),), (tool("press", element_id=2, expect="page"),), "stop",
                                    inputs=[("refused", "covered")])  # fmt: skip
     assert "covers that element" in (provider.sent[2].results[0].text or "")
+
+
+async def test_no_effect_after_an_effectful_press_is_never_a_try_again(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Security review H1: a step the gate judged a send / spend / delete that the verifier saw no change for
+    may still have gone out: the model is told it may have been sent, never to try another way."""
+    from hc.cu import unchanged
+
+    monkeypatch.setattr(unchanged, "effectful", lambda decision: True)
+    run, provider = await run_with((tool("map"),), (tool("press", element_id=2, expect="any"),), "stop",
+                                   inputs=[("done", None, outcome("no_effect", "none"))])  # fmt: skip
+    assert len(run.link.of("input")) == 1
+    assert len(provider.sent) == 2  # the task stops: no model turn to "try another way"
+    assert any(unchanged.UNSURE in line for line in run.out + run.printed)
+
+
+async def test_a_final_button_beside_a_price_asks_exactly_as_on_the_vision_path() -> None:
+    """Security review H4 (F188's money rule): "Confirm" whose nearest named ancestor reads $49.99."""
+    confirm = [el(1, "AXButton", "Confirm", near="Order total $49.99")]
+    provider = FakeCu((tool("map"),), (tool("press", element_id=1, expect="page"),), "stop")
+    run = rig(provider)
+    run.link.map_elements = confirm
+    await play(run)
+    vision = FakeCu((call("left_click", coordinate=[5, 5]),), "stop")
+    seen = await play(rig(vision, hits=[facts("AXButton", "Confirm", near="Order total $49.99")]))
+    assert run.link.of("input") == [] and seen.link.of("input") == []
+    assert "user's OK" in (provider.sent[2].results[0].text or "")
+    assert "user's OK" in (vision.sent[1].results[0].text or "")
+
+
+async def test_an_inferred_label_is_near_text_not_a_name() -> None:
+    from hc.cu.map_view import target_info
+
+    info = target_info(el(1, "AXLink", "Pay $25.00", inferred=True))
+    assert info.label is None and info.near == "Pay $25.00"
+    _, provider = await run_with((tool("map"),), (tool("press", element_id=7, expect="page"),), "stop")
+    assert provider.sent[2].results[0].is_error  # id 7 isn't on the page: nothing is pressed

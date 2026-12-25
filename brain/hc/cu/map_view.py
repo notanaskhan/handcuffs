@@ -34,9 +34,14 @@ class MapView(CuView):
 
 
 def target_info(element: MapElement) -> TargetInfo:
-    """The element's facts as the gate's TargetInfo. The container is unknown (None: treated as modal, so it
-    only over-asks); the element is in web content."""
-    return TargetInfo(role=element.role, label=element.label, value=None, near=None, secure=element.sensitive,
+    """The element's facts as the gate's TargetInfo. `near` is the nearest named ancestor's label, as on the
+    vision path (the money and send rules read a price beside a final button there). A label the client
+    inferred from a child's text doesn't make the target named: it counts as near text. The container is
+    unknown (None: treated as modal, so it only over-asks); the element is in web content."""
+    label, near = (None, element.label) if element.inferred else (element.label, element.near)
+    if element.inferred and element.near:
+        near = f"{element.label} {element.near}" if element.label else element.near
+    return TargetInfo(role=element.role, label=label, value=None, near=near, secure=element.sensitive,
                       context=None, subrole=None, in_web=True)  # fmt: skip
 
 

@@ -12,8 +12,8 @@ from hc.wire.map import MapElement
 from unit.safety.ticket_support import AGENT, TURN
 
 APP = AppRef(bundle_id="com.google.Chrome", pid=4242, name="Chrome")
-ELEMENT = MapElement(id=7, role="AXTextField", label="Search", inferred=False, x=0, y=0, w=10, h=10,
-                     enabled=True, focused=False, selected=None, press=False, sensitive=False,
+ELEMENT = MapElement(id=7, role="AXTextField", label="Search", near=None, inferred=False, x=0, y=0, w=10,
+                     h=10, enabled=True, focused=False, selected=None, press=False, sensitive=False,
                      window=0)  # fmt: skip
 
 

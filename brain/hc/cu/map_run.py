@@ -203,10 +203,11 @@ async def _act(runner: Any, tool_id: str, toolset: str | None, snap: MapResultBo
     timing = f"({ms.find_ms + ms.check_ms + ms.act_ms} ms to act, {ms.verify_ms} ms to check)"
     if outcome.outcome == "confirmed":
         return CuResult(tool_id, toolset, text=f"Done: {seen} {timing}.")
+    if unchanged.effectful(runner.last_decision):  # § 9: an unconfirmed send or purchase is never repeated
+        runner.state.unchanged = "map_act"
+        return CuResult(tool_id, toolset, text=unchanged.UNSURE, is_error=True)
     if outcome.outcome == "no_effect":
         runner.state.unchanged = "map_act"
         return CuResult(tool_id, toolset, text=f"No effect: nothing changed {timing}. Try another way.")
-    if unchanged.effectful(runner.last_decision):  # § 9: an uncertain send or purchase is never repeated
-        return CuResult(tool_id, toolset, text=unchanged.UNSURE, is_error=True)
     return CuResult(tool_id, toolset, text=f"Unsure: {seen}, but not what was expected {timing}. Look at the "
                     "screen before going on.")  # fmt: skip

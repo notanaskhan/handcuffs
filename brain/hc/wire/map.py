@@ -22,7 +22,7 @@ Effect = Literal["address", "title", "window", "dialog", "control", "text", "foc
 Route = Literal["click", "click_point2", "keys", "type"]
 ElementId = Annotated[int, Field(ge=1, le=65535)]
 MapVersion = Annotated[int, Field(ge=0, le=2147483647)]
-Label = Annotated[str, StringConstraints(min_length=1, max_length=120)]
+Label = Annotated[str, StringConstraints(min_length=1, max_length=120, pattern=r"^[^\x00-\x1f\x7f]+$")]
 Coord = Annotated[int, Field(ge=-100000, le=100000)]
 Size = Annotated[int, Field(ge=0, le=100000)]
 Ms = Annotated[int, Field(ge=0, le=600000)]
@@ -40,6 +40,9 @@ class MapElement(Wire):
     id: ElementId
     role: Role
     label: Annotated[Label | None, Field(repr=False)]
+    near: Annotated[
+        Label | None, Field(repr=False)
+    ]  # the nearest named ancestor's label (the AX path's `near`)
     inferred: bool  # the label came from the value or a nearby text, not the element's own name
     x: Coord
     y: Coord
@@ -61,7 +64,10 @@ class MapResultBody(Wire):
     fingerprint: Annotated[str, StringConstraints(pattern=r"^mfp_[0-9a-f]{16}$")] | None
     app: AppTarget | None
     site: Annotated[str, StringConstraints(pattern=r"^[a-z0-9.-]{1,253}$")] | None
-    title: Annotated[Annotated[str, StringConstraints(max_length=200)] | None, Field(repr=False)]
+    title: Annotated[
+        Annotated[str, StringConstraints(max_length=200, pattern=r"^[^\x00-\x1f\x7f]*$")] | None,
+        Field(repr=False),
+    ]
     stale: bool
     truncated: bool
     ms: Ms

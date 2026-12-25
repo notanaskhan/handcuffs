@@ -226,3 +226,7 @@ Major version `v` lives in every message envelope (plan.md section 3). Additive 
   invalid `map--session-agent`, `map_result--{refused-no-reason,element-value}`,
   `input--map-{unknown-kind,element-zero}`, `input_result--map-{unknown-outcome,missing}`; every `input` /
   `input_result` fixture carries `map: null`.
+- Security review (same minor, before merge): `map_element.near` (required, nullable, ≤ 120): the nearest named
+  ancestor's label (the AX / vision path's `near`, so the money and send rules read a price beside a final
+  button); element labels, `near` and `judged.label` reject control characters (no fake lines inside a fence),
+  and `title` too. Fixtures: valid `map_result--near`; invalid `map_result--label-newline`.

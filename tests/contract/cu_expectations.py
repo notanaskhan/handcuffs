@@ -59,6 +59,7 @@ CU_EXPECTED: dict[str, tuple[tuple[str, str], tuple[str | int, ...]]] = {
     "input_result--map-missing": (("required", "body"), ("body", "map")),
     "map--session-agent": (("not", "agent"), ()),
     "map_result--refused-no-reason": (("type", "body/reason"), ("body",)),
+    "map_result--label-newline": (("pattern", "body/elements/0/label"), ("body", "elements", 0, "label")),
     "map_result--element-value": (
         ("additionalProperties", "body/elements/0"),
         ("body", "elements", 0, "value"),
