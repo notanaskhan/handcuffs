@@ -25,3 +25,12 @@
   check 51-60 ms (two point checks 50 ms apart), act 37-47 ms (move, 15 ms, down, 15 ms, up), verify ~107 ms to
   `confirmed` (first poll at 100 ms); `noEffect` at ~870 ms. Chrome's checkbox value reached AX only after
   ~800 ms (verify 884 ms). 10/10 steps judged right incl. a re-rendering button and a pass C clickable div.
+- Security review fixes (2026-12-25): right before the first event of every map action the live element's role,
+  secure flag and label (computed exactly as the map computes it, cleaned and capped like the wire form) must
+  equal the judged ones. A gone target is found again only in place (same role and label, frame edges within
+  4 pt, same neighbours in map order); at the click point an identical re-rendered copy in the same place is
+  accepted (a 700 ms re-rendering button: 4/5 confirmed, 1 uncertain, never another control). Not done: the
+  client doesn't know which actions the gate judged effectful, so the in-place re-find applies to all (adding
+  that to `args.map` is a protocol change; the brain already never retries an unconfirmed effectful step).
+  Elements now carry `near` (nearest named ancestor, as the vision path): the map build reads one parent per
+  element (+2-5 ms on the test page).

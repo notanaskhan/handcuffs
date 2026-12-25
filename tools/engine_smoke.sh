@@ -22,7 +22,7 @@ osascript -e "tell application \"System Events\" to set frontmost of (first proc
   >/dev/null 2>&1
 sleep 1
 "$ROOT/app/.build/debug/hc-map-check" "$BROWSER" --boxes \
-  "click:any:Does nothing" \
+  "click:any:Does nothing" "click:page:Book now" \
   "click:control:I agree to the terms" \
   "click:menu:Open details" \
   "click:any:Close details" \

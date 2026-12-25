@@ -43,6 +43,11 @@ public final class MapStore: @unchecked Sendable {
 
     public func current(_ pid: Int32) -> MapSnapshot? { lock.withLock { history[pid]?.last } }
 
+    /// Version `version` of the app's map, if it is still kept.
+    public func snapshot(_ pid: Int32, version: Int) -> MapSnapshot? {
+        lock.withLock { history[pid]?.last { $0.version == version } }
+    }
+
     /// The element `id` of version `version`, if that version is still kept.
     public func element(_ pid: Int32, version: Int, id: Int) -> MapElement? {
         lock.withLock { history[pid]?.last { $0.version == version }?.element(id) }

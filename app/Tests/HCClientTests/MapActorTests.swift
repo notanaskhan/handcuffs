@@ -237,3 +237,131 @@ final class Locked<T>: @unchecked Sendable {
     func get() -> T { lock.withLock { value } }
     func set(_ v: T) { lock.withLock { value = v } }
 }
+
+/// Security review H2-H3 (2026-12-25): the live element is re-checked right before any event, and a target is
+/// found again only in place.
+@Suite struct MapActorReviewTests {
+    @Test func anInferredLabelThatChangedBeforeTheClickIsStale() throws {
+        let rig = MapRig()
+        rig.ax.add(20, role: "AXLink", frame: AXRect(x: 100, y: 700, width: 200, height: 30))
+        rig.ax.add(21, role: "AXStaticText", value: "Buy now", parent: 20)
+        rig.ax.lock.withLock { rig.ax.controls = [10, 11, 12, 13, 20] }
+        rig.version = rig.store.build(pid: CuRig.pid, text: nil, boxes: false)?.version ?? 0
+        let ax = rig.ax
+        // the row re-rendered under the same link: its text child now says something else
+        ax.readHook = { id in if id == 20 { ax.setValue(21, "Delete account") } }
+        let done = try rig.act("click", "Buy now", role: "AXLink")
+        #expect(done.reason == .stale && rig.cu.sink.events.isEmpty)
+    }
+
+    @Test func aRoleOrSecureChangeIsStaleAndKeysRecheckTheField() throws {
+        let rig = MapRig()
+        rig.ax.lock.withLock { rig.ax.reads[13]?.role = "AXSecureTextField" }
+        let typed = try rig.act("type", "Search", role: "AXTextField", expected: "text", text: "x")
+        #expect(typed.reason == .stale && rig.cu.sink.events.isEmpty)
+        let keys = MapRig()
+        keys.ax.setFocus(13)
+        let ax = keys.ax
+        let reads = Locked(0)
+        ax.readHook = { id in
+            guard id == 13 else { return }
+            reads.set(reads.get() + 1)
+            // the field changed after the first checks
+            if reads.get() > 2 { ax.setLabel(13, "Message to everyone") }
+        }
+        let key = try keys.act("key", "Search", role: "AXTextField", expected: "search", text: "return")
+        #expect(key.reason == .stale && keys.cu.sink.events.isEmpty)
+    }
+
+    @Test func aGoneTargetIsFoundAgainOnlyInPlace() throws {
+        // another row's control with the same label, elsewhere: never picked
+        let rig = MapRig()
+        let judged = rig.id("Continue")
+        rig.ax.lock.withLock {
+            rig.ax.reads[11] = nil
+            rig.ax.controls = [10, 12, 13, 70]
+        }
+        rig.ax.add(
+            70, role: "AXButton", title: "Continue", frame: AXRect(x: 100, y: 900, width: 200, height: 30))
+        let elsewhere = try rig.act("click", "Continue", role: "AXButton", elementId: judged)
+        #expect(elsewhere.reason == .stale && rig.cu.sink.events.isEmpty)
+        // the same control re-rendered in the same place, between the same neighbours: followed
+        let again = MapRig()
+        let id = again.id("Continue")
+        again.ax.lock.withLock {
+            again.ax.reads[11] = nil
+            again.ax.controls = [10, 71, 12, 13]
+        }
+        again.ax.add(
+            71, role: "AXButton", title: "Continue", frame: AXRect(x: 101, y: 541, width: 200, height: 30))
+        let ax = again.ax
+        again.ax.hit = { x, y in [10, 71, 12, 13].first { ax.frame($0)?.contains(x, y) == true } }
+        let done = try again.act("click", "Continue", role: "AXButton", expected: "any", elementId: id)
+        #expect(done.status == .done && again.cu.sink.events.count == 2)
+    }
+
+    @Test func aCopyReRenderedAtThePointIsClickedButNotAnotherControl() throws {
+        let rig = MapRig()
+        rig.ax.add(
+            80, role: "AXButton", title: "Continue", frame: AXRect(x: 100, y: 540, width: 200, height: 30))
+        rig.ax.hit = { _, _ in 80 }  // the page swapped the button for an identical one in the same place
+        let done = try rig.act("click", "Continue", role: "AXButton", expected: "any")
+        #expect(done.status == .done && rig.cu.sink.events.count == 2)
+        let other = MapRig()
+        other.ax.add(
+            81, role: "AXButton", title: "Delete", frame: AXRect(x: 100, y: 540, width: 200, height: 30))
+        other.ax.hit = { _, _ in 81 }
+        let covered = try other.act("click", "Continue", role: "AXButton")
+        #expect(covered.reason == .covered && other.cu.sink.events.isEmpty)
+    }
+
+    @Test func aStopAtTheDeadlineIsUncertainNeverNoEffect() {
+        let facts = MapFacts(
+            url: "u", title: "t", windows: 1, focused: nil, frame: nil, enabled: true, selected: nil,
+            expanded: nil, label: "x", hasText: false, fingerprint: 1, count: 3, loading: false)
+        let verifier = MapVerifier(ax: FakeMapAX(), reader: mapReader(FakeMapAX()))
+        let calls = Locked(0)
+        let (outcome, _, _) = verifier.judge(
+            .page, before: facts, target: nil, now: { facts }, sleepMs: { _ in },
+            halted: {
+                calls.set(calls.get() + 1)
+                return calls.get() > 200
+            })
+        #expect(outcome == .uncertain || outcome == .noEffect)
+        let stopped = verifier.judge(
+            .control, before: facts, target: nil, now: { facts }, sleepMs: { _ in }, halted: { true })
+        #expect(stopped.0 == .uncertain)
+    }
+}
+
+@Suite struct MapReaderReviewTests {
+    @Test func elementsCarryTheirNearestNamedAncestorAndCleanLabels() throws {
+        let ax = FakeMapAX()
+        ax.add(40, role: "AXGroup", title: "Order total $49.99")
+        ax.add(41, role: "AXButton", title: "Confirm\norder", parent: 40)
+        ax.controls = [41]
+        guard case .map(let snap) = mapReader(ax).build(pid: 1, text: nil, boxes: false, previous: nil) else {
+            Issue.record("no map")
+            return
+        }
+        #expect(snap.elements[0].near == "Order total $49.99")
+        #expect(snap.elements[0].label == "Confirm order")
+        #expect(snap.elements[0].body.near == "Order total $49.99")
+    }
+
+    @Test func aNamedSearchNeverListsAFieldByWhatItHolds() throws {
+        let ax = FakeMapAX()
+        ax.add(50, role: "AXTextField", title: "Notes", value: "my secret plan")
+        ax.add(51, role: "AXSecureTextField", title: "Password", value: "plan")
+        ax.add(52, role: "AXButton", title: "Plan a trip", actions: ["AXPress"])
+        ax.controls = []
+        ax.named["plan"] = [50, 51, 52]
+        guard case .map(let snap) = mapReader(ax).build(pid: 1, text: "plan", boxes: false, previous: nil)
+        else {
+            Issue.record("no map")
+            return
+        }
+        #expect(snap.elements.map(\.label) == ["Plan a trip"])
+        #expect(!ax.valueReads.contains(50) && !ax.valueReads.contains(51))
+    }
+}
