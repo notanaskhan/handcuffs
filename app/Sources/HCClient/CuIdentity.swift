@@ -67,12 +67,12 @@ public enum CuIdentity {
         // (a) the same element: only it may be clicked while it exists (a twin never stands in for it)
         if let node = judged.node, let same = found.first(where: { $0.node == node }) {
             guard sameFacts(judged, same) else { return .missing }
-            if under(node, chain) { return .found(point) }
+            if under(node, chain, inside: judged.inside) { return .found(point) }
             guard move, let frame = same.frame, let old = judged.frame, near(frame, old, twin: false) else {
                 return .missing
             }
             let centre = InputPoint(x: frame.x + frame.width / 2, y: frame.y + frame.height / 2)
-            return under(node, world.chain(pid, centre)) ? .found(centre) : .missing
+            return under(node, world.chain(pid, centre), inside: judged.inside) ? .found(centre) : .missing
         }
         // (b) one twin: same parent instance, within `nearPt` of the judged frame
         let twins = found.filter { $0.node != nil && $0.node != judged.node && twin(judged, $0) }
@@ -89,12 +89,16 @@ public enum CuIdentity {
     /// inside the judged element is a different control: never clicked through.
     static let passive: Set<String> = ["AXStaticText", "AXImage"]
 
-    /// `node` is the deepest element at the point, or every element above it in `chain` is passive.
-    static func under(_ node: AXNode, _ chain: [CuLink]) -> Bool {
+    /// `node` is the deepest element at the point, or every element above it in `chain` is passive or was
+    /// already inside the judged control when it was judged (`inside`, CFEqual).
+    static func under(_ node: AXNode, _ chain: [CuLink], inside: [AXNode] = []) -> Bool {
         guard let at = chain.firstIndex(where: { $0.node == node }) else { return false }
         // re-check (borderline HIGH 1): an unlabelled group can be a clickable `<div onclick>` (a hover trash
-        // icon); only text and images count as passive, so any container between them refuses (fails safe)
-        return chain[..<at].allSatisfy { link in passive.contains(link.role ?? "") }
+        // icon); only text and images count as passive, so any container between them refuses (fails safe),
+        // unless it was part of the control at judge time (2026-12-25: a link's own wrapper divs)
+        return chain[..<at].allSatisfy { link in
+            passive.contains(link.role ?? "") || inside.contains(link.node)
+        }
     }
 
     /// The focused element is the one judged: (a) the same element with its facts unchanged, or (b, text only)

@@ -90,7 +90,12 @@ enum CuWiring {
                 }.flatMap { app($0.ownerPID) }
             },
             element: { pid, point in
-                hitTest.element(pid: pid, x: point.x, y: point.y, timeout: readTimeout).map(read)
+                hitTest.element(pid: pid, x: point.x, y: point.y, timeout: readTimeout).map { deepest in
+                    let (control, inside) = CuControl.promote(deepest, presser)
+                    var facts = read(control)
+                    facts.inside = inside
+                    return facts
+                }
             },
             focused: { pid in
                 let root = presser.application(pid: pid)
