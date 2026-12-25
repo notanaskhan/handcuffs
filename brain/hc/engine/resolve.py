@@ -9,11 +9,16 @@ gap of 0.15 to the runner-up, otherwise the best 12 go to the fast model (hc.eng
 named controls outside the visible part (v1.27 `beyond`): an exact name there still beats a visible
 "contains" (the caller scrolls to it first), other names there don't count; among equally good names the one
 visible wins when it is alone.
+
+Release 2 item 3 (corrections): a leading "no", "not that one", "actually", "sorry", "I meant", "instead" or
+"rather" (and a trailing "instead" / "rather") is a correction of the last target: it is taken off, the rest
+must still be one whole simple command ("no, the second one", "instead, the cheapest", "actually click
+Cancel"), and the reflex carries `correction`; the caller decides what the last press left to undo.
 """
 
 import re
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from difflib import SequenceMatcher
 from typing import Final
 
@@ -46,6 +51,11 @@ COMPOUND: Final = re.compile(r"\b(?:and|then|after that|also)\b|[,;]")
 FOCUS: Final = r"(?:focus|go to|click in|click into|jump to) (?:the )?(.+?) (?:field|box|input)"
 CHOOSE: Final = r"(?:choose|select|pick|set) (.+?) (?:from|in|as) (?:the )?(.+?)(?: menu| list| dropdown)?"
 ROLE_WORDS: Final = r"(?: button| link| tab| option| checkbox| icon| menu| item)?"
+CORRECTION: Final = re.compile(r"^(?:no+|nope|nah|not (?:that|this)(?: one)?|wrong(?: one)?|actually|"
+                               r"sorry|oops|i meant|i mean|instead|rather|make it|change (?:that|it) to)"
+                               r"\b[\s,.!:;-]*",
+                               re.IGNORECASE)  # fmt: skip
+CORRECTION_TAIL: Final = re.compile(r"[\s,]+(?:instead|rather)$", re.IGNORECASE)
 
 
 @dataclass(frozen=True, slots=True)
@@ -57,6 +67,20 @@ class Reflex:
     text: str | None = None  # type: the text; choose: the value; tab: next | previous | close | a name
     direction: str | None = None
     amount: str | None = None
+    correction: bool = False  # Release 2: "no, ..." / "instead, ...": it replaces the last target
+
+
+def corrected(said: str) -> tuple[bool, str]:
+    """(whether `said` corrects the last target, the words left once the correction words are off)."""
+    t = " ".join(said.strip().split()).rstrip(".!?")
+    fixed = False
+    for _ in range(3):
+        cut = CORRECTION.sub("", t, count=1)
+        cut = CORRECTION_TAIL.sub("", cut).strip()
+        if cut == t:
+            break
+        fixed, t = True, cut
+    return fixed, t
 
 
 def _clean(said: str) -> str:
@@ -72,6 +96,14 @@ def heard(said: str) -> Reflex | None:
     """The reflex for one simple command, or None (the planner's)."""
     if not said or len(said) > 200:
         return None
+    fixed, rest = corrected(said)
+    if fixed:
+        got = _heard(rest) if rest else None
+        return replace(got, correction=True) if got is not None else None
+    return _heard(said)
+
+
+def _heard(said: str) -> Reflex | None:
     raw = " ".join(said.strip().split()).rstrip(".!?")
     t = _clean(said)
     if not t or COMPOUND.search(t):

@@ -56,6 +56,7 @@ class CuTurn:
     stop_reason: str = "end_turn"  # end_turn | tool_use | max_tokens | refusal | pause_turn
     usage: CuUsage = CuUsage()
     model_ms: float = 0.0
+    first_call_ms: float = 0.0  # Release 2, streamed: model call -> first tool call complete (0: none)
 
 
 class CuHistory(Protocol):

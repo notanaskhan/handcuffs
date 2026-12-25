@@ -13,6 +13,9 @@ call. The first route of a computer-use task (hc.cu.loop), Live only:
    the same gate, ticket and checks as the planner's map tools), then the client's verdict:
    confirmed ends the task; noEffect, uncertain or anything unclear hands over to the planner loop, except an
    uncertain send, purchase or delete, which stops (§ 9: never repeated).
+6. Release 2 item 3 (hc.cu.reflex_back): "back" is a gated browser back; a correction ("no, the second one",
+   "instead, the cheapest") after a press that opened another page goes back to that press's page first.
+   A carried follow-up is read by its own words only (hc.session.follow_ups.said).
 Nothing here reads or logs page text beyond the fenced pick prompt.
 """
 
@@ -22,7 +25,7 @@ from typing import Any, Final
 
 from hc.core.action import Verb
 from hc.core.ids import TurnId
-from hc.cu import hints, map_run, reflex_target, unchanged
+from hc.cu import hints, map_run, reflex_back, reflex_target, unchanged
 from hc.cu.actions import CuAction
 from hc.cu.calls import Runner, capture
 from hc.engine import consent, resolve
@@ -31,16 +34,18 @@ from hc.safety.gate import Mode
 from hc.safety.label_words import SPEND_PHRASES, SPEND_WORDS, fold, tokens
 from hc.safety.pay_words import pay_word
 from hc.safety.send_words import send_word
+from hc.session.follow_ups import said as own_words
 from hc.session.task_loop import Finish
 from hc.wire.map import MapResultBody
 
-RUNS: Final = frozenset({"press", "press_item", "extreme", "focus", "type", "that"})
+RUNS: Final = frozenset({"press", "press_item", "extreme", "focus", "type", "that", "back"})
 SCROLLS: Final = 4
 TOOL: Final = "reflex"
 DELETE_WORDS: Final = frozenset({"delete", "remove", "erase", "discard", "trash", "unsubscribe"})
 STOPPED_UNSURE: Final = "Stopped: I'm not sure what the banner's button did; check the screen."
 STOPPED_BANNER: Final = "Stopped: the banner's button may have sent or bought something; check the screen."
 DONE: Final = {"window": "Done: it opened in a new tab or window.", "text": "Typed it."}
+WENT_BACK: Final = "Went back."
 
 
 @dataclass
@@ -65,6 +70,7 @@ async def attempt(session: Any, task: str, io: Any, settings: Any, client: Any, 
     last step changed nothing that matters)."""
     if session.ctx.mode is not Mode.LIVE or getattr(settings, "loop", True) is not True:
         return None
+    task = own_words(task)  # a carried follow-up: the user's words, not the previous task's context
     reflex = resolve.heard(task)
     if reflex is None or reflex.kind not in RUNS:
         return None
@@ -94,6 +100,20 @@ async def _run(runner: Runner, settings: Any, task: str, reflex: Any, trace: Tra
         return got
 
     snap = await mapped()
+    agent = str(session.agent.id)
+    if (reflex.kind == "back" or reflex.correction) and reflex_back.typing_focus(snap):
+        trace.end = "no_target"  # cmd+left in a field moves the caret: the planner's
+        return None
+    if reflex.kind == "back":
+        went = await reflex_back.back(runner)
+        trace.end = "done" if went else "not_done"
+        reflex_back.forget(agent)
+        return Finish(Verb.DONE, WENT_BACK) if went else None
+    if reflex.correction and (last := reflex_back.navigated(agent, snap)) is not None:
+        snap = await reflex_back.back_to(runner, last, mapped)  # the page the corrected press was made on
+        if snap is None:
+            trace.end = "back_failed"
+            return None
     dismissed = restaled = False
     for _ in range(SCROLLS + 3):
         if snap is None or session.stopped:
@@ -134,6 +154,7 @@ async def _run(runner: Runner, settings: Any, task: str, reflex: Any, trace: Tra
         if outcome is not None and outcome.outcome == "confirmed":
             trace.end = "done"
             reflex_target.remember(runner, snap, plan.element)
+            reflex_back.pressed(agent, snap, outcome.effect_seen)
             return Finish(Verb.DONE, DONE.get(outcome.effect_seen, "Done."))
         if getattr(runner.last_sent, "reason", None) == "stale" and not restaled:
             restaled = True  # the page moved between the map and the press (nothing was posted): look again

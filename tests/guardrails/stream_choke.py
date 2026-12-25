@@ -20,6 +20,8 @@ ALLOWED: dict[Site, str] = {
     ("brain/hc/providers/openai_compat.py", "stream", "self._core"): "the adapter's HTTP core, via stream()",
     ("brain/hc/providers/gemini.py", "stream", "self._core.at(url)"): "the HTTP core at its per-model path",
     ("brain/hc/providers/http_stream.py", "_send", "client"): "the httpx request inside the HTTP core",
+    ("brain/hc/providers/anthropic_cu.py", "step_stream", "self._core"): "Release 2: the computer-use "
+    "adapter's streamed reply on the HTTP core (its own CuProvider interface, as `step`)",
     ("brain/hc/providers/base.py", "check_provider", "provider"): "getattr only tests that stream() exists",
     (
         "bench/launchbench/rows_warm.py",

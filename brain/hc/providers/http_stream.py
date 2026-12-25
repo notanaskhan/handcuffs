@@ -67,16 +67,16 @@ BASE_HEADERS = {"Content-Type": "application/json", "Accept": "text/event-stream
 Prepared = tuple[dict[str, str], bytes]
 
 
-class EventReader(Protocol):
-    """Per-turn state that turns events into chunks. Raise `ProviderError` with a fixed message on a bad
-    event; set `done` on the clean end."""
+class EventReader[T](Protocol):
+    """Per-turn state that turns events into chunks (the computer-use stream: calls, then a turn). Raise
+    `ProviderError` with a fixed message on a bad event; set `done` on the clean end."""
 
     @property
     def done(self) -> bool: ...
 
-    def read(self, event: SSEEvent) -> list[Chunk]: ...
+    def read(self, event: SSEEvent) -> list[T]: ...
 
-    def end(self) -> list[Chunk]: ...
+    def end(self) -> list[T]: ...
 
 
 class HTTPStream:
@@ -106,7 +106,7 @@ class HTTPStream:
     def __repr__(self) -> str:
         return "HTTPStream()"  # no URL (Gemini's holds the model), header or key (F087)
 
-    async def stream(self, prepare: Callable[[], Prepared], reader: EventReader) -> AsyncGenerator[Chunk]:
+    async def stream[T](self, prepare: Callable[[], Prepared], reader: EventReader[T]) -> AsyncGenerator[T]:
         """The boundary: anything that goes wrong comes out as a fresh, fixed-message ProviderError."""
         failure: str | None = None
         try:
@@ -120,7 +120,7 @@ class HTTPStream:
         if failure is not None:
             raise ProviderError(failure)
 
-    async def _stream(self, prepare: Callable[[], Prepared], reader: EventReader) -> AsyncGenerator[Chunk]:
+    async def _stream[T](self, prepare: Callable[[], Prepared], reader: EventReader[T]) -> AsyncGenerator[T]:
         headers, content = prepare()
         async with AsyncExitStack() as stack:
             client = self._client
@@ -134,8 +134,8 @@ class HTTPStream:
             async for chunk in chunks:
                 yield chunk
 
-    async def _send(self, client: httpx.AsyncClient, headers: dict[str, str], content: bytes,
-                    reader: EventReader) -> AsyncGenerator[Chunk]:  # fmt: skip
+    async def _send[T](self, client: httpx.AsyncClient, headers: dict[str, str], content: bytes,
+                       reader: EventReader[T]) -> AsyncGenerator[T]:  # fmt: skip
         start = self._clock.monotonic_ns()
         try:
             async with client.stream("POST", self._url, headers={**BASE_HEADERS, **headers}, content=content,
@@ -151,8 +151,8 @@ class HTTPStream:
         finally:
             client.cookies.clear()  # a shared client never carries one turn's cookies into the next
 
-    async def _events(self, response: httpx.Response, start: int,
-                      reader: EventReader) -> AsyncGenerator[Chunk]:  # fmt: skip
+    async def _events[T](self, response: httpx.Response, start: int,
+                         reader: EventReader[T]) -> AsyncGenerator[T]:  # fmt: skip
         parser = SSEParser(self._end_events)
         pieces = response.aiter_bytes()  # one iterator: the drain continues it (a second would refuse)
         async for piece in pieces:
