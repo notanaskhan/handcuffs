@@ -13,7 +13,7 @@ from hc.telemetry import steps_log
 from hc.telemetry.steps_log import StepsLog
 from hc.wire.map import MapOutcome, MapTimings
 from unit.cu.cu_support import FakeCu, play, rig
-from unit.engine.maps import MapBuilder, cards, nav
+from unit.engine.maps import MapBuilder, article, cards, nav, shop, story_table
 
 pytestmark = pytest.mark.asyncio
 
@@ -69,6 +69,27 @@ async def test_the_cheapest_reads_the_prices() -> None:
     (sent,) = run.link.of("input")
     second_select = [e for e in b.elements if e.label == "Select"][1]
     assert sent.body.args.map.element_id == second_select.id  # $310
+
+
+async def test_the_second_story_opens_its_title_not_the_byline() -> None:
+    b = MapBuilder()
+    titles = story_table(b)
+    run, provider = await go("open the second one", b)
+    assert provider.sent == [] and run.link.of("input")[0].body.args.map.element_id == titles[1]
+
+
+async def test_the_cheapest_on_a_shop_page_reads_the_products_not_the_sidebar() -> None:
+    b = MapBuilder()
+    pictures = shop(b)
+    run, _ = await go("the cheapest", b)
+    assert run.link.of("input")[0].body.args.map.element_id == pictures[3]  # £47.82
+
+
+async def test_the_first_result_on_an_article_hands_over() -> None:
+    b = MapBuilder()
+    article(b)
+    run, provider = await go("click the first result", b, turns=("done",))
+    assert pressed(run) == [] and len(provider.sent) == 1
 
 
 async def test_no_effect_hands_over_to_the_planner() -> None:

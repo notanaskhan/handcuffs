@@ -22,6 +22,7 @@ from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from typing import Final
 
+from hc.engine import list_shapes
 from hc.wire.map import MapElement, MapGroup, MapResultBody, MapText
 
 LISTY: Final = frozenset({"AXList", "AXTable", "AXOutline", "AXGrid", "AXBrowser"})
@@ -78,6 +79,7 @@ class Found:
     score: float
     confidence: float
     reasons: tuple[str, ...]
+    positional: bool = True  # a real list "the first one" may point into (else only names reach it)
 
     def real(self) -> tuple[Item, ...]:
         """The items that are not marked as possible adverts (positions count these)."""
@@ -99,6 +101,7 @@ class _Child:
     kinds: frozenset[str]
     elements: list[MapElement]
     texts: list[MapText]
+    head: _Child | None = None  # a two-row item: its first row (the main action comes from it)
 
 
 class _Tree:
@@ -229,6 +232,8 @@ def _repeat_key(e: MapElement, item: Box) -> tuple[str, int, int]:
 
 
 def _main(k: _Child, siblings: Sequence[_Child]) -> tuple[int | None, str]:
+    if k.head is not None:  # a two-row item: only its first row's actions (never the byline's links)
+        return _main(k.head, [s.head or s for s in siblings])
     if k.ref[0] == "e":
         e = k.elements[0]
         return (e.id, "the item is the action") if _actionable(e) else (None, "no labelled action")
@@ -264,6 +269,11 @@ def _main(k: _Child, siblings: Sequence[_Child]) -> tuple[int | None, str]:
         "the largest labelled action")  # fmt: skip
 
 
+def _merge(head: _Child, second: _Child) -> _Child:
+    return _Child(head.ref, _union(head.box, second.box), head.role, head.kinds | second.kinds,
+                  [*head.elements, *second.elements], [*head.texts, *second.texts], head=head)  # fmt: skip
+
+
 def _advert(text: str, words: frozenset[str]) -> bool:
     return bool(words) and any(w in words for w in norm(text).split()[:6])
 
@@ -274,7 +284,9 @@ def find(body: MapResultBody, *, rtl: bool = False, advert: Iterable[str] = ()) 
         return ()
     tree = _Tree(body)
     ads = frozenset(advert)
-    scored: list[tuple[float, int | None, list[_Child], list[str]]] = []
+    page = list_shapes.page_box([*(box(e) for e in body.elements), *(box(t) for t in body.texts)])
+    page_area = max(0.0, page[2] - page[0]) * max(0.0, page[3] - page[1])
+    scored: list[tuple[float, int | None, list[_Child], list[str], tuple[bool, str | None]]] = []
     for parent, kids in tree.children().items():
         marked = parent is not None and tree.groups[parent].role in LISTY
         for raw in _clusters(kids):
@@ -282,19 +294,35 @@ def find(body: MapResultBody, *, rtl: bool = False, advert: Iterable[str] = ()) 
             if len(raw) < 2 or (len(raw) == 2 and not (marked or rows)):
                 continue
             cluster = _band(_order(raw, rtl), tree, parent)
+            paired = list_shapes.pairs(cluster, _merge, _actionable)
+            two_rows = len(paired) < len(cluster) and len(paired) >= 2
+            if two_rows:
+                cluster = paired
             covered = sum(k.box.area for k in cluster)
             texts = sum(min(3, len(k.texts) or (1 if _text(k) else 0)) for k in cluster) / len(cluster)
             score = covered * len(cluster) * (1 + 0.25 * texts)
             why = [f"{len(cluster)} alike items"]
+            if two_rows:
+                why.append("two rows per item")
             if marked or rows:
                 why.append("marked as a list or table")
-            if tree.in_chrome(parent):
+            chrome = tree.in_chrome(parent)
+            if chrome:
                 score *= CHROME_PENALTY
                 why.append("inside navigation, a header, footer, toolbar or menu")
-            scored.append((score, parent, cluster, why))
+            factor, shape = list_shapes.adjust(cluster, [_text(k) for k in cluster], page, _actionable)
+            score *= factor
+            why.extend(shape)
+            inline = cluster[0].ref[0] == "e" and list_shapes.prose(
+                [t.label for t in tree.texts if t.group == parent])  # fmt: skip
+            x0, y0, x1, y1 = list_shapes.page_box([k.box for k in cluster])
+            mains = [_main(k, cluster)[1] for k in cluster]
+            pos = list_shapes.positional(mains, marked=marked or rows, chrome=chrome, inline=inline,
+                                         area=(x1 - x0) * (y1 - y0), page_area=page_area)  # fmt: skip
+            scored.append((score, parent, cluster, why, pos))
     scored.sort(key=lambda s: -s[0])
     out: list[Found] = []
-    for n, (score, parent, cluster, why) in enumerate(scored):
+    for n, (score, parent, cluster, why, (usable, not_pos)) in enumerate(scored):
         ordered = _order(cluster, rtl)
         items = []
         for i, k in enumerate(ordered, start=1):
@@ -316,8 +344,10 @@ def find(body: MapResultBody, *, rtl: bool = False, advert: Iterable[str] = ()) 
             reasons.append("most items have no labelled action")
         if any(it.advert for it in items):
             reasons.append("possibly an advert among the items")
+        if not_pos:
+            reasons.append(f"not for positions: {not_pos}")
         out.append(Found(parent=parent, items=tuple(items), score=score, confidence=round(confidence, 3),
-                         reasons=tuple(reasons)))  # fmt: skip
+                         reasons=tuple(reasons), positional=usable))  # fmt: skip
     return tuple(out)
 
 

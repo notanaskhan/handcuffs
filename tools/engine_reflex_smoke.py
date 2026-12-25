@@ -17,7 +17,7 @@ from typing import Any
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "brain"))
 
 from hc.cu import hints
-from hc.engine import consent, extremes, lists, resolve
+from hc.engine import consent, items, lists, resolve
 from hc.engine.lists import box
 from hc.wire.codec import parse
 from hc.wire.map import MapElement, MapResultBody
@@ -65,14 +65,18 @@ def choose(said: str, body: MapResultBody) -> tuple[MapElement | None, str]:
         m = resolve.match(reflex.name, body.elements)
         return m.winner, m.reason
     found = lists.find(body, advert=hints.words("lists", "advert"))
-    if not found:
-        return None, "no list"
-    items = found[0].real()
-    if reflex.kind == "extreme":
-        item, why = extremes.pick(reflex.extreme or "", items)
+    got = (items.for_extreme(found, reflex.extreme or "") if reflex.kind == "extreme"
+           else items.for_position(found, reflex.index or 1))  # fmt: skip
+    if got is None:
+        return None, "no list fits"
+    if isinstance(got, items.Ask):  # the reflex asks the fast model here; the smoke takes the top option
+        item, why = got.options[0][1], "ask (took the top list)"
+    elif got.item is not None:
+        item, why = got.item, got.why
     else:
-        at = resolve.item_index(reflex.index or 1, len(items))
-        item, why = (items[at], items[at].why) if at is not None else (None, "out of range")
+        real = got.found.real()
+        at = resolve.item_index(reflex.index or 1, len(real))
+        item, why = (real[at], real[at].why) if at is not None else (None, "out of range")
     return (by_id.get(item.action) if item and item.action else None), why
 
 

@@ -13,7 +13,7 @@ from dataclasses import dataclass
 from typing import Any, Final
 
 from hc.cu import hints
-from hc.engine import extremes, lists, pick, resolve
+from hc.engine import items, lists, pick, resolve
 from hc.engine.resolve import Reflex
 from hc.wire.map import MapElement, MapResultBody
 
@@ -131,39 +131,41 @@ async def choose(runner: Any, settings: Any, said: str, reflex: Reflex,
 async def _item(runner: Any, settings: Any, said: str, reflex: Reflex, snap: MapResultBody,
                 mem: Memory) -> Plan | Scroll | None:  # fmt: skip
     found = lists.find(snap, advert=hints.words("lists", "advert"))
-    if not found:
+    if reflex.kind == "extreme":
+        got = items.for_extreme(found, reflex.extreme or "")
+    else:
+        got = items.for_position(found, reflex.index or 1)
+    if got is None:
         return None
-    top = found[0]
-    if top.confidence <= 0.5 and len(found) > 1 and reflex.kind == "press_item" and reflex.index:
+    if isinstance(got, items.Ask):
         options = []
-        for n, f in enumerate(found[:2], start=1):
-            at = resolve.item_index(reflex.index, len(f.real()))
-            e = by_id(snap, f.real()[at].action) if at is not None else None
+        for n, (_, it) in enumerate(got.options, start=1):
+            e = by_id(snap, it.action)
             if e is not None:
-                options.append((e, f"list {n}, item {at + 1 if at is not None else 0}"))
+                options.append((e, f"list {n}, item {it.index}"))
         e = await _ask(runner, settings, said, snap, options)
         if e is None:
             return None
         return Plan(e, "click", expected(e), None, "the fast model chose the list", 0.5)
-    items = top.real()
-    if reflex.kind == "extreme":
-        item, why = extremes.pick(reflex.extreme or "", items)
-        e = by_id(snap, item.action) if item is not None else None
-        return Plan(e, "click", expected(e), None, why, top.confidence) if e is not None else None
-    mem.keys = merge(mem.keys, [i.key for i in items])
+    top = got.found
+    if got.item is not None:  # an extreme
+        e = by_id(snap, got.item.action)
+        return Plan(e, "click", expected(e), None, got.why, top.confidence) if e is not None else None
+    items_ = top.real()
+    mem.keys = merge(mem.keys, [i.key for i in items_])
     index = reflex.index or 1
     if index > 0 and index <= len(mem.keys):
         wanted = mem.keys[index - 1]
-        visible = [i.key for i in items]
+        visible = [i.key for i in items_]
         if wanted not in visible:
             first = mem.keys.index(visible[0]) if visible and visible[0] in mem.keys else 0
             return Scroll(wanted) if index - 1 < first else None
-        item = items[visible.index(wanted)]
+        item = items_[visible.index(wanted)]
     else:
-        at = resolve.item_index(index, len(items))
+        at = resolve.item_index(index, len(items_))
         if at is None:
             return None
-        item = items[at]
+        item = items_[at]
     e = by_id(snap, item.action)
     if e is None:
         return None

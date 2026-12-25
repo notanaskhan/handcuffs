@@ -109,3 +109,90 @@ def table(b: MapBuilder, n: int = 4) -> list[int]:
         b.text(f"2026-12-{10 + i}", 400, 210 + 50 * i, 100, 20, group=row)
         out.append(b.element("AXButton", "Open", 900, 205 + 50 * i, 80, 36, group=row))
     return out
+
+
+def story_table(b: MapBuilder, n: int = 5, *, y0: int = 209, orphan: bool = False) -> list[int]:
+    """A two-row story table (as read live from a news aggregator): per story a title row (rank, vote arrow,
+    title link, site link) and a shorter byline row (points, user, age, comments) as sibling AXRows; returns
+    the title link ids. `orphan`: the table starts with a byline row whose title row is scrolled out."""
+    table_ = b.group(177, y0, 754, 36 * n + 20, role="AXTable")
+    out = []
+    y = y0
+    if orphan:
+        row = b.group(177, y, 754, 12, parent=table_, role="AXRow")
+        cell = b.group(213, y, 718, 12, parent=row, role="AXCell")
+        b.text("12 points", 213, y, 60, 12, group=cell)
+        b.element("AXLink", "someone", 280, y, 60, 12, group=cell)
+        y += 17
+    for i in range(n):
+        row = b.group(177, y, 754, 19, parent=table_, role="AXRow")
+        rank = b.group(177, y, 22, 19, parent=row, role="AXCell")
+        b.text(f"{i + 1}.", 180, y + 2, 16, 15, group=rank)
+        title = b.group(213, y, 718, 19, parent=row, role="AXCell")
+        b.element("AXLink", None, 199, y + 3, 14, 16, group=rank)
+        out.append(b.element("AXLink", f"Story number {i + 1} about something", 213, y + 1, 300 + 20 * i, 17,
+                             group=title))  # fmt: skip
+        b.element("AXLink", f"site{i}.example", 530 + 20 * i, y + 4, 60, 13, group=title)
+        meta = b.group(177, y + 19, 754, 12, parent=table_, role="AXRow")
+        cell = b.group(213, y + 19, 718, 12, parent=meta, role="AXCell")
+        b.text(f"{100 + i} points", 213, y + 19, 60, 12, group=cell)
+        b.element("AXLink", f"user{i}", 280, y + 19, 80 + 5 * i, 12, group=cell)
+        b.element("AXLink", f"{i + 1} hours ago", 370, y + 19, 51, 12, group=cell)
+        b.element("AXLink", f"{10 * i + 3} comments", 431, y + 19, 70, 12, group=cell)
+        y += 36
+    return out
+
+
+def shop(b: MapBuilder, prices: tuple[str, ...] = ("£51.77", "£53.74", "£50.10", "£47.82")) -> list[int]:
+    """A shop page: a narrow sidebar list of category links at the left edge (many items) beside a product
+    row (picture link, name link, price, Add to basket); returns the product picture link ids."""
+    side = b.group(145, 442, 215, 538, role="AXList")
+    for i, name in enumerate(("Travel", "Mystery", "Historical Fiction", "Sequential Art", "Classics",
+                              "Philosophy", "Romance", "Womens Fiction", "Fiction", "Childrens",
+                              "Religion", "Nonfiction", "Music", "Default", "Science Fiction",
+                              "Sports and Games", "Add a comment", "Fantasy", "New Adult", "Young Adult",
+                              "Science", "Poetry", "Paranormal", "Art", "Psychology")):  # fmt: skip
+        li = b.group(170, 442 + 20 * i, 190, 21, parent=side)
+        b.element("AXLink", name, 170, 444 + 20 * i, 8 * len(name), 17, group=li)
+    grid_ = b.group(410, 584, 840, 396, role="AXList")
+    out = []
+    for i, price in enumerate(prices):
+        x = 410 + 210 * i
+        tile = b.group(x, 584, 210, 396, parent=grid_)
+        out.append(b.element("AXLink", f"Novel title {i + 1}", x + 15, 600, 180, 156, group=tile))
+        b.element("AXLink", f"Novel title {i + 1}", x + 15, 800, 120, 17, group=tile)
+        b.text(price, x + 15, 840, 60, 20, group=tile)
+        b.text("In stock", x + 15, 870, 60, 17, group=tile)
+        b.element("AXButton", "Add to basket", x + 15, 900, 120, 30, group=tile)
+    return out
+
+
+def article(b: MapBuilder) -> list[int]:
+    """An article: a hatnote line and paragraphs with inline links (no list), a small picture gallery in an
+    infobox and a contents list inside navigation; returns the hatnote link ids."""
+    b.element("AXLink", "Main page", 80, 167, 100, 20, group=None)
+    b.element("AXButton", "Search", 1180, 167, 100, 20, group=None)
+    toc = b.group(128, 339, 176, 533, subrole="AXLandmarkNavigation")
+    lst = b.group(128, 339, 176, 533, parent=toc, role="AXList")
+    for i, name in enumerate(("(Top)", "Etymology", "History", "Geography", "Climate", "Economy")):
+        li = b.group(128, 339 + 29 * i, 176, 29, parent=lst)
+        b.element("AXLink", name, 130, 339 + 29 * i, 164, 29, group=li)
+    body = b.group(344, 379, 672, 601)
+    hat = b.group(344, 379, 672, 27, parent=body)
+    b.text("Not to be confused with", 344, 382, 160, 19, group=hat)
+    out = [b.element("AXLink", "Duba, Saudi Arabia", 510, 382, 139, 19, group=hat)]
+    hat2 = b.group(344, 405, 672, 53, parent=body)
+    b.text("This article is about the city. For the emirate, see", 344, 408, 330, 19, group=hat2)
+    out.append(b.element("AXLink", "Emirate of Dubai", 680, 408, 120, 19, group=hat2))
+    for p in range(2):
+        y = 465 + 270 * p
+        para = b.group(344, y, 672, 250, parent=body)
+        for j in range(4):
+            b.text("is the most populous city in the country and a", 344, y + 30 * j, 300, 19, group=para)
+            b.element("AXLink", f"Inline link {p}-{j}", 650, y + 30 * j, 90 + 10 * j, 19, group=para)
+    cell = b.group(709, 734, 291, 230)
+    for i in range(4):
+        x, y = 709 + 145 * (i % 2), 734 + 130 * (i // 2)
+        pic = b.group(x, y, 142, 97, parent=cell)
+        b.element("AXLink", f"Picture {i}", x, y, 140, 97, group=pic)
+    return out

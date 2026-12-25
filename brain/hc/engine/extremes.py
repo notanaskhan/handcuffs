@@ -3,9 +3,10 @@
 
 import re
 from collections.abc import Sequence
-from typing import Final
+from typing import TYPE_CHECKING, Final
 
-from hc.engine.lists import Item
+if TYPE_CHECKING:
+    from hc.engine.lists import Item
 
 CURRENCY: Final = r"(?:[$€£¥₹₩₺₽]|US\$|A\$|C\$|AED|USD|EUR|GBP|INR|JPY|CHF|SAR|QAR|CAD|AUD|Rs\.?|Dhs?\.?)"
 NUMBER: Final = r"\d{1,3}(?:[,.\u00a0 ]\d{3})*(?:[.,]\d{1,2})?|\d+(?:[.,]\d{1,2})?"
@@ -15,6 +16,7 @@ DURATION: Final = re.compile(r"\b(\d{1,2})\s*h(?:rs?|ours?)?\s*(?:(\d{1,2})\s*m(
                              r"|\b(\d{1,3})\s*min\b", re.IGNORECASE)  # fmt: skip
 RATING: Final = re.compile(r"\b([0-5](?:[.,]\d)?)\s*(?:/\s*5|out of 5|stars?|★)", re.IGNORECASE)
 
+VALUE_KINDS: Final = ("price", "time", "duration", "rating")
 # extreme name -> (value kind, pick the largest?)
 KINDS: Final = {"cheapest": ("price", False), "priciest": ("price", True), "earliest": ("time", False),
                 "latest": ("time", True), "shortest": ("duration", False), "longest": ("duration", True),
