@@ -61,6 +61,11 @@ BANNERS = frozenset({"reject", "close", "accept"})
 REFLEX_MS = frozenset({"map", "choose", "scrolls", "total", "first_action"})
 _ROLE = re.compile(r"AX[A-Za-z]{1,62}")
 MAX_RULES = 8
+# human 2026-12-26 (false spend asks): the gate's reasons, our own closed tokens (`money:press`, `floor:pay`,
+# `note:always_confirm.close`, `keyword:spend:order`), never screen text: the gate only ever emits these
+# (hc.safety.gate.REASON) and none carries a label, value or near text. Anything else is dropped.
+_WHY = re.compile(r"[a-z0-9_.+\-]{1,40}(?::[a-z0-9_.+\-]{1,60}){0,3}")
+MAX_WHY = 16
 COUNT_MAX = 10**6
 
 
@@ -90,6 +95,12 @@ def _count(value: object, name: str) -> int:
     if type(value) is not int or not 0 <= value <= COUNT_MAX:
         raise Rejected(name)
     return value
+
+
+def _why(reasons: Iterable[object]) -> list[str]:
+    """The gate's closed reason ids, deduplicated and capped; a token that isn't one is dropped."""
+    kept = (r for r in reasons if type(r) is str and _WHY.fullmatch(r))
+    return list(dict.fromkeys(kept))[:MAX_WHY]
 
 
 def _rules(rules: Iterable[object]) -> list[str]:
@@ -157,11 +168,15 @@ class StepsLog:
         ms: dict[str, int],
         stale_why: str | None = None,
         map: dict[str, str] | None = None,
+        reasons: Iterable[object] = (),
     ) -> None:
         """vision-core: one computer-use action: the member, the gate, the client's answer and its timings;
-        v1.24: a `stale` refusal's closed sub-cause (`stale_why`, only when there is one)."""
+        v1.24: a `stale` refusal's closed sub-cause (`stale_why`, only when there is one); human 2026-12-26:
+        the gate's closed reason ids (`why`, only when there are any), so a false ask is diagnosable."""
         with contextlib.suppress(Rejected):
             why: dict[str, object] = {}
+            if gate_why := _why(reasons):
+                why["why"] = gate_why
             if stale_why is not None:
                 why["stale_why"] = _closed(stale_why, STALE_WHYS, "stale_why")
             if map is not None:  # v1.25: the route, the target's role and the judged effect (closed values)
