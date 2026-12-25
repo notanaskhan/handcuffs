@@ -32,6 +32,7 @@ class Sent:
     files: Any = None  # ADR 0079: a `files` step's FileOutcome (facts, listing, undo record)
     changed: bool | None = None  # ADR 0082: the client's "did the front window change" for a done step
     integration: Any = None  # ADR 0085: an `integration` step's IntegrationOutcome
+    stale_why: str | None = None  # v1.24: the client's closed sub-cause of a `stale` refusal
 
 
 async def deliver(acts: ActSender, done: Dispatched, replies: CuReplies, cursor: Point | None,
@@ -67,7 +68,9 @@ async def deliver(acts: ActSender, done: Dispatched, replies: CuReplies, cursor:
         body = answer.body
         acts.emit(_json({"event": "result", "action_id": action_id, "agent": agent, "status": body.status,
                           "reason": body.reason, "ms": body.ms}))  # fmt: skip
-        return Sent(body.status, body.reason, body.ms, body.files, body.changed, body.integration)
+        return Sent(
+            body.status, body.reason, body.ms, body.files, body.changed, body.integration, body.stale_why
+        )
     finally:
         replies.forget_input(agent, action_id)
 

@@ -31,6 +31,22 @@ public struct CuInput: Sendable {
 
     /// `before`: called once before the target check (ADR 0082's change snapshot, bounded to 150 ms).
     public func execute(_ passed0: CuChecks.Passed, before: ((Int32) -> Void)? = nil) -> Outcome {
+        noted(passed0, before: before).outcome
+    }
+
+    /// `execute`, with a `stale` refusal's sub-cause from the pre-post check (v1.24: the step log's `stale_why`).
+    public func noted(_ passed0: CuChecks.Passed, before: ((Int32) -> Void)? = nil) -> (
+        outcome: Outcome, staleWhy: StaleWhy?
+    ) {
+        var why: StaleWhy?
+        let outcome = run(passed0, before: before) { why = $0 }
+        if case .failure(.stale) = outcome { return (outcome, why) }
+        return (outcome, nil)
+    }
+
+    private func run(_ passed0: CuChecks.Passed, before: ((Int32) -> Void)?, why: (StaleWhy) -> Void)
+        -> Outcome
+    {
         let body = passed0.body
         if let refusal = held(passed0) { return .failure(refusal) }
         switch body.member {  // vision-p2: app-level routes act on the system, not one pid's element
@@ -50,7 +66,9 @@ public struct CuInput: Sendable {
         // click-identity (ADR 0082): the judged element found again; a click follows it to where it is now
         let passed: CuChecks.Passed
         switch guardTarget(passed0, pid: pid) {
-        case .failure(let refusal): return .failure(refusal)
+        case .failure(let refusal):
+            if let sub = refusal.why { why(sub) }
+            return .failure(refusal.reason)
         case .success(let moved): passed = moved
         }
         if movesFocus(passed, pid: pid), let refusal = waitForTypingPause(passed) { return .failure(refusal) }

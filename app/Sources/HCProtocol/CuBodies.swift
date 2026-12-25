@@ -355,6 +355,8 @@ public struct InputResultBody: Codable, Sendable, Equatable {
     public var actionId: String
     public var status: InputStatus
     @Nullable public var reason: InputReason?
+    /// v1.24: the `stale` refusal's sub-cause; nil for anything else or when unknown.
+    @Nullable public var staleWhy: StaleWhy?
     @Nullable public var ms: Int?
     /// v1.18 (ADR 0079): a `files` step's answer.
     @Nullable public var files: FileOutcome?
@@ -366,11 +368,12 @@ public struct InputResultBody: Codable, Sendable, Equatable {
 
     public init(
         actionId: String, status: InputStatus, reason: InputReason?, ms: Int?, files: FileOutcome? = nil,
-        changed: Bool? = nil, integration: IntegrationOutcome? = nil
+        changed: Bool? = nil, integration: IntegrationOutcome? = nil, staleWhy: StaleWhy? = nil
     ) {
         self.actionId = actionId
         self.status = status
         self.reason = status == .done ? nil : reason
+        self.staleWhy = status != .done && reason == .stale ? staleWhy : nil
         self.ms = ms
         self.files = files
         self.changed = changed

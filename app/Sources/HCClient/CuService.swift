@@ -80,7 +80,9 @@ public final class CuService: @unchecked Sendable {
             // ADR 0082: the front window's snapshot right before the post, then whether the step changed it
             let measured = CuChange.measured.contains(body.member)
             var before: CuSnapshot?
-            let outcome = input.execute(passed) { pid in if measured { before = self.world.snapshot(pid) } }
+            let (outcome, staleWhy) = input.noted(passed) { pid in
+                if measured { before = self.world.snapshot(pid) }
+            }
             let ms = Int(max(0, world.nowNs() - start) / 1_000_000)
             switch outcome {
             case .success:
@@ -95,7 +97,7 @@ public final class CuService: @unchecked Sendable {
                 ]
                 return InputResultBody(
                     actionId: body.actionId, status: refused.contains(reason) ? .refused : .failed,
-                    reason: reason, ms: refused.contains(reason) ? nil : ms)
+                    reason: reason, ms: refused.contains(reason) ? nil : ms, staleWhy: staleWhy)
             }
         }
     }

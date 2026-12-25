@@ -46,6 +46,10 @@ InputReason = Literal["stopped", "not_armed", "bad_ticket", "expired", "replayed
                       "private_mode", "wrong_app", "stale", "out_of_range", "secure_field", "user_active",
                       "unsupported", "failed", "gone", "private_window", "not_running", "off_limits",
                       "not_found", "exists", "no_access"]  # fmt: skip
+# v1.24: the client's sub-cause of a `stale` refusal (closed values only)
+StaleWhy = Literal["front_changed", "app_at_point", "fingerprint_unjudged", "judged_gone_no_twin",
+                   "twin_ambiguous", "facts_changed", "site_changed", "not_under", "moved",
+                   "focus_changed"]  # fmt: skip
 ScreenReason = Literal["private_mode", "denied_app", "no_permission", "failed", "stopped", "private_window"]
 HitReason = Literal["stale", "out_of_range", "private_mode", "denied_app", "stopped", "private_window"]
 Container = Literal["none", "sheet", "dialog", "popover"]
@@ -271,6 +275,7 @@ class InputResultBody(Wire):
     action_id: ActionId
     status: Literal["done", "failed", "refused"]
     reason: InputReason | None
+    stale_why: StaleWhy | None  # v1.24: why a `stale` refusal was stale (null otherwise or unknown)
     ms: Annotated[int, Field(ge=0, le=600000)] | None
     files: FileOutcome | None  # v1.18 (ADR 0079): a `files` step's answer
     integration: IntegrationOutcome | None  # v1.22 (ADR 0085): an `integration` step's answer

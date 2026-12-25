@@ -42,6 +42,10 @@ VIAS = frozenset({"press", "ancestor_press", "select", "show_menu", "pick", "foc
 REPLANS = frozenset({"stale", "failed", "declined", "changed", "not_opened", "no_actions"})
 ENDS = frozenset({"done", "partly", "could_not", "paused", "no_progress", "no_actions", "capped", "exit"})
 ROLES = frozenset({"fast", "planner", "recovery"})  # ADR 0086 (hc.providers.roles)
+# v1.24: the client's sub-cause of a `stale` refusal (hc.wire.cu.StaleWhy)
+STALE_WHYS = frozenset({"front_changed", "app_at_point", "fingerprint_unjudged", "judged_gone_no_twin",
+                        "twin_ambiguous", "facts_changed", "site_changed", "not_under", "moved",
+                        "focus_changed"})  # fmt: skip
 MAX_RULES = 8
 COUNT_MAX = 10**6
 
@@ -137,10 +141,13 @@ class StepsLog:
         status: str | None,
         reason: str | None,
         ms: dict[str, int],
+        stale_why: str | None = None,
     ) -> None:
-        """vision-core: one computer-use action: the member, the gate, the client's answer and its timings."""
+        """vision-core: one computer-use action: the member, the gate, the client's answer and its timings;
+        v1.24: a `stale` refusal's closed sub-cause (`stale_why`, only when there is one)."""
         with contextlib.suppress(Rejected):
-            self._write({"kind": "cu_step", "agent": _match(str(agent), _AGENT, "agent"),
+            why = {} if stale_why is None else {"stale_why": _closed(stale_why, STALE_WHYS, "stale_why")}
+            self._write({"kind": "cu_step", **why, "agent": _match(str(agent), _AGENT, "agent"),
                          "run": _match(run, _RUN, "run"), "step": _count(step, "step"),
                          "member": _match(member, _REASON, "member"), "gate": _closed(gate, GATE, "gate"),
                          "rules": _rules(rules),

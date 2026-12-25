@@ -197,3 +197,12 @@ Major version `v` lives in every message envelope (plan.md section 3). Additive 
   `audio_end{,--dropped}`; invalid `listen--stream-{string,missing}`, `audio_begin--{too-many-keyterms,
   keyterm-newline,agent-scoped}`, `audio_frame--{too-long,not-base64,negative-seq,text-field}`,
   `audio_end--dropped-missing`; every `listen` fixture carries `stream`.
+
+## v1.24 (stale sub-cause)
+- Lockstep minor 24 (`PROTOCOL_MINOR`, Swift `ProtocolVersion.minor`); golden `hello` / `hello_ok` carry `minor: 24`.
+- `input_result.stale_why` (required, null otherwise): why the client's pre-post check refused a step as `stale`,
+  closed values only: `front_changed`, `app_at_point`, `fingerprint_unjudged`, `judged_gone_no_twin`,
+  `twin_ambiguous`, `facts_changed`, `site_changed`, `not_under`, `moved`, `focus_changed`. The brain writes it to
+  the steps log's `cu_step` record (never screen text).
+- Fixtures: valid `input_result--refused-stale-why`; invalid `input_result--stale-why-unknown`; every
+  `input_result` fixture carries `stale_why`.

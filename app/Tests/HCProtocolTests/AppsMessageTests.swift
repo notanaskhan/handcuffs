@@ -61,7 +61,7 @@ import Testing
     }
 
     @Test func minorIsTwelve() {
-        #expect(ProtocolVersion.minor == 23)  // cloud speech v1.23 moved it on
+        #expect(ProtocolVersion.minor == 24)  // stale_why v1.24 moved it on
     }
 
     @Test func worstCaseMessageUnderFrameCap() throws {

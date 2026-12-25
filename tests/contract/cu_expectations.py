@@ -22,6 +22,8 @@ CU_EXPECTED: dict[str, tuple[tuple[str, str], tuple[str | int, ...]]] = {
     # v1.20 (ADR 0082): whether the step changed the front window, required (null for unknown)
     "input_result--changed-missing": (("required", "body"), ("body", "changed")),
     "input_result--changed-string": (("type", "body/changed"), ("body", "changed")),
+    # v1.24: the stale refusal's closed sub-cause
+    "input_result--stale-why-unknown": (("enum", "body/stale_why"), ("body", "stale_why")),
     # v1.18 (ADR 0079): the `files` member's closed args and answer
     "input--files-unknown-op": (("enum", "body/args/files/op"), ("body", "args", "files", "op")),
     "input--files-no-paths": (("minItems", "body/args/files/paths"), ("body", "args", "files", "paths")),
