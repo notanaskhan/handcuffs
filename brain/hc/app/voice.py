@@ -152,7 +152,7 @@ class VoiceRelay:
                 self._finishing = True
             # ADR 0083: a `listening` carries the mic's echo mode (the app's speaking guard follows it)
             listening = state == "listening"
-            speech = "cloud" if listening and self.streams(utt) else None  # ADR 0088 (app channel 1.16)
+            speech: Literal["cloud"] | None = "cloud" if listening and self.streams(utt) else None  # ADR 0088
             self._mic(Mic(id=utt, state=state, reason=None, echo=echo if listening else None, speech=speech))
 
     def blocks_task(self) -> bool:
