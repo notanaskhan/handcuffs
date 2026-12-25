@@ -84,9 +84,12 @@ enum CuWiring {
             // goes to it: Dock, banners, system prompts, floating panels), skipping our own windows (Phase A: the
             // client's and the menu-bar app's; screenshots leave them out too); the gate and the stale-click guard
             // then judge that window's app. Ours that may take the click are refused first (`ownCover`, CuInput).
+            // 2026-12-25: other apps' click-through windows above the normal layer are passed over (clickTarget)
             appAt: { point in
                 workspace.base.windowsFrontToBack().flatMap {
-                    OwnWindows.topOther(at: point, windows: $0, own: own.pids)
+                    OwnWindows.clickTarget(at: point, windows: $0, own: own.pids) {
+                        hitTest.ownerPID(x: point.x, y: point.y, timeout: readTimeout)
+                    }
                 }.flatMap { app($0.ownerPID) }
             },
             element: { pid, point in

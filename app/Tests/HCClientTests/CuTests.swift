@@ -183,11 +183,17 @@ struct CuTests {
         #expect(rig.sink.events.isEmpty)
     }
 
-    @Test func anotherAppUnderThePointIsStale() throws {
+    // 2026-12-25: another app's window that takes the click on top is `covered`; no window there is `stale`
+    @Test func anotherAppOnTopAtThePointIsCoveredAndNoWindowIsStale() throws {
         let rig = CuRig()
         rig.under = CuApp(pid: 7, bundleID: "com.other", name: "Other")
         #expect(
+            rig.run(try rig.message("left_click", args: ["point": ["x": 5, "y": 5]])).failureValue == .covered
+        )
+        rig.under = nil
+        #expect(
             rig.run(try rig.message("left_click", args: ["point": ["x": 5, "y": 5]])).failureValue == .stale)
+        #expect(rig.sink.events.isEmpty)
     }
 
     @Test func refusalsComeBeforeAnyEffect() throws {
@@ -355,7 +361,7 @@ struct CuSecurityPassTests {
         #expect(got.failureValue == .unsupported && rig.sink.events.isEmpty && rig.ledger.held.isEmpty)
     }
 
-    @Test func aDragEndingOnAnotherAppIsStale() throws {
+    @Test func aDragEndingOnAnotherAppIsRefused() throws {
         let rig = CuRig()
         var world = rig.world
         world.appAt = { point in
@@ -371,7 +377,7 @@ struct CuSecurityPassTests {
             Issue.record("checks refused")
             return
         }
-        #expect(CuInput(checks: checks, ledger: rig.ledger).execute(passed).failureValue == .stale)
+        #expect(CuInput(checks: checks, ledger: rig.ledger).execute(passed).failureValue == .covered)
         #expect(rig.sink.events.isEmpty)
     }
 }

@@ -36,6 +36,49 @@ struct OwnWindowsTests {
         #expect(OwnWindows.topOther(at: Self.point, windows: hidden, own: [])?.ownerPID == Self.chrome)
     }
 
+    // 2026-12-25 (live: a chat app's transparent layer-20 notification window over the right half of the screen)
+    static let chat: Int32 = 40
+    static let notifier = window(chat, layer: 20, x: 600, w: 400)  // alpha 1: the window list can't tell
+
+    @Test func aClickThroughWindowAboveTheNormalLayerIsPassedOverWhenTheHitTestSaysSo() {
+        var asked = 0
+        func target(_ list: [WindowFacts], hit: Int32?) -> Int32? {
+            OwnWindows.clickTarget(at: Self.point, windows: list, own: Self.own) {
+                asked += 1
+                return hit
+            }?.ownerPID
+        }
+        #expect(target([Self.notifier, Self.page], hit: Self.chrome) == Self.chrome)
+        // ours over it too (the cursor, the step column): handled as before, the click still reaches Chrome
+        #expect(
+            target([Self.cursor, Self.column, Self.notifier, Self.page], hit: Self.chrome) == Self.chrome)
+        // it takes clicks (the hit test answers its owner), or there is no answer: it blocks
+        #expect(target([Self.notifier, Self.page], hit: Self.chat) == Self.chat)
+        #expect(target([Self.notifier, Self.page], hit: nil) == Self.chat)
+        // the answer is ours (a card under the point): never used to pass over another app's window
+        #expect(target([Self.notifier, Self.card, Self.page], hit: Self.app) == Self.chat)
+        // the answered app has no window under the point: the window list wins
+        #expect(
+            target([Self.notifier, Self.window(Self.chrome, x: 0, w: 100)], hit: Self.chrome) == Self.chat)
+        asked = 0
+        // a normal (layer 0) window on top: the hit test isn't even asked
+        #expect(target([Self.window(Self.chat), Self.page], hit: Self.chrome) == Self.chat && asked == 0)
+        #expect(target([Self.page, Self.notifier], hit: Self.chat) == Self.chrome && asked == 0)
+    }
+
+    @Test func anOpaqueNormalWindowBetweenStillBlocks() {
+        let other: Int32 = 50
+        let list = [Self.notifier, Self.window(other), Self.page]
+        #expect(
+            OwnWindows.clickTarget(at: Self.point, windows: list, own: Self.own) { Self.chrome }?.ownerPID
+                == Self.chat)
+        // transparent (alpha 0) windows stay skipped without asking anything
+        let hidden = [Self.window(Self.chat, layer: 20, alpha: 0), Self.page]
+        #expect(
+            OwnWindows.clickTarget(at: Self.point, windows: hidden, own: Self.own) { nil }?.ownerPID
+                == Self.chrome)
+    }
+
     @Test func coverTellsAClickThroughColumnFromAWindowThatTakesClicks() {
         func cover(_ list: [WindowFacts]) -> OwnWindows.Cover {
             OwnWindows.cover(at: Self.point, windows: list, own: Self.own, selfPID: Self.me)

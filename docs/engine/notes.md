@@ -76,3 +76,15 @@
   A reflex press the gate denies, holds or the user declines ends the task with that answer (no planner retry).
   Map texts inside a text field, text area, search field or combo box (up to 8 levels), or with an unreadable
   ancestry, are never sent.
+- 2026-12-25, click point under click-through windows (branch click-point). A chat app's always-on-screen
+  notification window (layer 20, kCGWindowAlpha 1, full screen height over the right side) made the app-at-point
+  check answer that app, so clicks that really land in the page were refused `stale`. The window list has no
+  "ignores mouse" key and the alpha is 1, so `OwnWindows.clickTarget` asks the system-wide AX hit test
+  (`AXUIElementCopyElementAtPosition` on the system-wide element + `AXUIElementGetPid`, 0-70 ms) only when the
+  top window is above the normal layer, and takes its answer only when that app has a visible window under the
+  point and every window passed over is above layer 0 (no answer, ours, or a normal window between: the top
+  window wins). Live (self-made page, separate Chrome, self-made overlay): a clear `ignoresMouseEvents` window
+  at `.statusBar` over the page -> both clicks done (confirmed / noEffect as without it); an opaque `.floating`
+  window -> `covered`. Another app's window that takes the click on top is now `covered` (map and vision
+  paths); no window there stays `stale` (`app_at_point`). Not changed: the act path's pointer-click fallback
+  (`PointerAim.clear`) still uses the window list only.

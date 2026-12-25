@@ -6,8 +6,9 @@ import HCStop
 /// Phase A (general-agent.md § 7 last bullet; ADR 0068 amendment 2026-12-24): handcuffs' own windows (this
 /// client's cursor overlay, the menu-bar app's caption, step trail, cards, bars and settings windows) are never the
 /// user's app. Pure rules over the window server's front-to-back list (bounds and layers only):
-/// - `topOther`: the topmost visible window under a point that isn't ours. `appAt` (the hit-test and the
-///   stale-click guard) judges it, the same app the model saw: screenshots leave our windows out.
+/// - `topOther`: the topmost visible window under a point that isn't ours; `clickTarget` (what `appAt`, the
+///   hit-test and the stale-click guard, judges) passes over other apps' click-through windows above it, the
+///   same app the model saw: screenshots leave our windows out.
 /// - `cover`: whether one of ours sits over the point first, and what kind. This client's own windows (the cursor
 ///   overlay) never take clicks (`ignoresMouseEvents`, OverlayPanel). The app's step column sits at
 ///   `passThroughLayer` and is click-through unless the user's own pointer rests on it (HCAppCore's
@@ -36,6 +37,27 @@ public enum OwnWindows {
     public static func topOther(at point: InputPoint, windows: [WindowFacts], own: Set<Int32>) -> WindowFacts?
     {
         windows.first { !own.contains($0.ownerPID) && visible($0, point) }
+    }
+
+    /// 2026-12-25 (live: a chat app's always-on-screen, fully transparent notification window at layer 20 over
+    /// the right half of the screen made every click there `stale`): the window a click at `point` reaches, never
+    /// ours. It is `topOther`, except that windows above the normal layer the window server lets clicks through
+    /// (`ignoresMouseEvents`: no window-list key says so, and their kCGWindowAlpha is 1) are passed over.
+    /// `hitPID` is the owner of the system-wide AX hit test at the point (the window server's own hit test, which
+    /// skips click-through windows), read only when the top window is above the normal layer. Its answer is taken
+    /// only when that app has a visible window under the point and every window passed over to reach it is
+    /// above the normal layer; anything else (no answer, ours, a normal window in between) keeps `topOther`.
+    public static func clickTarget(
+        at point: InputPoint, windows: [WindowFacts], own: Set<Int32>, hitPID: () -> Int32?
+    ) -> WindowFacts? {
+        let others = windows.filter { !own.contains($0.ownerPID) && visible($0, point) }
+        guard let top = others.first else { return nil }
+        guard top.layer > 0, let hit = hitPID(), hit != top.ownerPID, !own.contains(hit) else { return top }
+        for window in others {
+            if window.ownerPID == hit { return window }
+            if window.layer <= 0 { return top }  // a normal window of a third app is in between
+        }
+        return top
     }
 
     /// Ours over `point`, above the first window that isn't: the strongest kind found. This client's own

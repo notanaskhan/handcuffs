@@ -277,7 +277,9 @@ struct MapActor {
     {
         if let refusal = input.held(passed) { return refusal }
         if world.ownCover(point) == .blocking { return .busy }
-        guard world.appAt(point)?.pid == pid else { return .stale }
+        // 2026-12-25: another app's window that takes the click is on top: `covered`, not `stale`
+        let owner = world.appAt(point)
+        guard owner?.pid == pid else { return owner == nil ? .stale : .covered }
         _ = world.warp(point)
         if world.ownCover(point) == .passThrough { world.sleepMs(CuInput.ownSettleMs) }
         guard world.ownCover(point) == OwnWindows.Cover.none else { return .busy }

@@ -47,6 +47,7 @@ UNCHANGED = "Screen unchanged."
 REASONS = {
     "stale": "Error: the element under this point changed; take a screenshot.",
     "out_of_range": "Error: that point is outside the screenshot.",
+    "covered": "Error: another app's window is on top at that point; nothing was clicked. Take a screenshot.",
     "user_active": "Paused: the user is using the Mac.",
     "busy": "Paused: the user is using the Mac.",
     "secure_field": "Not allowed: that is a password or secure field; the user must do it.",

@@ -134,6 +134,16 @@ final class MapRig: @unchecked Sendable {
         #expect(rig.cu.sink.events.isEmpty)
     }
 
+    // 2026-12-25: another app's window that takes the click on top is `covered`; no window there is `stale`
+    @Test func anotherAppsWindowOnTopIsCoveredAndNoWindowStale() throws {
+        let rig = MapRig()
+        rig.cu.under = CuApp(pid: 7, bundleID: "com.other", name: "Other")
+        #expect(try rig.act("click", "Continue", role: "AXButton").reason == .covered)
+        rig.cu.under = nil
+        #expect(try rig.act("click", "Continue", role: "AXButton").reason == .stale)
+        #expect(rig.cu.sink.events.isEmpty)
+    }
+
     @Test func nothingChangingIsNoEffectAndAnUnexpectedChangeIsUncertain() throws {
         let rig = MapRig()
         let none = try rig.act("click", "Continue", role: "AXButton")
