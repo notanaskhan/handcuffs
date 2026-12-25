@@ -47,6 +47,10 @@ InputReason = Literal["stopped", "not_armed", "bad_ticket", "expired", "replayed
                       "private_mode", "wrong_app", "stale", "out_of_range", "secure_field", "user_active",
                       "unsupported", "failed", "gone", "private_window", "not_running", "off_limits",
                       "not_found", "exists", "no_access", "covered", "disabled"]  # fmt: skip
+# v1.24: the client's sub-cause of a `stale` refusal (closed values only)
+StaleWhy = Literal["front_changed", "app_at_point", "fingerprint_unjudged", "judged_gone_no_twin",
+                   "twin_ambiguous", "facts_changed", "site_changed", "not_under", "moved",
+                   "focus_changed"]  # fmt: skip
 ScreenReason = Literal["private_mode", "denied_app", "no_permission", "failed", "stopped", "private_window"]
 HitReason = Literal["stale", "out_of_range", "private_mode", "denied_app", "stopped", "private_window"]
 Container = Literal["none", "sheet", "dialog", "popover"]
@@ -252,7 +256,7 @@ class InputArgs(Wire):
     mods: Mods | None
     files: FileArgs | None  # v1.18 (ADR 0079): member `files` only
     integration: IntegrationArgs | None  # v1.22 (ADR 0085): member `integration` only
-    map: MapActArgs | None  # v1.24 (live map): member `map_act` only
+    map: MapActArgs | None  # v1.25 (live map): member `map_act` only
 
 
 class InputBody(Wire):
@@ -273,10 +277,11 @@ class InputResultBody(Wire):
     action_id: ActionId
     status: Literal["done", "failed", "refused"]
     reason: InputReason | None
+    stale_why: StaleWhy | None  # v1.24: why a `stale` refusal was stale (null otherwise or unknown)
     ms: Annotated[int, Field(ge=0, le=600000)] | None
     files: FileOutcome | None  # v1.18 (ADR 0079): a `files` step's answer
     integration: IntegrationOutcome | None  # v1.22 (ADR 0085): an `integration` step's answer
-    map: MapOutcome | None  # v1.24: a `map_act` step's judged effect (null otherwise or when not acted)
+    map: MapOutcome | None  # v1.25: a `map_act` step's judged effect (null otherwise or when not acted)
     # v1.20 (ADR 0082): whether the front window's accessibility snapshot changed after a done pointer or key
     # step (null: unknown, not measured, or not done)
     changed: bool | None

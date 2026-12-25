@@ -3,7 +3,7 @@
 - wire directions, every type (F053 v1.5 adds bring_back, bring_back_done; F102 v1.7 listen,
   listen_status; F185 v1.9 task_cancel, task_cancelled; F191 v1.12 apps, apps_result;
   vision-core v1.15 screen, hit_test, input and their results; ADR 0088 v1.23 audio_begin, audio_frame,
-  audio_end; v1.24 map, map_result): who may ever send
+  audio_end; v1.25 map, map_result): who may ever send
   each type. `heartbeat` is the only type in both. These are what the plan table states;
   tests/contract/test_directions.py holds them equal to the plan and to Swift's
   `HCMessageType.clientToBrain` / `.brainToClient`.

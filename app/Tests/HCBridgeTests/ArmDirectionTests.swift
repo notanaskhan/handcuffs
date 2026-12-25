@@ -9,7 +9,7 @@ import Testing
 @Suite struct ArmDirectionTests {
     @Test func wireDirectionsCoverEveryTypeAndMeetOnlyAtHeartbeat() {
         let all = Set(HCMessageType.allCases)
-        // F053 v1.5 (+2), F102 v1.7 (+2), F185 v1.9 (+2), F191 v1.12 (+2), vision-core v1.15 (+6), cloud speech v1.23 (+3), live map v1.24 (+2)
+        // F053 v1.5 (+2), F102 v1.7 (+2), F185 v1.9 (+2), F191 v1.12 (+2), vision-core v1.15 (+6), cloud speech v1.23 (+3), live map v1.25 (+2)
         #expect(all.count == 40)
         #expect(HCMessageType.brainToClient.contains(.apps) && !HCMessageType.clientToBrain.contains(.apps))
         #expect(HCMessageType.clientToBrain.contains(.appsResult))
@@ -88,7 +88,7 @@ import Testing
     }
 
     @Test func helloCarriesTheLockstepMinorAndListsArmResult() async throws {
-        #expect(ProtocolVersion.minor == 24)
+        #expect(ProtocolVersion.minor == 25)
         let (fd, peer) = makeSocketPair()
         let bridge = Bridge(connectedFD: fd, options: Recorder().options(clock: FakeClock()))
         async let started: Void = bridge.start()
@@ -117,7 +117,7 @@ import Testing
             }
         }
         _ = await peer.readLine()
-        peer.write(Fixture.helloOk().replacingOccurrences(of: #""minor":24"#, with: "\"minor\":\(minor)"))
+        peer.write(Fixture.helloOk().replacingOccurrences(of: #""minor":25"#, with: "\"minor\":\(minor)"))
         #expect(await task.value == .versionMismatch)
         #expect(bridge.ticketKey() == nil)
     }

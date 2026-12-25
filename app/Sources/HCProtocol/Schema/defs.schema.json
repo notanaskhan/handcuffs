@@ -3208,6 +3208,7 @@
         "files",
         "changed",
         "integration",
+        "stale_why",
         "map"
       ],
       "properties": {
@@ -3274,6 +3275,28 @@
           "anyOf": [
             {
               "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "stale_why": {
+          "anyOf": [
+            {
+              "type": "string",
+              "enum": [
+                "front_changed",
+                "app_at_point",
+                "fingerprint_unjudged",
+                "judged_gone_no_twin",
+                "twin_ambiguous",
+                "facts_changed",
+                "site_changed",
+                "not_under",
+                "moved",
+                "focus_changed"
+              ]
             },
             {
               "type": "null"

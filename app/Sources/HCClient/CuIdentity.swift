@@ -1,6 +1,7 @@
 import Foundation
 import HCAccess
 import HCInput
+import HCProtocol
 
 /// One element of the hit chain: the element, its role and label (security pass HIGH 1).
 public struct CuLink: Sendable, Equatable {
@@ -45,21 +46,28 @@ public enum CuIdentity {
     enum Attempt: Equatable {
         case found(InputPoint)
         case ambiguous
-        case missing
+        case missing(StaleWhy)
     }
 
-    /// Where to post a pointer member for `judged`, or nil (`stale`).
+    /// Where to post, or the `stale` refusal's sub-cause (v1.24).
+    enum Located: Equatable {
+        case at(InputPoint)
+        case stale(StaleWhy)
+    }
+
+    /// Where to post a pointer member for `judged`, or why it is `stale`.
     static func locate(_ judged: CuElement, pid: Int32, point: InputPoint, move: Bool, world: CuWorld)
-        -> InputPoint?
+        -> Located
     {
         var waited = 0
         while true {
+            let why: StaleWhy
             switch attempt(judged, pid: pid, point: point, move: move, world: world) {
-            case .found(let at): return at
-            case .ambiguous: return nil
-            case .missing: break
+            case .found(let at): return .at(at)
+            case .ambiguous: return .stale(.twinAmbiguous)
+            case .missing(let w): why = w
             }
-            if waited >= waitMs { return nil }
+            if waited >= waitMs { return .stale(why) }
             world.sleepMs(stepMs)
             waited += stepMs
         }
@@ -72,22 +80,71 @@ public enum CuIdentity {
         let chain = world.chain(pid, point)
         // (a) the same element: only it may be clicked while it exists (a twin never stands in for it)
         if let node = judged.node, let same = found.first(where: { $0.node == node }) {
-            guard sameFacts(judged, same) else { return .missing }
+            if let why = factsWhy(judged, same) { return .missing(why) }
             if under(node, chain, inside: judged.inside) { return .found(point) }
             guard move, let frame = same.frame, let old = judged.frame, near(frame, old, twin: false) else {
-                return .missing
+                return .missing(chain.contains { $0.node == node } ? .notUnder : .moved)
             }
             let centre = InputPoint(x: frame.x + frame.width / 2, y: frame.y + frame.height / 2)
-            return under(node, world.chain(pid, centre), inside: judged.inside) ? .found(centre) : .missing
+            return under(node, world.chain(pid, centre), inside: judged.inside)
+                ? .found(centre) : .missing(.notUnder)
         }
         // (b) one twin: same parent instance, within `nearPt` of the judged frame
         let twins = found.filter { $0.node != nil && $0.node != judged.node && twin(judged, $0) }
         guard twins.count <= 1 else { return .ambiguous }
-        guard let one = twins.first, let node = one.node, let frame = one.frame else { return .missing }
-        if contains(frame, point) { return under(node, chain) ? .found(point) : .missing }
-        guard move else { return .missing }
+        // (c) 2026-12-25 (live: a page re-rendered its result cards, judged node and parent both gone): one
+        // re-rendered replacement in the same place
+        let one: CuElement
+        if let first = twins.first {
+            one = first
+        } else {
+            switch replacement(judged, found) {
+            case .some(.some(let r)): one = r
+            case .some(.none): return .ambiguous
+            case .none: return .missing(.judgedGoneNoTwin)
+            }
+        }
+        guard let node = one.node, let frame = one.frame else { return .missing(.judgedGoneNoTwin) }
+        if contains(frame, point) { return under(node, chain) ? .found(point) : .missing(.notUnder) }
+        guard move else { return .missing(.moved) }
         let centre = InputPoint(x: frame.x + frame.width / 2, y: frame.y + frame.height / 2)
-        return under(node, world.chain(pid, centre)) ? .found(centre) : .missing
+        return under(node, world.chain(pid, centre)) ? .found(centre) : .missing(.notUnder)
+    }
+
+    /// (c)'s tolerance: every edge within this of the judged frame (the same place, not a neighbour).
+    static let samePlacePt = 4.0
+
+    /// (c) The judged element is gone (unreadable: a page re-rendered it, replacing it and often its parent).
+    /// One element with its role, non-empty label (`labelsMatch`), window, host, container and nearby label,
+    /// (required: never a row slid into its place) whose frame is within `samePlacePt` of the judged frame on
+    /// every edge, stands in for it when it is the
+    /// only same-role, same-label element overlapping the judged frame (another row's identical button is
+    /// elsewhere, so it never matches). nil: none; `.some(nil)`: ambiguous. A control revealed inside it is
+    /// still refused by `under`.
+    static func replacement(_ judged: CuElement, _ found: [CuElement]) -> CuElement?? {
+        // security (HIGH 2): a row removed lets the next row's identical control slide into the same place; only
+        // the row's own name (`near`, read at judge time and unchanged) tells a re-render from that slide
+        guard judged.node != nil, nonEmpty(judged.near), let old = judged.frame, usable(old) else {
+            return nil
+        }
+        let kin = found.filter { $0.node != nil && $0.node != judged.node && sameKind(judged, $0) }
+        let overlapping = kin.filter { $0.frame.map { overlaps($0, old) } ?? false }
+        let same = overlapping.filter { now in
+            guard let f = now.frame, usable(f) else { return false }
+            let close =
+                abs(f.x - old.x) <= samePlacePt && abs(f.y - old.y) <= samePlacePt
+                && abs((f.x + f.width) - (old.x + old.width)) <= samePlacePt
+                && abs((f.y + f.height) - (old.y + old.height)) <= samePlacePt
+            return close && clean(judged.near) == clean(now.near)
+        }
+        guard !same.isEmpty else { return nil }
+        guard same.count == 1, overlapping.count == 1 else { return .some(nil) }
+        return .some(same[0])
+    }
+
+    static func overlaps(_ a: AXRect, _ b: AXRect) -> Bool {
+        usable(a) && a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height
+            && b.y < a.y + a.height
     }
 
     /// Security pass HIGH 1: elements that may sit between the hit and the judged element (text, an image,
@@ -141,6 +198,12 @@ public enum CuIdentity {
 
     /// Same role, label (`labelsMatch`; both may be empty), host and modal container; the window too when both
     /// are known.
+    /// Why (a)'s same element no longer counts, or nil when its facts hold.
+    static func factsWhy(_ judged: CuElement, _ now: CuElement) -> StaleWhy? {
+        if sameFacts(judged, now) { return nil }
+        return judged.site != now.site ? .siteChanged : .factsChanged
+    }
+
     static func sameFacts(_ judged: CuElement, _ now: CuElement) -> Bool {
         guard judged.role == now.role, labelsMatch(judged.label, now.label), judged.site == now.site,
             judged.ancestry?.container == now.ancestry?.container

@@ -131,15 +131,16 @@ class CuLink:
             assert reference_verify(self.key, json.loads(dump(message))), "the input's ticket must verify"
             assert parse(dump(message)) == message
             got = self.inputs.pop(0) if self.inputs else ("done", None)
-            # ADR 0079: a third item is a `files` step's outcome; ADR 0082: a fourth is `changed`
-            status, reason, files, changed = (*got, None, None)[:4]
+            # ADR 0079: a third item is a `files` step's outcome; ADR 0082: a fourth is `changed`; v1.24: a
+            # fifth is the stale refusal's `stale_why`
+            status, reason, files, changed, stale_why = (*got, None, None, None)[:5]
             # ADR 0085: a third item that is an IntegrationOutcome is an `integration` step's answer
             integration = files if isinstance(files, IntegrationOutcome) else None
             mapped = files if isinstance(files, MapOutcome) else None  # v1.24: a `map_act` step's answer
             files = None if integration is not None or mapped is not None else files
             body = InputResultBody(action_id=message.body.action_id, status=status, reason=reason,  # type: ignore[arg-type]
                                    ms=3, files=files, changed=changed, integration=integration,
-                                   map=mapped)  # fmt: skip
+                                   stale_why=stale_why, map=mapped)  # fmt: skip
             self.inbox.cu.deliver(InputResult(v=1, id="msg_inputres0001", agent=message.agent, ts_ns=1,
                                               type="input_result", body=body))  # fmt: skip
 

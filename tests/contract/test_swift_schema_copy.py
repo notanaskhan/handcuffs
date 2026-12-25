@@ -16,7 +16,7 @@ def test_swift_schema_copy_has_the_same_files() -> None:
     assert sorted(_files(COPY)) == sorted(_files(SOURCE))
     assert (
         len(_files(SOURCE)) == 43
-    )  # F053 v1.5, F102 v1.7, F185 v1.9, F191 v1.12: two each; v1.15 six; v1.23 three; v1.24 two
+    )  # F053 v1.5, F102 v1.7, F185 v1.9, F191 v1.12: two each; v1.15 six; v1.23 three; v1.25 two
 
 
 def test_swift_schema_copy_is_byte_identical() -> None:

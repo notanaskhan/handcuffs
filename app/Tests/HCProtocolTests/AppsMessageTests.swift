@@ -61,7 +61,7 @@ import Testing
     }
 
     @Test func minorIsTwelve() {
-        #expect(ProtocolVersion.minor == 24)  // live map v1.24 moved it on
+        #expect(ProtocolVersion.minor == 25)  // live map v1.25 moved it on
     }
 
     @Test func worstCaseMessageUnderFrameCap() throws {

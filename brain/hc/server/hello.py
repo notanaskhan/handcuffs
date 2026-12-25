@@ -17,7 +17,7 @@ from hc.wire.common import SESSION_AGENT
 from hc.wire.session import HelloErrBody, HelloOkBody, TypeName
 
 PROTOCOL_MAJOR = 1
-PROTOCOL_MINOR = 24  # lockstep with the client (F136): brain and client ship together; minors must match
+PROTOCOL_MINOR = 25  # lockstep with the client (F136): brain and client ship together; minors must match
 ErrCode = Literal["version_mismatch", "bad_token", "malformed", "internal", "test_client"]
 CANNED: dict[ErrCode, str] = {
     "version_mismatch": "protocol version not supported",

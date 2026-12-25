@@ -16,9 +16,12 @@ import Foundation
 ///   "cancel" alone reach the menu's Stop (only while a task is pending), "stop listening" turns the mode off,
 ///   filler and single words are ignored. Then the next utterance starts (`listen{start}`, a fresh id and a fresh
 ///   recognizer session in the client). The mode ends on a second press (what was heard so far is still sent),
-///   "stop listening", a Stop, the tree's end, a refusal or failure, a closed bar, the watchdog, the Mac locking
-///   or sleeping (`systemSuspended`; never turned back on by itself), or `maxQuickEnds` utterances in a row that
-///   end at once with no words. No time limit and no wake word (ADR 0068 amendment 2026-12-24): while a task runs
+///   "stop listening", a Stop (spoken, the menu's or double Esc: the tree ends; ADR 0068), the watchdog, the Mac
+///   locking or sleeping (`systemSuspended`; never turned back on by itself), the microphone permission or
+///   Private mode refusing, or `maxQuickEnds` utterances in a row that end at once with no words. Never on a
+///   task's end, whatever it was (human 2026-12-25, PTTResume.swift): a failed, refused or errored task, a
+///   closed bar, a target app that quit, a tree that ended without a Stop (it resumes on the next one), a speech
+///   failure (retried, bounded by `maxQuickEnds`) or Atlas's voice never reporting its end. No time limit and no wake word (ADR 0068 amendment 2026-12-24): while a task runs
 ///   everything said joins it as a follow-up; after it ends, the next request carries it (the brain's carry
 ///   window decides). Esc (the client's) cancels only the utterance in progress; listening goes on. A press
 ///   within `repeatGap` of the mode's start is the same press; a press while Atlas speaks only stops the speech.
@@ -49,7 +52,10 @@ public final class PTTModel: @unchecked Sendable {
     var submitted = false  // the active id's final went to the bar
     /// v0.2 spoken answers (PTTSpeak.swift): Atlas is speaking; every transcript is dropped meanwhile.
     public internal(set) var speaking = false {
-        didSet { if speaking != oldValue { onSpeaking?(speaking) } }
+        didSet {
+            if !speaking { disarmSpeechGuard() }
+            if speaking != oldValue { onSpeaking?(speaking) }
+        }
     }
     /// App channel 1.15 (ADR 0086): told each time Atlas's voice starts or ends (the wiring sends `speaking{on}`
     /// so the brain acts on no partial speech while Atlas talks).
@@ -86,6 +92,16 @@ public final class PTTModel: @unchecked Sendable {
     public static let hintSeconds = 3.0
     public static let pauseHintSeconds = 6.0
     private var startedAt: Double?
+    /// The bundle id the last utterance was started for: the next one's when the target can't be used any more
+    /// (`listen.app` only warms the route; every submit checks the target again).
+    var listenApp: String?
+    /// PTTResume: the tree ended without a Stop while listening was on; the next ready tree reopens the mic.
+    var resumeOnReady = false
+    /// The open utterance is the mode's first (a refusal of it is the press's own: no retry).
+    var firstOfMode = false
+    /// PTTSpeak: ends `speaking` if the speaker never reports its end.
+    var speechGuard: Cancellable?
+    var speechGuardGeneration = 0
     /// When the active utterance was opened (PTTCard: only one opened after a question may answer it).
     var utteranceStartedAt: Double? { activeID == nil ? nil : startedAt }
     var heardWords = false
@@ -150,6 +166,7 @@ public final class PTTModel: @unchecked Sendable {
             let effects = start(captured: captured)
             if case .opening = phase {
                 handsFree = true
+                firstOfMode = true
                 turnedOff = false
                 quickEnds = 0
                 modeStartedAt = now()
@@ -182,11 +199,11 @@ public final class PTTModel: @unchecked Sendable {
         bar.voiceHint = nil
         // F185 (Rev 2 R14): set after the clear above, so the replace notice stays visible.
         if bar.decision == .replace { bar.notice = AppText.replaceNotice }
-        return open(target)
+        return open(target.bundleID)
     }
 
     /// A fresh utterance: new id, nothing heard yet.
-    private func open(_ target: TaskApp) -> [TaskBarModel.Effect] {
+    func open(_ app: String) -> [TaskBarModel.Effect] {
         let id = ids.next()
         cancelled = false
         submitted = false
@@ -198,14 +215,19 @@ public final class PTTModel: @unchecked Sendable {
         phase = .opening(id)
         startedAt = now()
         watch(PTTWatchdog.startWindow)
-        return [.send(.listen(id: id, op: .start, app: target.bundleID))]
+        listenApp = app
+        return [.send(.listen(id: id, op: .start, app: app))]
     }
 
     /// Hands-free: after an utterance ended, the next one. The submit rule is checked at each submit, not here;
-    /// the microphone and the target are checked again (a refusal turns the mode off).
+    /// the microphone is checked again (a refusal turns the mode off). The target never turns it off (human
+    /// 2026-12-25: a task that failed or quit its app left listening off): an unusable one is recaptured from the
+    /// frontmost app, else the last utterance's app is used; the submit checks the target again.
     func next() -> [TaskBarModel.Effect] {
         let quick = startedAt.map { now() - $0 < Self.quickEndSeconds } ?? true
-        quickEnds = quick && !heardWords && !submitted ? quickEnds + 1 : 0
+        // an utterance this app cancelled itself (Atlas started talking, a card's question ended) is no sign of
+        // a client that ends everything at once: it neither counts nor resets the run
+        if !cancelled { quickEnds = quick && !heardWords && !submitted ? quickEnds + 1 : 0 }
         if quickEnds >= Self.maxQuickEnds {
             modeOff()
             hint(AppText.voiceFailed)
@@ -215,12 +237,15 @@ public final class PTTModel: @unchecked Sendable {
             modeOff()
             return show(AppText.microphoneOff, captured: bar.target)
         }
-        guard let target = bar.target, bar.targetUsable else {
+        firstOfMode = false
+        if !bar.targetUsable { bar.recaptureVoiceTarget() }
+        guard let app = (bar.targetUsable ? bar.target?.bundleID : nil) ?? listenApp ?? bar.target?.bundleID
+        else {
             modeOff()
             hint(AppText.noTarget)
             return []
         }
-        return open(target)
+        return open(app)
     }
 
     /// The second press (or "stop listening" said while an utterance is open): the mode ends; an utterance in
@@ -243,6 +268,7 @@ public final class PTTModel: @unchecked Sendable {
         disarmSettle()
         handsFree = false
         modeStartedAt = nil
+        resumeOnReady = false
     }
 
     func hint(_ text: String) {
@@ -274,9 +300,10 @@ public final class PTTModel: @unchecked Sendable {
     }
 
     /// Closing the bar while an utterance is active (Rev 2 R13): cancel it; its final is never submitted.
+    /// Hands-free: the bar is not the switch (a "Try again" bar, a refusal's bar, or a Live submit closing it):
+    /// only that utterance is cancelled; listening goes on with a fresh one.
     public func barClosed() -> [TaskBarModel.Effect] {
-        modeOff()
-        return cancelActive()
+        cancelActive()
     }
 
     func cancelActive() -> [TaskBarModel.Effect] {
@@ -287,17 +314,21 @@ public final class PTTModel: @unchecked Sendable {
         return [.send(.listen(id: id, op: .cancel, app: nil))]
     }
 
-    /// The host refused a `listen` line (no tree, or its outbox is full).
+    /// The host refused a `listen` line (no tree, or its outbox is full). Hands-free while the tree is being
+    /// replaced (not ready): the next ready tree reopens the mic (PTTResume).
     public func sendFailed(_ message: AppChannelCodec.AppMessage) -> [TaskBarModel.Effect] {
         guard case .listen(let id, .start, _) = message, activeID == id else { return [] }
+        if handsFree, awaitTree() { return [] }
         modeOff()
         finish(notice: AppText.busyRetry)
         return []
     }
 
-    /// The tree is gone: its client (and its mic) with it.
-    public func treeEnded() -> [TaskBarModel.Effect] {
-        modeOff()
+    /// The tree is gone: its client (and its mic) with it. A Stop (`stopped`: the menu's, a spoken one, double
+    /// Esc, the watchdog's) turns listening off (ADR 0068); any other end (a crash, a lost client, an error)
+    /// keeps it on and the next ready tree reopens the mic (PTTResume).
+    public func treeEnded(stopped: Bool = true) -> [TaskBarModel.Effect] {
+        if stopped || !handsFree { modeOff() } else { resumeOnReady = true }
         unwatch()
         phase = .idle
         bar.heard = nil

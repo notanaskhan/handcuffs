@@ -1,4 +1,4 @@
-"""Live map bodies (protocol v1.24, docs/engine/plan.md § 3 and § 10): `map` asks the client for the front
+"""Live map bodies (protocol v1.25, docs/engine/plan.md § 3 and § 10): `map` asks the client for the front
 app's current list of things on screen (read-only, no ticket, like `hit_test`); `map_result` is that list,
 compact and capped at 300 elements. A map action is the ticketed `input` member `map_act` (its args in
 `MapActArgs`) and its answer `input_result.map` (`MapOutcome`).

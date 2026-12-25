@@ -357,11 +357,11 @@ import Testing
         rig.bar.driver.perform(rig.bar.model.open(captured: nil))  // the typed bar, open while listening
         rig.bar.driver.perform(rig.bar.model.escape())
         #expect(rig.listens.last == .listen(id: Self.first, op: .cancel, app: nil))
-        rig.release()
-        #expect(rig.listens.count == 2)  // no `end` after the cancel
         rig.heard("click Increment", final: true)
         rig.mic(.cancelled)
-        #expect(rig.tasks.isEmpty && rig.ptt.indicator == .off)
+        #expect(rig.tasks.isEmpty)
+        // hands-free (human 2026-12-25): the bar is not the switch; listening goes on with a fresh utterance
+        #expect(rig.ptt.handsFree && rig.listens.count == 3 && rig.listens.last == Self.start(2))
     }
 
     // --- ids ---------------------------------------------------------------------------------------------------

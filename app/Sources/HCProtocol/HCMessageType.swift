@@ -42,7 +42,7 @@ public enum HCMessageType: String, Codable, Sendable, CaseIterable {
     case hitResult = "hit_result"
     case input
     case inputResult = "input_result"
-    // live map (v1.24)
+    // live map (v1.25)
     case map
     case mapResult = "map_result"
 }

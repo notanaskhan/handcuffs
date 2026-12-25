@@ -23,7 +23,7 @@ TypeName = Literal[
     "transcript", "audio_begin", "audio_frame", "audio_end", "heartbeat", "task_cancel", "task_cancelled",
     "apps", "apps_result",
     "screen", "screen_result", "hit_test", "hit_result", "input", "input_result",  # vision-core v1.15
-    "map", "map_result",  # live map v1.24
+    "map", "map_result",  # live map v1.25
 ]  # fmt: skip
 Permission = Literal["granted", "denied", "not_determined"]
 Capability = Literal["ax", "image", "input", "stop_tap", "overlay", "on_device_stt", "test_harness"]

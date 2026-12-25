@@ -1,6 +1,6 @@
 import Foundation
 
-// v1.24 live map (docs/engine/plan.md § 3, § 10). Labels and titles are untrusted page text; no element ever
+// v1.25 live map (docs/engine/plan.md § 3, § 10). Labels and titles are untrusted page text; no element ever
 // carries a value (sensitive or not).
 
 /// brain → client: the front app's current map. `text`: pass B (a named search); `boxes`: pass C.

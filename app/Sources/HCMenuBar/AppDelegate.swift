@@ -59,6 +59,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                     self?.graphite?.snapshot(snapshot)
                     self?.live?.snapshot(snapshot)
                     self?.onboarding?.snapshot(snapshot)
+                    self?.ptt?.snapshot(snapshot)  // after the bar's: a tree listening waits for is ready
                     self?.setup?.refresh()
                     self?.render()
                 }
@@ -116,7 +117,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 graphite?.task(event)  // first: it reads the event before the bar forgets the task
                 onboarding?.task(event)
                 taskBar?.task(event)
-                if case .treeEnded = event { ptt?.treeEnded() }
+                if case .treeEnded(let reason, let stopIssued) = event {
+                    ptt?.treeEnded(reason, stopIssued: stopIssued)
+                }
                 if case .brain(.result(let r)) = event { ptt?.result(r) }  // v0.2 spoken answers
             }
         }

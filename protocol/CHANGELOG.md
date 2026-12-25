@@ -198,8 +198,17 @@ Major version `v` lives in every message envelope (plan.md section 3). Additive 
   keyterm-newline,agent-scoped}`, `audio_frame--{too-long,not-base64,negative-seq,text-field}`,
   `audio_end--dropped-missing`; every `listen` fixture carries `stream`.
 
-## v1.24 (live map, docs/engine/plan.md § 10)
+## v1.24 (stale sub-cause)
 - Lockstep minor 24 (`PROTOCOL_MINOR`, Swift `ProtocolVersion.minor`); golden `hello` / `hello_ok` carry `minor: 24`.
+- `input_result.stale_why` (required, null otherwise): why the client's pre-post check refused a step as `stale`,
+  closed values only: `front_changed`, `app_at_point`, `fingerprint_unjudged`, `judged_gone_no_twin`,
+  `twin_ambiguous`, `facts_changed`, `site_changed`, `not_under`, `moved`, `focus_changed`. The brain writes it to
+  the steps log's `cu_step` record (never screen text).
+- Fixtures: valid `input_result--refused-stale-why`; invalid `input_result--stale-why-unknown`; every
+  `input_result` fixture carries `stale_why`.
+
+## v1.25 (live map, docs/engine/plan.md § 10)
+- Lockstep minor 25 (`PROTOCOL_MINOR`, Swift `ProtocolVersion.minor`); golden `hello` / `hello_ok` carry `minor: 25`.
 - New agent-scoped types `map` (B→C) `{text: 1–120 chars | null (pass B: named search), boxes (pass C: plain
   clickable boxes)}` and `map_result` (C→B) `{reply_to, status: ok | not_ready | no_web_content | refused, reason
   (iff refused), map_version, fingerprint "mfp_…", app, site (host), title ≤ 200, stale, truncated, ms, elements

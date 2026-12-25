@@ -4,6 +4,7 @@ a field holding any free text (a label, value, URL, title, model or transcript t
 import json
 import stat
 from pathlib import Path
+from typing import get_args
 
 import pytest
 
@@ -13,6 +14,7 @@ from hc.core.ids import AgentId, TurnId
 from hc.telemetry import steps_log
 from hc.telemetry.steps_log import StepsLog
 from hc.telemetry.timing import TimingLog
+from hc.wire.cu import StaleWhy
 
 AGENT = AgentId("agt_cli")
 TURN = TurnId("trn_abc123")
@@ -131,3 +133,18 @@ def test_cu_end_names_the_model_role_from_its_closed_set(tmp_path: Path, role: s
     log.close()
     [named, plain] = lines(tmp_path)
     assert named["role"] == role and named["early_ms"] == 300 and "role" not in plain
+
+
+def test_cu_step_names_a_stale_refusals_sub_cause_from_its_closed_set(tmp_path: Path) -> None:
+    """v1.24: the client's `stale_why`; anything else writes nothing, and no sub-cause writes no key."""
+    log = StepsLog(tmp_path, FakeClock())
+    step = {"agent": AGENT, "run": RUN, "step": 1, "member": "left_click", "gate": "allow", "rules": (),
+            "status": "refused", "reason": "stale", "ms": {"hit": 3, "act": 0}}  # fmt: skip
+    log.cu_step(**step, stale_why="judged_gone_no_twin")
+    for text in FREE_TEXT:
+        log.cu_step(**step, stale_why=text)
+    log.cu_step(**step)
+    log.close()
+    [named, plain] = lines(tmp_path)
+    assert named["stale_why"] == "judged_gone_no_twin" and "stale_why" not in plain
+    assert set(get_args(StaleWhy)) == steps_log.STALE_WHYS

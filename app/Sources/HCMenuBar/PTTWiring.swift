@@ -99,9 +99,17 @@ final class PTTWiring {
 
     func voice(_ message: AppChannelCodec.BrainMessage) { apply(model.voice(message)) }
 
-    func treeEnded() {
+    /// The tree is gone. A Stop turns listening off; any other end keeps it on until the next tree is ready
+    /// (PTTResume).
+    func treeEnded(_ reason: AppChannelCodec.EndReason?, stopIssued: Bool) {
         speaker.stop()
-        apply(model.treeEnded())
+        apply(model.treeEnded(stopped: stopIssued || reason == .stopped))
+    }
+
+    /// Every host snapshot: a tree listening waits for is ready (PTTResume).
+    func snapshot(_ snapshot: SessionHost.Snapshot) {
+        let effects = model.hostChanged(snapshot.phase)
+        if !effects.isEmpty { apply(effects) }
     }
 
     /// A menu choice. An utterance in progress keeps going (Esc or the end of speech still end it).

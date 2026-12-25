@@ -327,7 +327,7 @@ class Runner:
         self.last_sent = sent
         self.posted += 1
         send_hold.spend(self.session, done, sent.status)  # re-check MEDIUM: any posted send spends
-        self._log(cu, done, sent.status, sent.reason, hit_ms, sent.ms or 0)
+        self._log(cu, done, sent.status, sent.reason, hit_ms, sent.ms or 0, sent.stale_why)
         if sent.status == "done":
             self.state.last = cu.name
             if (unsure := unchanged.after(self.state, cu.name, done.decision, sent.changed)) is not None:
@@ -362,13 +362,13 @@ class Runner:
         return approved
 
     def _log(self, cu: CuAction, done: Dispatched, status: str, reason: str | None, hit_ms: int,
-             act_ms: int) -> None:  # fmt: skip
+             act_ms: int, stale_why: str | None = None) -> None:  # fmt: skip
         log = self.diag
         if log is None or done.decision is None:
             return
         log.cu_step(agent=self.session.agent.id, run=self.run_id, step=self.state.steps, member=cu.name,
                     gate=done.decision.outcome.value, rules=done.decision.rule_ids, status=status,
-                    reason=reason,
+                    reason=reason, stale_why=stale_why,
                     ms={"hit": hit_ms, "act": act_ms})  # fmt: skip
 
 
