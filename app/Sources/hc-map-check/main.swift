@@ -1,5 +1,6 @@
 import Foundation
-import HCClient
+
+@testable import HCClient
 
 // Live map smoke on a self-made target (tools/engine_smoke.sh). Usage:
 //   hc-map-check <pid> [--boxes] [kind:expect:label[:text]]...

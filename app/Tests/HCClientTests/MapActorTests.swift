@@ -38,7 +38,7 @@ final class MapRig: @unchecked Sendable {
         let clock = clock
         return MapActor(
             input: input, store: store, ax: ax, verifier: MapVerifier(ax: ax, reader: reader),
-            hitAt: { _, x, y in ax.elementAt(mn(1), x: x, y: y) }, nowMs: { clock.now })
+            hitAt: { _, x, y in ax.elementAt(x: x, y: y) }, nowMs: { clock.now })
     }
 
     func judgedNear(_ id: Int) -> String? { store.current(CuRig.pid)?.element(id)?.near }

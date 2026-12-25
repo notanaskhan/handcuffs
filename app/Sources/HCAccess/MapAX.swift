@@ -81,8 +81,6 @@ public protocol MapAX: Sendable {
         -> [AXNode]?
     /// The app's focused element.
     func focused(_ app: AXNode) -> AXNode?
-    /// `AXUIElementCopyElementAtPosition` on the app, in global points.
-    func elementAt(_ app: AXNode, x: Double, y: Double) -> AXNode?
     /// The web area's page load progress (0...1) when the app reports one.
     func loadingProgress(_ area: AXNode) -> Double?
 }

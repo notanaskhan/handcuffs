@@ -50,6 +50,8 @@ struct PointerGuardrailTests {
         // vision-core: the computer-use input moves the pointer to its checked point (CuInput, CuWiring)
         let movers: Set = [
             clickFile, "HCClient/ActWiring.swift", "HCClient/CuInput.swift", "HCClient/CuWiring.swift",
+            // live map (v1.25): the map actor moves to the point it checked twice, then posts the move event
+            "HCClient/MapActor.swift",
         ]
         if !warps.isSubset(of: movers) {
             found.append("warp from \(warps.sorted())")

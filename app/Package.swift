@@ -49,9 +49,20 @@ let package = Package(
         // F032: HCClient also joins HCStop and HCInput (StopRelease: the stop releases the held ledger).
         // F049: HCClient also joins HCTicket (the act path verifies every ticket before acting).
         // F069 (ADR 0049): HCClient also joins HCOverlay (the character cursor and the client's main thread).
-        .target(name: "HCClient", dependencies: ["HCBridge", "HCAccess", "HCReach", "HCProtocol", "HCStop", "HCInput", "HCTicket", "HCAudio", "HCOverlay", "HCCapture"]),
+        .target(
+            name: "HCClient",
+            dependencies: [
+                "HCBridge", "HCAccess", "HCReach", "HCProtocol", "HCStop", "HCInput", "HCTicket", "HCAudio",
+                "HCOverlay", "HCCapture",
+            ]),
         // One line: the HCReach guardrail checks every line that names a test-support target.
-        .testTarget(name: "HCClientTests", dependencies: ["HCAppCore", "HCClient", "HCOverlay", "HCBridge", "HCAccess", "HCReach", "HCProtocol", "HCStop", "HCInput", "HCTicket", "HCAccessTestSupport", "HCReachTestSupport", "HCStopTestSupport", "HCInputTestSupport", "HCAudio", "HCAudioTestSupport", "HCCapture"]),
+        .testTarget(
+            name: "HCClientTests",
+            dependencies: [
+                "HCAppCore", "HCClient", "HCOverlay", "HCBridge", "HCAccess", "HCReach", "HCProtocol",
+                "HCStop", "HCInput", "HCTicket", "HCAccessTestSupport", "HCReachTestSupport",
+                "HCStopTestSupport", "HCInputTestSupport", "HCAudio", "HCAudioTestSupport", "HCCapture",
+            ]),
         // F069 character cursor overlay: HCProtocol only (AppKit renderers; the logic is AppKit-free and tested
         // without showing a window).
         .target(name: "HCOverlay", dependencies: ["HCProtocol"]),
@@ -63,14 +74,18 @@ let package = Package(
         .target(name: "HCCapture"),
         .target(name: "HCCaptureTestSupport", dependencies: ["HCCapture"]),
         .executableTarget(name: "hc-capture-check", dependencies: ["HCCapture"]),
-        .testTarget(name: "HCCaptureTests", dependencies: ["HCCapture", "HCCaptureTestSupport", "hc-capture-check"]),
+        .testTarget(
+            name: "HCCaptureTests", dependencies: ["HCCapture", "HCCaptureTestSupport", "hc-capture-check"]),
         // F093 on-device STT (ADR 0016). HCProtocol only; the real audio and speech backends are compiled, never run in tests.
         .target(name: "HCAudio", dependencies: ["HCProtocol"]),
         .target(name: "HCAudioTestSupport", dependencies: ["HCAudio"]),
         .executableTarget(name: "hc-stt-check", dependencies: ["HCAudio"]),
-        .testTarget(name: "HCAudioTests", dependencies: ["HCAudio", "HCAudioTestSupport", "HCProtocol", "hc-stt-check"]),
+        .testTarget(
+            name: "HCAudioTests",
+            dependencies: ["HCAudio", "HCAudioTestSupport", "HCProtocol", "hc-stt-check"]),
         // F065 Electron capability probe: the manual check tool and its self-made, AppKit-only stand-in app.
-        .executableTarget(name: "hc-ax-probe-check", dependencies: ["HCClient", "HCAccess", "HCReach", "HCProtocol"]),
+        .executableTarget(
+            name: "hc-ax-probe-check", dependencies: ["HCClient", "HCAccess", "HCReach", "HCProtocol"]),
         // F186 batch B (docs/sprints/F186.md § 1.10): read-only focused-element probe, closed bundle list.
         .executableTarget(name: "hc-focus-probe", dependencies: ["HCAccess"]),
         .executableTarget(name: "ElectronLikeFixture"),
@@ -95,6 +110,8 @@ let package = Package(
         // F191 batch B (docs/sprints/F191.md D17): read-only app catalog check; never bundled, never run by tests.
         .executableTarget(name: "hc-apps-check", dependencies: ["HCClient"]),
         // Live map smoke on self-made targets (tools/engine_smoke.sh); never bundled, never run by tests.
-        .executableTarget(name: "hc-map-check", dependencies: ["HCClient"]),
+        .executableTarget(
+            name: "hc-map-check",
+            dependencies: ["HCClient", "HCAccess", "HCCapture", "HCInput", "HCProtocol", "HCReach", "HCStop"]),
     ]
 )
