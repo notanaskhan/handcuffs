@@ -41,8 +41,8 @@ class Probe:
             pass
         return got
 
-    def map(self) -> tuple[MapResultBody, int]:
-        line = self.ask({"op": "map", "lists": True})
+    def map(self, text: str | None = None) -> tuple[MapResultBody, int]:
+        line = self.ask({"op": "map", "lists": True, "text": text, "beyond": text is not None})
         assert self.proc.stdout is not None
         if '"error"' in line[:20]:
             raise SystemExit(f"probe: {line.strip()}")

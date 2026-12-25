@@ -149,12 +149,52 @@ import Testing
             }
         }
         let done = try r.act("choose", "From", role: "AXComboBox", expected: "control", text: "Dubai")
-        #expect(done.outcome?.outcome == .confirmed && done.outcome?.effectSeen == .control)
+        // security review HIGH: a web suggestion is never pressed here; it is left showing for the gate
+        #expect(done.outcome?.outcome == .uncertain && done.outcome?.effectSeen == .dialog)
         let chars = r.cu.sink.events.filter { $0.down && !$0.text.isEmpty }
         #expect(chars.count == 5)  // one character per event
         // never Return to accept
         #expect(!r.cu.sink.events.contains { $0.down && $0.text.isEmpty && $0.input == .key(36) })
-        #expect(ups(r).count == 2)
+        #expect(ups(r).count == 1)  // only the field's own focusing click
+    }
+
+    @Test func aButtonBesideTheFieldIsNeverAnOptionAndANativeNearMatchIsNotPressed() throws {
+        let r = rig(
+            { ax in
+                ax.add(
+                    20, role: "AXComboBox", title: "To",
+                    frame: AXRect(x: 100, y: 700, width: 150, height: 22),
+                    value: "")
+                ax.add(
+                    41, role: "AXButton", title: "Alice – send now",
+                    frame: AXRect(x: 100, y: 726, width: 220, height: 28), actions: ["AXPress"])
+                ax.lock.withLock { ax.named["Alice"] = [41] }
+            }, controls: [20])
+        let ax = r.ax
+        r.cu.sink.afterPost = { e in
+            if e.input == .button(.left), !e.down { ax.setFocus(20) }
+            if e.down, !e.text.isEmpty { ax.setValue(20, "Alice") }
+        }
+        let done = try r.act("choose", "To", role: "AXComboBox", expected: "control", text: "Alice")
+        #expect(done.outcome?.effectSeen == .text && ups(r).count == 1)  // typed; the button never pressed
+        let native = rig(
+            { ax in
+                ax.add(
+                    20, role: "AXPopUpButton", title: "Cabin",
+                    frame: AXRect(x: 100, y: 600, width: 130, height: 20),
+                    value: "Economy")
+            }, controls: [20])
+        let nax = native.ax
+        native.cu.sink.afterPost = { e in
+            guard e.input == .button(.left), !e.down else { return }
+            nax.add(30, role: "AXMenu", frame: AXRect(x: 90, y: 595, width: 160, height: 80), parent: 2)
+            nax.add(
+                31, role: "AXMenuItem", title: "Business class",
+                frame: AXRect(x: 90, y: 600, width: 160, height: 24), parent: 30)
+        }
+        let near = try native.act(
+            "choose", "Cabin", role: "AXPopUpButton", expected: "control", text: "Business")
+        #expect(near.outcome?.outcome == .noEffect && ups(native).count == 1)  // closed, nothing chosen
     }
 
     @Test func aPlainFieldWithoutAListIsJustTyped() throws {
@@ -250,6 +290,41 @@ import Testing
         let ignored = try readOnly.act(
             "choose", "Search", role: "AXTextField", expected: "control", text: "2027-01-03")
         #expect(ignored.outcome?.outcome == .noEffect)
+    }
+
+    @Test func aClickThatOnlyRedrawsNearbyTextIsSeen() throws {
+        let r = rig(
+            { ax in
+                ax.add(
+                    20, role: "AXButton", title: "Next month",
+                    frame: AXRect(x: 500, y: 300, width: 20, height: 20))
+                ax.add(
+                    21, role: "AXStaticText", frame: AXRect(x: 380, y: 300, width: 110, height: 20),
+                    value: "December 2026")
+                ax.add(
+                    22, role: "AXStaticText", frame: AXRect(x: 380, y: 800, width: 110, height: 20),
+                    value: "far")
+                ax.lock.withLock { ax.statics = [21, 22] }
+            }, controls: [20])
+        let ax = r.ax
+        r.cu.sink.afterPost = { e in if e.input == .button(.left), !e.down { ax.setValue(21, "January 2027") }
+        }
+        let done = try r.act("click", "Next month", role: "AXButton", expected: "any")
+        #expect(done.outcome?.outcome == .confirmed && done.outcome?.effectSeen == .layout)
+        let far = rig(
+            { ax in
+                ax.add(
+                    20, role: "AXButton", title: "Next month",
+                    frame: AXRect(x: 500, y: 300, width: 20, height: 20))
+                ax.add(
+                    22, role: "AXStaticText", frame: AXRect(x: 380, y: 800, width: 110, height: 20),
+                    value: "far")
+                ax.lock.withLock { ax.statics = [22] }
+            }, controls: [20])
+        let fax = far.ax
+        far.cu.sink.afterPost = { e in if e.input == .button(.left), !e.down { fax.setValue(22, "changed") } }
+        let none = try far.act("click", "Next month", role: "AXButton", expected: "any")
+        #expect(none.outcome?.outcome == .noEffect)  // a text far from the target doesn't count
     }
 
     @Test func valuesMatchExactThenStartsThenContains() {

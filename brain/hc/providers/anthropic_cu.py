@@ -32,16 +32,21 @@ import copy
 import dataclasses
 import json
 import time
+from collections.abc import AsyncGenerator
 from dataclasses import dataclass, field
 from typing import Any
 
 import httpx
 
+from hc.core.clock import SystemClock
 from hc.providers import http_common as http
 from hc.providers import pool
+from hc.providers.anthropic_cu_stream import CuStreamReader, Item
+from hc.providers.anthropic_events import END_EVENTS, describe_error_body
 from hc.providers.base import ProviderError
 from hc.providers.computer_use import CuContent, CuResult, CuTurn, CuUsage
 from hc.providers.cu_tools import SCHEMAS
+from hc.providers.http_stream import HTTPStream
 
 TOOLSET = {"type": "computer_toolset_20260801"}
 PRUNE_BETA = "thinking-binding-controls-2026-08-01"
@@ -65,11 +70,13 @@ class AnthropicCuConfig:
     keep_images: int = 2
     connect_s: float = 5
     read_s: float = 60
+    total_s: float = 120  # Release 2: a streamed reply's whole-turn deadline
     send_key_locally: bool = False
+    streamed: bool = True  # Release 2: the loop reads the reply as a stream and runs each call as it lands
 
     def __post_init__(self) -> None:
         http.check_connection(
-            self.base_url, self.key_env, self.connect_s, self.read_s, 120, self.send_key_locally
+            self.base_url, self.key_env, self.connect_s, self.read_s, self.total_s, self.send_key_locally
         )
         if type(self.keep_images) is not int or not 1 <= self.keep_images <= 10:
             raise ValueError("keep_images must be 1 to 10")
@@ -188,6 +195,17 @@ class AnthropicCuProvider:
         self.role = "planner"
         self.recovery: AnthropicCuProvider | None = None  # ADR 0086: set by hc.session.planner_route
         self.escalate_after = 2
+        self._core: HTTPStream | None = None
+        if config.streamed:  # Release 2: hc.cu.streamed reads `step_stream` instead of `step`
+            timeout = http.request_timeout(config.connect_s, config.read_s)
+            try:
+                self._core = HTTPStream(self._url, clock=SystemClock(), client=client,
+                                        new_client=lambda: http.new_client(config.connect_s, config.read_s),
+                                        total_s=config.total_s, describe=describe_error_body,
+                                        end_events=END_EVENTS, timeout=timeout)  # fmt: skip
+            except ValueError, TypeError:  # a client the stream core refuses: the whole-reply call stays
+                self._core = None
+        self.streams = self._core is not None
 
     def for_role(self, role: str, model: str, effort: str | None) -> AnthropicCuProvider:
         """The same connection and client with another model (ADR 0086)."""
@@ -202,9 +220,7 @@ class AnthropicCuProvider:
     def new_history(self, system: str) -> History:
         return History(system=system)
 
-    async def step(self, history: History, content: CuContent) -> CuTurn:
-        history.messages.append({"role": "user", "content": render(content)})
-        prune(history, self._config.keep_images)
+    def _headers(self, history: History) -> dict[str, str]:
         cfg = self._config
         headers, problem = http.auth_headers(cfg.key_env, local=self._local,
                                              send_key_locally=cfg.send_key_locally,
@@ -214,6 +230,35 @@ class AnthropicCuProvider:
         headers |= {"anthropic-version": cfg.anthropic_version, "content-type": "application/json"}
         if history.pruned:
             headers["anthropic-beta"] = PRUNE_BETA
+        return headers
+
+    async def step_stream(self, history: History, content: CuContent) -> AsyncGenerator[Item]:
+        """Release 2: the same request with `"stream": true`. Yields each tool call (a dict) as soon as its
+        JSON is complete, then the turn; the assistant message joins the history only at the clean end (a
+        cut stream leaves the history as it was before this reply, with the user turn appended)."""
+        history.messages.append({"role": "user", "content": render(content)})
+        prune(history, self._config.keep_images)
+        if self._core is None:
+            raise ProviderError("computer-use streaming is off")
+        body = request_body(history, self._config) | {"stream": True}
+        payload = json.dumps(body, separators=(",", ":")).encode()
+
+        def prepare() -> tuple[dict[str, str], bytes]:
+            headers = self._headers(history)
+            headers.pop("content-type", None)  # the stream core sends its own Content-Type and Accept
+            return headers, payload
+
+        reader = CuStreamReader()
+        async for item in self._core.stream(prepare, reader):
+            if isinstance(item, CuTurn):
+                history.messages.append({"role": "assistant", "content": reader.content})
+            yield item
+
+    async def step(self, history: History, content: CuContent) -> CuTurn:
+        history.messages.append({"role": "user", "content": render(content)})
+        prune(history, self._config.keep_images)
+        cfg = self._config
+        headers = self._headers(history)
         payload = json.dumps(request_body(history, cfg), separators=(",", ":")).encode()
         client = self._client or http.new_client(cfg.connect_s, cfg.read_s)
         if self._client is not None:

@@ -88,6 +88,8 @@ public protocol MapAX: Sendable {
     /// v1.28 forms: one more attribute as text (a string, a number, a boolean as "1" / "0", a range as
     /// "location,length"; at most `max` characters), or nil. Never on a secure field: callers check `read`.
     func attribute(_ node: AXNode, _ name: String, max: Int) -> String?
+    /// Whether the web area says it is still loading (`AXElementBusy` true or `AXLoaded` false).
+    func busy(_ area: AXNode) -> Bool
 }
 
 extension MapAX {

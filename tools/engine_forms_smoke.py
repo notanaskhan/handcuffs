@@ -20,7 +20,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from engine_reflex_smoke import Probe
 
-from hc.cu import form_dates, reflex_target
+from hc.cu import form_dates, form_options, reflex_target
 from hc.engine import resolve
 from hc.wire.map import MapElement, MapResultBody
 
@@ -105,6 +105,19 @@ async def one(probe: Probe, said: str) -> dict[str, Any]:
     done = act(probe, body, plan.element, plan.kind, plan.expected, plan.text)
     keys = ("status", "outcome", "effect", "reason", "find_ms", "check_ms", "act_ms", "verify_ms", "total_ms")
     row |= {k: done.get(k) for k in keys}
+    if (
+        plan.kind == "choose"
+        and plan.text
+        and (done.get("outcome"), done.get("effect")) == ("uncertain", "dialog")
+    ):
+        # the list is showing: the brain's own (here: the probe's) press of the option (hc.cu.form_options)
+        listed, _ = probe.map(plan.text)
+        option = form_options.best(listed, plan.element, plan.text)
+        row["option"] = option.role if option else None
+        if option is not None:
+            pressed = act(probe, listed, option, "click", "any", None)
+            row["option_outcome"] = pressed.get("outcome")
+            row["option_ms"] = pressed.get("total_ms")
     if plan.kind == "choose" and done.get("outcome") == "no_effect" and plan.text and len(plan.text) == 10:
         row["calendar"], row["presses"] = calendar(probe, plan.element, plan.text)
     row["said_to_done_ms"] = int((time.monotonic() - t0) * 1000)

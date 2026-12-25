@@ -28,6 +28,7 @@ final class FakeMapAX: MapAX, @unchecked Sendable {
     var focusedID: Int?
     var hit: (Double, Double) -> Int? = { _, _ in nil }
     var progress: Double?
+    var isBusy = false
     var awake = true
     var valueReads: [Int] = []
     var globalTimeout: Double?
@@ -115,6 +116,7 @@ final class FakeMapAX: MapAX, @unchecked Sendable {
     func attribute(_ node: AXNode, _ name: String, max: Int) -> String? {
         lock.withLock { attrs[Self.id(node)]?[name] }
     }
+    func busy(_ area: AXNode) -> Bool { lock.withLock { isBusy } }
 }
 
 /// A clock the reader's waits advance.

@@ -11,8 +11,13 @@ with full context ("it", "that"); a correction is just more text, the model foll
   accepted id).
 - The text is the user's speech, untrusted exactly like the task text: it passed the same checks at accept and
   every action it leads to goes through the same gate. It is never an instruction to the brain itself.
+- Release 2 item 3: speech with the word "instead" while a task runs `replaces` it (general agent § 6:
+  "follow-ups join the current task, ... 'instead' replaces"): the tree cancels the running task and starts
+  the words as a new task carrying it. `said(text)` is the user's own words of a carried text (the reflex
+  reads only those).
 """
 
+import re
 from typing import Final
 
 from hc.core.printable import safe_text
@@ -25,6 +30,7 @@ CARRY_WINDOW_NS: Final = 60_000_000_000
 ADDED: Final = "The user added: "
 PREVIOUS: Final = "Previous task: "
 TAIL: Final = 100  # a cut keeps this many of the last characters
+INSTEAD: Final = re.compile(r"\binstead\b", re.IGNORECASE)
 
 
 class FollowUps:
@@ -86,3 +92,14 @@ def ends_kept(text: str, limit: int) -> str:
         return text
     tail = min(TAIL, limit // 2)
     return text[: max(0, limit - tail - 1)] + "…" + text[len(text) - tail :]
+
+
+def replaces(text: str) -> bool:
+    """Release 2: speech that replaces the running task instead of joining it."""
+    return isinstance(text, str) and INSTEAD.search(text) is not None
+
+
+def said(text: str) -> str:
+    """The user's own words of a task text: a carried task's words before its previous-task context."""
+    head, sep, _ = text.partition(f"\n\n{PREVIOUS}")
+    return head if sep else text

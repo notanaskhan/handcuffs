@@ -20,6 +20,11 @@ and stop words, run later), so the early ACTION (never the read-only opening) st
 timer, never from the relay's `warmed`, only on a partial `act_ok` accepts (settled, at least ACT_WORDS real
 words, no hold or stop word), and never while Atlas is speaking or within QUIET_AFTER_S after (app channel
 1.15 `speaking{on}`); Atlas starting to speak, an Esc or a new press cancel an early run between steps.
+
+Release 2 item 2 (hc.cu.early_clause): while the user is still talking, a partial whose head is a closed
+opening clause ("open YouTube and search for ...": hc.engine.opening) starts that clause alone once the clause
+has stayed the same for `settle_s`, even though the rest of the partial keeps growing (the whole-partial
+timer only fires at a pause). The same `may_act` guard applies, on the whole partial.
 """
 
 import asyncio
@@ -28,7 +33,8 @@ from collections.abc import Callable
 from typing import Any
 
 from hc.cu.client import CuClient
-from hc.cu.prewarm import Prewarm, key, words
+from hc.cu.prewarm import Prewarm, key, task_text, words
+from hc.engine import opening
 from hc.session.session import RUN_AGENT
 
 SETTLE_S = 0.5
@@ -57,6 +63,13 @@ def act_ok(text: str) -> bool:
     return settled_enough(text) and len(got) >= ACT_WORDS and not any(w in HOLDS for w in got)
 
 
+def clause_ok(text: str) -> bool:
+    """Release 2: the whole partial an early clause may act on: at least ACT_WORDS real words and no hold or
+    stop word anywhere (it may end mid-thought: the clause at its head is closed)."""
+    got = words(text)
+    return len(got) >= ACT_WORDS and not any(w in HOLDS for w in got)
+
+
 def settled_enough(text: str) -> bool:
     """At least two real words, not ending mid-thought (a continuation word, a trailing comma or dash)."""
     got = words(text)
@@ -76,6 +89,8 @@ class EarlyPlan:
         self._route: Any = None  # the route the relay last warmed (the press, then the pause)
         self._settle_s, self._later = settle_s, later or _call_later
         self._timer: Any = None
+        self._clause: str | None = None  # Release 2: the closed opening clause at the partial's head (key)
+        self._clause_timer: Any = None
         self.starts = 0  # early starts this utterance (at most MAX_EARLY)
         self.speaking = False  # app channel 1.15: Atlas's own voice is on
         self._quiet_ns = 0  # no early action before this (QUIET_AFTER_S after Atlas's voice ended)
@@ -91,6 +106,7 @@ class EarlyPlan:
             self.starts = 0
         if op in ("start", "cancel"):
             self._cancel_timer()
+            self._clause_off()
             self.prewarm.drop()
 
     def spoke(self, on: bool) -> None:
@@ -101,9 +117,9 @@ class EarlyPlan:
         else:
             self._quiet_ns = self._clock.monotonic_ns() + int(QUIET_AFTER_S * 1e9)
 
-    def may_act(self, text: str) -> bool:
+    def may_act(self, text: str, ok: Callable[[str], bool] = act_ok) -> bool:
         return (not self.speaking and self._clock.monotonic_ns() >= self._quiet_ns and not self._stopped()
-                and act_ok(text))  # fmt: skip
+                and ok(text))  # fmt: skip
 
     def heard(self, final: bool, text: str) -> None:
         if final or not isinstance(text, str):
@@ -111,6 +127,11 @@ class EarlyPlan:
         self.partial = text
         self.prewarm.keep_only(text)  # other words than the running opening: the user kept talking
         self._cancel_timer()
+        if any(w in HOLDS for w in words(text)):  # "open YouTube and... no, wait": nothing more runs early
+            self._clause_off()
+            self.prewarm.drop()
+            return
+        self._track_clause(text)
         if settled_enough(text) and self.starts < MAX_EARLY:
             with contextlib.suppress(RuntimeError):  # no running loop: no timer (the pause still starts it)
                 self._timer = self._later(self._settle_s, self._settled)
@@ -134,14 +155,14 @@ class EarlyPlan:
         if not self._stopped():
             self._begin(self._route, acting=True)
 
-    def _guarded(self, route: Any, text: str) -> Any:
+    def _guarded(self, route: Any, text: str, ok: Callable[[str], bool] = act_ok) -> Any:
         """The actor, re-checked when the reply is in (Atlas may have started speaking meanwhile)."""
         actor, decisions = self._act, getattr(route, "decisions", None)
-        if actor is None or not self.may_act(text):
+        if actor is None or not self.may_act(text, ok):
             return None
 
         async def act(state: Any, client: Any, batch: Any, cancel: Any) -> Any:
-            if not self.may_act(text):
+            if not self.may_act(text, ok) or (ok is clause_ok and not clause_ok(self.partial)):
                 return None
             return await actor(state, client, batch, cancel, decisions)
 
@@ -163,6 +184,42 @@ class EarlyPlan:
         started = self.prewarm.begin(self.partial, provider, client, act=act)
         self.starts += int(started)
         return started
+
+    def _track_clause(self, text: str) -> None:
+        """A closed opening clause at the head: its own settle timer, kept while the clause stays the same."""
+        got = opening.lead(task_text(text))
+        wanted = key(got.clause) if got is not None and got.closed else None
+        if wanted == self._clause:
+            return
+        self._clause_off()
+        if wanted is None or self.starts >= MAX_EARLY:
+            return
+        self._clause = wanted
+        with contextlib.suppress(RuntimeError):  # no running loop: no timer
+            self._clause_timer = self._later(self._settle_s, self._clause_settled)
+
+    def _clause_settled(self) -> None:
+        self._clause_timer = None
+        got = opening.lead(task_text(self.partial))
+        if got is None or not got.closed or key(got.clause) != self._clause or self._stopped():
+            return
+        route = self._route
+        if self._io is None or getattr(route, "acting", "ax") != "vision" or self.starts >= MAX_EARLY:
+            return
+        act = self._guarded(route, self.partial, clause_ok)  # the whole partial: >= 3 words, no hold word
+        if act is None:
+            return
+        send, inbox = self._io
+        client = CuClient(send, inbox.cu, str(RUN_AGENT.id), self._clock, self._stopped)
+        started = self.prewarm.begin_clause(got, getattr(route, "cu", None), client, act)
+        self.starts += int(started)
+
+    def _clause_off(self) -> None:
+        self._clause = None
+        timer, self._clause_timer = self._clause_timer, None
+        if timer is not None:
+            with contextlib.suppress(Exception):
+                timer.cancel()
 
     def _cancel_timer(self) -> None:
         timer, self._timer = self._timer, None

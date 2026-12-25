@@ -7,6 +7,7 @@ on their text, not the element), so "the first one" means the list's first item 
 (the caller scrolls back to it).
 """
 
+import asyncio
 import datetime as dt
 from collections import OrderedDict
 from collections.abc import Sequence
@@ -14,7 +15,7 @@ from dataclasses import dataclass
 from typing import Any, Final
 
 from hc.cu import hints
-from hc.engine import dates, items, lists, pick, resolve
+from hc.engine import dates, items, lists, pick, resolve, sweep
 from hc.engine.resolve import Reflex
 from hc.wire.map import MapElement, MapResultBody
 
@@ -40,6 +41,7 @@ class Plan:
     text: str | None
     why: str
     confidence: float | None = None  # the list's, for a position or an extreme
+    snap: MapResultBody | None = None  # the map `element` belongs to when choosing mapped again (a sweep)
 
 
 @dataclass(frozen=True, slots=True)
@@ -206,8 +208,14 @@ async def _value(runner: Any, settings: Any, said: str, value: str, snap: MapRes
 async def _item(runner: Any, settings: Any, said: str, reflex: Reflex, snap: MapResultBody,
                 mem: Memory) -> Plan | Scroll | None:  # fmt: skip
     found = lists.find(snap, advert=hints.words("lists", "advert"))
+    swept: sweep.Sweep | None = getattr(runner, "sweep", None)  # this attempt's sweep (Release 2)
+    if reflex.kind == "extreme" and swept is not None and swept.extreme == (reflex.extreme or ""):
+        return await _swept(runner, swept, snap, found)
     if reflex.kind == "extreme":
         got = items.for_extreme(found, reflex.extreme or "")
+        if not isinstance(got, items.Ask):  # two close lists still ask first; else read the whole list
+            runner.sweep = sweep.Sweep(reflex.extreme or "")
+            return await _swept(runner, runner.sweep, snap, found)
     else:
         got = items.for_position(found, reflex.index or 1)
     if got is None:
@@ -245,6 +253,28 @@ async def _item(runner: Any, settings: Any, said: str, reflex: Reflex, snap: Map
     if e is None:
         return None
     return Plan(e, "click", expected(e), None, f"item {item.index}: {item.why}", top.confidence)
+
+
+async def _swept(runner: Any, s: sweep.Sweep, snap: MapResultBody,
+                 found: Sequence[lists.Found]) -> Plan | Scroll | None:  # fmt: skip
+    """An extreme over the whole list: read on past the view, then back to the winner (hc.engine.sweep).
+    A scroll Chrome hasn't landed yet is waited for with fresh maps (gated looks, like every map)."""
+    from hc.cu import reflex  # the reflex's own look (it imports this module)
+
+    got = sweep.advance(s, snap, found)
+    while isinstance(got, sweep.Wait):
+        await asyncio.sleep(sweep.WAIT_S)
+        fresh = await reflex.look(runner)
+        if fresh is None:
+            return None
+        snap = fresh
+        got = sweep.advance(s, snap, lists.find(snap, advert=hints.words("lists", "advert")))
+    if isinstance(got, sweep.Step):
+        return Scroll(got.key, got.direction, got.amount)
+    if got is None:
+        return None
+    e = by_id(snap, got.item.action)
+    return Plan(e, "click", expected(e), None, got.why, got.confidence, snap) if e is not None else None
 
 
 def toward(e: MapElement, snap: MapResultBody, mem: Memory) -> Scroll:

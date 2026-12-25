@@ -58,7 +58,8 @@ struct MapActor {
             return form(args.kind, passed.body.args.text, el, judged, snap, passed, pid, timings)
         }
         let text = args.kind == .type ? passed.body.args.text : nil
-        let before = verifier.facts(snap, el, text: text)
+        let texts = args.kind == .click && args.expected == .any  // texts redrawn alone count (a month arrow)
+        let before = verifier.facts(snap, el, text: text, texts: texts)
         let t1 = nowMs()
         let acted: InputReason?
         switch args.kind {
@@ -79,7 +80,7 @@ struct MapActor {
         let expected: MapExpected = args.kind == .focus && args.expected == .any ? .any : args.expected
         let (outcome, effect, _) = verifier.judge(
             expected, before: before, target: args.kind == .focus ? nil : el.node,
-            now: { verifier.facts(snap, el, text: text) }, sleepMs: { world.sleepMs($0) },
+            now: { verifier.facts(snap, el, text: text, texts: texts) }, sleepMs: { world.sleepMs($0) },
             halted: { input.held(passed) != nil })
         timings.verifyMs = nowMs() - t2
         return Done(

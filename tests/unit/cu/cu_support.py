@@ -72,6 +72,33 @@ class FakeCu:
         return CuTurn(calls=got, stop_reason="tool_use", usage=usage, model_ms=5)
 
 
+class FakeStreamCu(FakeCu):
+    """Release 2: the same turns read as a stream. `between(i)` is awaited before call i (from 1) is
+    yielded, so a test can hold the model's later calls until an earlier step has landed."""
+
+    streams = True
+
+    def __init__(self, *turns: tuple[dict[str, Any], ...] | str, between: Any = None, stop: str = "tool_use",
+                 fail_after: int | None = None) -> None:  # fmt: skip
+        super().__init__(*turns)
+        self.between, self.stop, self.fail_after = between, stop, fail_after
+        self.yielded: list[str] = []
+
+    async def step_stream(self, history: Any, content: CuContent) -> Any:
+        turn = await self.step(history, content)
+        for i, c in enumerate(turn.calls):
+            if self.fail_after is not None and i >= self.fail_after:
+                from hc.providers.base import ProviderError
+
+                raise ProviderError("stream ended early")
+            if i and self.between is not None:
+                await self.between(i)
+            self.yielded.append(str(c["id"]))
+            yield c
+        stop = self.stop if turn.calls else turn.stop_reason
+        yield replace(turn, stop_reason=stop, first_call_ms=3.0 if turn.calls else 0.0)
+
+
 class FakeReader:
     """The Fast-role asked read (AskedReader's shape): a fixed reply; records the words it read."""
 

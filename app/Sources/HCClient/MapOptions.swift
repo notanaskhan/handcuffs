@@ -9,6 +9,20 @@ struct MapOption: Equatable {
     var frame: AXRect
     var menu: Bool
     var score: Int
+    /// The option's name is the value itself (folded).
+    var exact: Bool = false
+}
+
+/// Security review HIGH (2026-12-26): the client presses an option itself only when it is an item of an open
+/// native menu named exactly the value (the gate judged that value). Any other match (a web listbox, a
+/// suggestion, a starts-with or contains name) is left showing and answered `uncertain` + `dialog`: the brain
+/// then presses it as its own gated `map_act` with the option's own role, label and near words (a "send now"
+/// button beside a field is never pressed as an "option"). Only option-like roles count as options.
+enum MapOptionRoles {
+    static let web: Set<String> = ["AXStaticText", "AXMenuItem", "AXRow", "AXCell", "AXGroup", "AXListItem"]
+    /// The client's answer when the brain must press the shown option (nothing was pressed after the list
+    /// showed).
+    static let shown = (MapActOutcome.uncertain, MapEffect.dialog)
 }
 
 /// Dropdowns and suggestions (docs/engine/plan.md § 5 R2.3, § 10.5 typing 5): open or type, wait for the list
@@ -23,8 +37,9 @@ extension MapActor {
     static let nearY = 450.0
     static let nearX = 300.0
 
-    /// A field with suggestions (or none): typed one character at a time, then the matching suggestion pressed.
-    /// No list: the typed text is the result (effect `text`); a pressed suggestion: effect `control`.
+    /// A field with suggestions (or none): typed one character at a time, then the matching suggestion left
+    /// showing for the brain's own gated press (`uncertain` + `dialog`). No list: the typed text is the result
+    /// (effect `text`).
     func suggest(
         _ value: String, _ el: MapElement, _ judged: MapJudged, _ snap: MapSnapshot,
         _ passed: CuChecks.Passed,
@@ -44,7 +59,24 @@ extension MapActor {
                 outcome: typed ? .confirmed : .noEffect, effect: typed ? .text : .none,
                 verifyMs: nowMs() - v0)
         }
-        return pressOption(option, control: el, snap, passed, pid, &timings, since: v0)
+        return handOver(option, el, snap, passed, pid, &timings, since: v0)
+    }
+
+    /// An exact native menu item is pressed here; anything else is left showing for the brain's gated press
+    /// (a native menu without an exact item is closed: the brain can't see its items).
+    func handOver(
+        _ option: MapOption, _ el: MapElement, _ snap: MapSnapshot, _ passed: CuChecks.Passed, _ pid: Int32,
+        _ timings: inout MapTimings, since v0: Int
+    ) -> Verdict {
+        if option.menu, option.exact {
+            return pressOption(option, control: el, snap, passed, pid, &timings, since: v0)
+        }
+        if option.menu {
+            _ = key("escape", passed, pid)
+            return Verdict(outcome: .noEffect, verifyMs: nowMs() - v0)
+        }
+        return Verdict(
+            outcome: MapOptionRoles.shown.0, effect: MapOptionRoles.shown.1, verifyMs: nowMs() - v0)
     }
 
     /// A native select, a custom listbox button or a menu button: opened by a click, then the option pressed.
@@ -65,7 +97,7 @@ extension MapActor {
             _ = key("escape", passed, pid)  // close what the click opened; nothing was chosen
             return Verdict(outcome: .noEffect, verifyMs: nowMs() - v0)
         }
-        return pressOption(option, control: el, snap, passed, pid, &timings, since: v0)
+        return handOver(option, el, snap, passed, pid, &timings, since: v0)
     }
 
     /// Whether the field says it has a list (a combo box, a popup or autocomplete attribute).
@@ -105,12 +137,16 @@ extension MapActor {
         if ["AXPopUpButton", "AXComboBox", "AXMenuButton"].contains(el.role) {
             for (n, item) in menuItems(pid).enumerated() {
                 let r = ax.read(item)
-                guard r.status == .ok, r.enabled != false, let f = r.frame, f.isUsable,
+                guard r.status == .ok, !r.secure, r.enabled != false, let f = r.frame, f.isUsable,
+                    let control = ax.read(el.node).frame, Self.near(f, control),
                     let label = verifier.reader.label(item, r).0
                 else { continue }
                 let s = MapForms.score(value, label)
                 if s > 0 {
-                    out.append(MapOption(node: item, label: label, frame: f, menu: true, score: s * 1000 - n))
+                    out.append(
+                        MapOption(
+                            node: item, label: label, frame: f, menu: true, score: s * 1000 - n, exact: s == 3
+                        ))
                 }
             }
             if !out.isEmpty { return out.sorted { $0.score > $1.score } }
@@ -124,13 +160,16 @@ extension MapActor {
             else { continue }
             let r = ax.read(node)
             guard r.status == .ok, !r.secure, r.enabled != false, let role = r.role,
-                !MapRoles.text.contains(role),
+                MapOptionRoles.web.contains(role),
                 let f = r.frame, f.width >= 8, f.height >= 8,
                 snap.visible.map({ f.intersection($0) != nil }) ?? true,
                 Self.near(f, control), let label = verifier.reader.label(node, r).0
             else { continue }
             let s = MapForms.score(value, label)
-            if s > 0 { out.append(MapOption(node: node, label: label, frame: f, menu: false, score: s)) }
+            if s > 0 {
+                out.append(
+                    MapOption(node: node, label: label, frame: f, menu: false, score: s, exact: s == 3))
+            }
         }
         return out.sorted { a, b in
             a.score != b.score ? a.score > b.score : (a.frame.y, a.frame.x) < (b.frame.y, b.frame.x)
@@ -185,14 +224,15 @@ extension MapActor {
     ) -> Verdict {
         let r = ax.read(option.node)
         guard r.status == .ok, let role = r.role else { return .failed(.stale) }
+        if r.secure { return .failed(.secureField) }
         let (label, inferred) = verifier.reader.label(option.node, r)
         var names: [AXNode: String?] = [:]
         let near = verifier.reader.near(option.node, &names)
         let target = MapElement(
             id: 0, role: role, subrole: r.subrole, label: label, labelIsInferred: inferred, near: near,
             frame: option.frame, enabled: true, focused: false, selected: r.selected, expanded: nil,
-            canPress: true, isSensitive: false, window: 0, node: option.node)
-        let judged = MapJudged(role: role, label: label, near: near, inferred: inferred, sensitive: false)
+            canPress: true, isSensitive: r.secure, window: 0, node: option.node)
+        let judged = MapJudged(role: role, label: label, near: near, inferred: inferred, sensitive: r.secure)
         let waited = nowMs() - v0
         let before = shows(el)
         if let refusal = click(

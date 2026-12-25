@@ -152,3 +152,46 @@ async def test_an_inferred_label_is_near_text_not_a_name() -> None:
     assert info.label is None and info.near == "Pay $25.00"
     _, provider = await run_with((tool("map"),), (tool("press", element_id=7, expect="page"),), "stop")
     assert provider.sent[2].results[0].is_error  # id 7 isn't on the page: nothing is pressed
+
+
+class _Overlay:
+    def __init__(self) -> None:
+        from hc.act.overlay_state import OverlayState
+
+        self.state, self.shown = OverlayState(), []  # type: ignore[var-annotated]
+
+    async def notice(self, agent: str, notice: str | None) -> bool:
+        self.shown.append(notice)
+        self.state.noticed(agent, notice)
+        return True
+
+
+def _runner(overlay: Any) -> Any:
+    from types import SimpleNamespace
+
+    agent = SimpleNamespace(id="agent_1", name="Atlas")
+    return SimpleNamespace(session=SimpleNamespace(acts=SimpleNamespace(overlay=overlay), agent=agent))
+
+
+async def test_a_slow_page_shows_the_waiting_label_then_the_step_label_again() -> None:
+    import asyncio
+
+    from hc.cu.map_run import waiting
+
+    overlay = _Overlay()
+    overlay.state.noticed("agent_1", "Atlas · Clicking")
+
+    async def slow() -> str:
+        await asyncio.sleep(0.05)
+        return "answer"
+
+    assert await waiting(_runner(overlay), slow(), after_s=0.01) == "answer"
+    assert overlay.shown == ["Atlas · Waiting for the page", "Atlas · Clicking"]
+    fast = _Overlay()
+
+    async def quick() -> str:
+        return "answer"
+
+    assert await waiting(_runner(fast), quick(), after_s=0.5) == "answer"
+    assert fast.shown == []  # a page that came at once never shows it
+    assert await waiting(_runner(None), quick()) == "answer"  # no overlay (a test rig, the CLI)

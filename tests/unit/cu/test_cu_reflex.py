@@ -9,6 +9,7 @@ import pytest
 
 from hc.core.clock import FakeClock
 from hc.cu import reflex_target
+from hc.engine import sweep
 from hc.telemetry import steps_log
 from hc.telemetry.steps_log import StepsLog
 from hc.wire.map import MapOutcome, MapTimings
@@ -78,11 +79,18 @@ async def test_the_second_story_opens_its_title_not_the_byline() -> None:
     assert provider.sent == [] and run.link.of("input")[0].body.args.map.element_id == titles[1]
 
 
-async def test_the_cheapest_on_a_shop_page_reads_the_products_not_the_sidebar() -> None:
+async def test_the_cheapest_on_a_shop_page_reads_the_products_not_the_sidebar(
+        monkeypatch: pytest.MonkeyPatch) -> None:  # fmt: skip
+    monkeypatch.setattr(sweep, "WAIT_S", 0.0)
     b = MapBuilder()
     pictures = shop(b)
     run, _ = await go("the cheapest", b)
-    assert run.link.of("input")[0].body.args.map.element_id == pictures[3]  # £47.82
+    # the product row reaches the bottom of the view: one scroll reads on (this fake page doesn't move: it
+    # is looked at a few more times, still, then taken as the end of the page)
+    assert [m.body.member for m in run.link.of("input")] == ["scroll", "map_act"]
+    assert len(run.link.map_maps) == 2 + sweep.MIN_STILL
+    assert run.link.of("input")[-1].body.args.map.element_id == pictures[3]  # £47.82
+    assert run.link.of("input")[-1].body.args.map.map_version == 3
 
 
 async def test_the_first_result_on_an_article_hands_over() -> None:
@@ -236,3 +244,23 @@ async def test_scroll_units_are_learnt_from_how_far_the_page_moved() -> None:
     moved = snap(first.amount * 40)  # this page moves 40 pt per unit
     again = reflex_target.toward(moved.elements[-1], moved, mem)
     assert again.amount == 15  # 640 pt at 40 pt per unit, capped
+
+
+async def test_the_cheapest_reads_past_the_visible_part_and_scrolls_back_to_the_winner() -> None:
+    from unit.engine.test_sweep import VIEW_H, VIEW_Y, screen
+
+    reflex_target._memory.clear()
+    prices = ["$420", "$15", "$385", "$510", "$99", "$450", "$330", "$600"]
+    shots = [screen(prices, o) for o in (0, 560, 600, 0)]  # down, down (the end of the page), back up
+    run = rig(FakeCu("stop"), inputs=[("done", None)] * 3 + [("done", None, outcome())])
+    run.link.map_view = {"x": 0, "y": VIEW_Y, "w": 1200, "h": VIEW_H}
+    first = shots[0]
+    run.link.map_elements, run.link.map_groups, run.link.map_texts = first.elements, first.groups, first.texts
+    run.link.map_queue = [(s.elements, s.groups, s.texts) for s in shots]
+    await play(run, "the cheapest")
+    kinds = [m.body.member for m in run.link.of("input")]
+    assert kinds[-1] == "map_act" and kinds.count("scroll") >= 2
+    pressed_id = run.link.of("input")[-1].body.args.map.element_id
+    last = shots[min(len(shots) - 1, len(run.link.map_maps) - 1)]
+    flight = next(e for e in last.elements if e.label == "Flight 2")
+    assert pressed_id in {e.id for e in last.elements if e.group == flight.group}  # the $15 card

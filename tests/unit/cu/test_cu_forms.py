@@ -149,3 +149,75 @@ async def test_a_control_under_the_picker_on_the_headings_row_is_not_an_arrow() 
     assert head is not None and head[:2] == (2026, 12)
     pair = form_dates.arrows(snap, head[2])
     assert pair is not None and (pair[0].label, pair[1].label) == ("Previous month", "Next month")
+
+
+def listed(*labels: str, role: str = "AXStaticText") -> MapBuilder:
+    """The form with a list under From showing `labels`."""
+    b = form()
+    for n, label in enumerate(labels):
+        b.element(role, label, 360, 245 + 30 * n, 220, 28, group=None)
+    return b
+
+
+def shown_list() -> tuple[str, None, Any]:
+    return ("done", None, outcome("uncertain", "dialog"))  # the client left the list showing
+
+
+async def test_a_shown_suggestion_is_pressed_as_its_own_gated_step() -> None:
+    b = listed("Dubai World Central (DWC)", "Dubai (DXB)")
+    run, provider = await go("type Dubai in From", b, inputs=[shown_list(), done()])
+    assert provider.sent == []
+    assert acts(run) == [("choose", "From", "Dubai"), ("click", "Dubai World Central (DWC)", None)]
+    b = listed("Doha (DOH)", "Dubai")
+    run, _ = await go("type Dubai in From", b, inputs=[shown_list(), done()])
+    assert acts(run)[1] == ("click", "Dubai", None)  # exact beats reading order
+
+
+async def test_a_send_button_beside_the_field_is_never_pressed_as_an_option() -> None:
+    b = listed("Alice - send now", role="AXButton")
+    run, _ = await go("type Alice in From", b, inputs=[shown_list()])
+    assert all(label != "Alice - send now" for _, label, _ in acts(run))
+    b = listed("Alice - send now")  # option-like, but the gate judges its own words: held, never posted
+    run, _ = await go("type Alice in From", b, inputs=[shown_list(), done()])
+    assert all(label != "Alice - send now" for _, label, _ in acts(run))
+    assert any("Alice - send now" in p and p.startswith("held") for p in run.printed)
+
+
+async def test_an_uncertain_effectful_option_press_ends_unsure(monkeypatch: pytest.MonkeyPatch) -> None:
+    from hc.cu import unchanged
+
+    calls: list[object] = []
+
+    def effectful(decision: object) -> bool:  # the gate judged the option press (not the choose) a send
+        calls.append(decision)
+        return len(calls) > 1
+
+    monkeypatch.setattr(unchanged, "effectful", effectful)
+    b = listed("Dubai (DXB)")
+    run, _ = await go(
+        "type Dubai in From", b, inputs=[shown_list(), ("done", None, outcome("uncertain", "layout"))]
+    )
+    assert acts(run)[-1] == ("click", "Dubai (DXB)", None)
+    assert unchanged.UNSURE in " ".join(run.out + run.err + run.printed)
+
+
+async def test_the_planners_choose_and_set_refuse_other_roles() -> None:
+    from types import SimpleNamespace
+
+    from hc.cu import map_run
+
+    snap = form().body()
+    runner = SimpleNamespace(state=SimpleNamespace(map=snap))
+    button = next(e for e in snap.elements if e.role == "AXCheckBox")
+    got = await map_run.run(runner, {"id": "t1", "name": "choose", "input": {"element_id": button.id,
+                                                                            "value": "x"}}, None)  # fmt: skip
+    assert got.is_error and got.text == map_run.NOT_CHOOSABLE
+    cabin = next(e for e in snap.elements if e.role == "AXPopUpButton")
+    call = {"id": "t2", "name": "set", "input": {"element_id": cabin.id, "on": True}}
+    got = await map_run.run(runner, call, None)
+    assert got.is_error and got.text == map_run.NOT_SETTABLE
+
+
+async def test_a_search_box_is_searchy_for_the_planners_choose_too() -> None:
+    search = next(e for e in form().body().elements if e.label == "Search flights")
+    assert reflex_target.searchy(search)  # map_run's choose types into it plainly

@@ -120,6 +120,55 @@
   "click History" after "click Contents" hid the contents (Wikipedia remembers that), so no exact "History"
   link existed; alone on a fresh article it picks the contents' exact "History". Next / Login still verify
   `uncertain` (the page loads after the 1.6 s verify window).
+- 2026-12-26, Release 2 items 1, 2, 4 (branch r2-stream, no protocol change). **Streamed plans**: the project
+  calls the Messages API over its own httpx SSE core (no Anthropic SDK; `http_stream.EventReader` is now
+  generic). `AnthropicCuProvider.step_stream` reads the computer-use reply as a stream and yields each
+  `tool_use` at its `content_block_stop`; `hc.cu.streamed` runs it through the same `Runner.run` (gate,
+  ticket, client) while the model writes the next. Batch rules apply as calls land, plus one new one: a step
+  that changed nothing halts the rest (later steps were planned blind). A `refusal` stop reason is known only
+  at the end: steps already run stay. `cu_end.stream_call_ms` / `stream_step_ms` = model call -> first call
+  complete / first step started (offline fake only; live not measured yet). `streamed=False`
+  (AnthropicCuConfig.streamed) or a client the core refuses keeps the whole-reply call.
+- **Opening clause on the stable partial**: `hc.engine.opening.lead` reads "open|launch|go to|switch to <1-4
+  words>" at the head of a partial; when more words follow a joining word (and, then, comma) the clause is
+  closed and gets its own settle timer (0.5 s) that the growing partial doesn't reset. Then (same guard as
+  ADR 0086 on the whole partial: >= 3 words, no hold word, Atlas quiet) one step built from the words, never
+  by a model: a host ("github dot com") -> `open_url` front page, else `launch <name>` (the gate resolves
+  exact installed names only). Nothing posted -> the clause alone goes to the planner as an early opening.
+  The final's task never adopts that history: fresh screenshot plus a note of what ran; a simple rest ("...
+  and click Sign in") runs as a reflex. A later hold word ("open YouTube and... no wait") drops it. Search
+  navigation and every click/type still wait for the final (security pass M2: front pages only). Replayed
+  recorded partials (150-250 ms apart): first action 0.7-1.5 s before end of speech, 1.9-2.7 s before the
+  final; `cu_end.partial_action_ms` = clause stable -> first early action.
+- **Corrections**: the resolver strips leading no / not that one / actually / sorry / I meant / instead (and a
+  trailing instead) and marks `correction`; after a confirmed reflex press that opened another page (address
+  or title, < 60 s, same app) the reflex goes back first (`cmd+Left`, gated; Chromium and Firefox; Safari
+  may not, then it reads noEffect and the planner takes over) and waits for that page's title before
+  choosing again. "back" alone is that one step. Speech with "instead" while a task runs now replaces it
+  (carrying its text), instead of joining.
+- 2026-12-26, Release 2 (r2-verify), slow navigations. Measured live (separate Chrome, quotes.toscrape.com
+  Next): Chrome never shows a pending navigation in AX (AXLoaded 1, AXLoadingProgress 1, AXElementBusy 0, the
+  toolbar's Reload button keeps its title throughout); the map's old AXWebArea keeps answering `ok` with its
+  old AXURL and controls after the navigation replaced it, so the verifier saw only a focus change and said
+  `uncertain` at 1.6 s. The new web area appears ~0.3-0.8 s after the click, first without an AXURL. So
+  `MapVerifier.facts` re-finds the window's web area on every poll (`MapReader.find`, ~40 reads in Chrome); no
+  web area / one without an address / AXElementBusy / AXLoaded false / AXLoadingProgress < 1 / a "Loading"
+  window title is "navigation pending" (up to the 10 s page deadline, never `noEffect`); a new loaded web area
+  is `address` even at the same URL (a reload or a form posted to itself; no new MapEffect, so no protocol
+  bump). A page whose only change is the focus waits 3 s quiet (a slow server shows nothing before commit).
+  The waiting state is the brain's: `map_run.waiting` puts "Atlas · Waiting for the page" at the cursor after
+  1 s of a `page` press and puts the step's label back after. Live, 12 commands on 5 sites, full width: Next
+  `uncertain` 1616 ms -> `confirmed` (address) 607 ms; Login `uncertain` 1669 ms -> `confirmed` 1063 ms.
+- 2026-12-26, extremes over the whole list (`hc.engine.sweep`). Chrome moves its accessibility frames ~0.55 s
+  after a wheel scroll (frozen, then at once; measured by polling the map after a scroll), so a map right after
+  a scroll shows the old places and a press on them is `covered`. The sweep looks again (0.15 s apart) until
+  the page moved at least half as far as asked, or after 3 looks two agree (the end of the page), at most 5.
+  Positions are kept in page px, re-anchored on items seen before (their page place is known), so a scroll
+  measured on no shared element doesn't drift. An item clipped at the view's edge loses text: a re-sighting
+  with the same value overlapping on the page is the same item (else it would tie with itself). Caps: 3
+  scrolls down, 60 items, 2 scrolls back. Live (books.toscrape.com): before, "the cheapest" pressed Sharp
+  Objects £47.82 (the cheapest of the 4 visible) in 175 ms; after, Starving Hearts £13.99 (the cheapest of
+  16-20 read over 4 screens) 3/3, ~2.4 s to the press.
 - 2026-12-26, Release 2 forms (branch r2-forms, protocol v1.28). `map_act` gains `choose` (value) and `set`
   (on | off), run whole on the client so lists are polled locally and values never leave the Mac: a native
   select's NSMenu sits in the window's AX tree outside the web area (found by a bounded walk, its items pressed
@@ -142,8 +191,9 @@
   brain then works the calendar (hc.cu.form_dates): heading "<Month> <Year>", the leftmost / rightmost controls
   on its row inside its picker (same ancestry: a calendar button of the next field lay under the picker on the
   heading's row and was `covered`), a day named with the full date beats a bare number, a bare number counts
-  after the month's "1". Month arrows redraw only texts, which the verifier doesn't watch: they read
-  `noEffect` (~830 ms each) and the heading is checked instead. Next: text changes in the verifier.
+  after the month's "1". Month arrows redraw only texts, which pass A doesn't see: an `any` click now also
+  digests the visible static texts within 300 pt of its target (local only), so such a redraw is `layout`
+  (before: `noEffect` after ~830 ms per month); the heading is still checked.
 - Chromium's AX hit test over a freshly shown absolutely placed picker answered controls beneath it at some
   points of a small button (the centre gave the field below): the click point now also tries the quarter points
   (strict: the target or inside it only).

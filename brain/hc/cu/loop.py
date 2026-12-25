@@ -31,7 +31,20 @@ from typing import Any
 
 from hc.core.action import Verb
 from hc.core.ids import TurnId
-from hc.cu import ask, calls, early_act, escalate, finish, labels, reflex, send_hold, unchanged, yield_wait
+from hc.cu import (
+    ask,
+    calls,
+    early_act,
+    early_clause,
+    escalate,
+    finish,
+    labels,
+    reflex,
+    send_hold,
+    streamed,
+    unchanged,
+    yield_wait,
+)
 from hc.cu import settled as batch_kinds
 from hc.cu.actions import TOOLSET
 from hc.cu.calls import HALT, Runner, State, capture, image_of
@@ -72,6 +85,9 @@ class CuTask:
         self.early_ms = 0  # ADR 0086: how long before the task started its first (early) action landed
         self.early_steps = 0
         self.reflexed = False  # engine § 10.4: the reflex route was tried (once, before the first look)
+        self.stream_call_ms = 0  # Release 2: the first streamed reply's model call -> first call complete
+        self.stream_step_ms = 0  # ... -> its first step started
+        self.partial_ms = 0  # Release 2: the stable partial -> the first early action done
 
     async def turn(self, session: Any, task: str, io: Any, settings: Any, *, notes: tuple[str, ...] = (),
                    progress: Any = None) -> Any:  # fmt: skip
@@ -79,9 +95,10 @@ class CuTask:
         tag = text.who(session.agent.name, session.target.name)
         client = CuClient(io.send, io.inbox.cu, str(session.agent.id), io.clock, lambda: session.stopped)
         _begin(session)
-        early = None
+        early, said_early = None, None
         if self.history is None and not self.roles.escalated and settings.cu_prewarm is not None:
             early = await settings.cu_prewarm.claim(task)  # ADR 0076: done on the early transcript
+            said_early = self._clause(settings.cu_prewarm) if early is None else None  # Release 2 item 2
         if early is not None:
             self.history, reply = early.history, early.reply
             self.state.shot, self.state.pointer = early.state.shot, early.state.pointer
@@ -90,10 +107,14 @@ class CuTask:
             if early.ran is not None:  # ADR 0086: the opening steps already ran while the user spoke
                 self.early_ms = early_act.adopt(self.state, early.state, early.ran)
                 self.early_steps = self.state.steps
+                first_at = early.ran.first_at
+                if first_at is not None and early.stable_at:
+                    self.partial_ms = max(1, int((first_at - early.stable_at) * 1000))
         elif self.history is None:
             if not self.reflexed and not self.roles.escalated:  # engine § 10.4: a simple command, no planner
                 self.reflexed = True
-                ended = await reflex.attempt(session, task, io, settings, client, self.state,
+                rest = early_clause.rest(task) if said_early is not None else task  # the part after it
+                ended = await reflex.attempt(session, rest, io, settings, client, self.state,
                                              diag=getattr(progress, "diag", None),
                                              run=getattr(progress, "run", ""))  # fmt: skip
                 if ended is not None:
@@ -108,6 +129,8 @@ class CuTask:
             ctx = shot.result.body.context
             added = self._added(session, settings)
             first = opening(task, ctx, session.tag)
+            if said_early is not None:
+                first = f"{first}\n\n{said_early}"
             if self.roles.escalated:
                 first = f"{escalate.RECOVERY_NOTE}\n\n{first}"
             content = CuContent(text=f"{first}\n\n{added}" if added else first, image=image_of(shot.result))
@@ -115,10 +138,25 @@ class CuTask:
             content = CuContent(results=self.pending, text=self._added(session, settings))
         if session.stopped:
             return stopped_outcome(session.stop_switch.source)
+        runner = Runner(session, io, client, self.state, TurnId.new(), cap=settings.max_steps,
+                        diag=getattr(progress, "diag", None), run=getattr(progress, "run", ""))  # fmt: skip
+        runner.spoke = lambda: self._more(session, settings)  # ADR 0081: speech cancels a send countdown
+        steps_before = self.state.steps - self.early_steps if early is not None else self.state.steps  # M7
+        ran: list[CuResult] | None = None  # Release 2: a streamed reply's batch, run as its calls landed
         if early is None:
             try:
-                reply = await self.provider.step(self.history, content)
+                if streamed.streams(self.provider):
+                    got = await streamed.run(self.provider, self.history, content, runner)
+                    if got is None:
+                        return stopped_outcome(session.stop_switch.source)
+                    reply, ran = got.reply, got.results
+                    if not self.stream_call_ms and got.first_step_ms:
+                        self.stream_call_ms, self.stream_step_ms = got.first_call_ms, got.first_step_ms
+                else:
+                    reply = await self.provider.step(self.history, content)
             except ProviderError:
+                if progress is not None:
+                    progress.steps += self.state.steps - steps_before
                 return Outcome(text.EXIT_TURN, stderr=f"{tag} {PROVIDER_FAILED}")
         self.roles.spend().add(reply.usage, reply.model_ms)
         if session.stopped:
@@ -139,13 +177,11 @@ class CuTask:
                 return self._said(settings, Finish(Verb.FAIL, unchanged.answer(self.state.unchanged)))
             said = finish.summary(done, reply.text) if done else reply.text.strip()
             return self._said(settings, Finish(Verb.DONE, said or None))
-        runner = Runner(session, io, client, self.state, TurnId.new(), cap=settings.max_steps,
-                        diag=getattr(progress, "diag", None), run=getattr(progress, "run", ""))  # fmt: skip
-        runner.spoke = lambda: self._more(session, settings)  # ADR 0081: speech cancels a send countdown
-        steps_before = self.state.steps - self.early_steps if early is not None else self.state.steps  # M7
         if early is not None and early.ran is not None:  # ADR 0086: ran early; never run twice
             results = list(early.ran.results)
             runner.kinds, runner.posted = list(early.ran.kinds), early.ran.posted
+        elif ran is not None:
+            results = ran
         else:
             results = await self._batch(runner, batch)
         if progress is not None:  # the batch's own steps (a turn with none counts as one in run_loop: the
@@ -196,6 +232,18 @@ class CuTask:
         if not looping:
             return Outcome(text.EXIT_OK)
         return Again(ran=len(reply.calls))
+
+    def _clause(self, prewarm: Any) -> str | None:
+        """Release 2 item 2: the opening clause that ran while the user spoke (hc.cu.early_clause): its steps
+        are the task's (never run again) and the first turn says what they were."""
+        take = getattr(prewarm, "take_note", None)
+        got = take() if callable(take) else None
+        if got is None:
+            return None
+        self.early_ms = early_act.adopt(self.state, got.state, got.ran)
+        self.early_steps = self.state.steps
+        self.partial_ms = got.partial_ms()
+        return str(got.note())
 
     @staticmethod
     def _more(session: Any, settings: Any) -> bool:
@@ -302,7 +350,8 @@ class CuTask:
                   "prewarm_ms": self.prewarm_ms, "screen_ms": self.state.screen_ms,
                   "screens": self.state.screens, "settle_ms": self.settle_ms, "gate_ms": self.state.gate_ms,
                   "done_early": self.done_early, "done_auto": self.done_auto, "early_ms": self.early_ms,
-                  "early_steps": self.early_steps}  # fmt: skip
+                  "early_steps": self.early_steps, "stream_call_ms": self.stream_call_ms,
+                  "stream_step_ms": self.stream_step_ms, "partial_action_ms": self.partial_ms}  # fmt: skip
         log.cu_end(
             agent=session.agent.id, run=getattr(progress, "run", ""), counts=counts, role=self.roles.role
         )

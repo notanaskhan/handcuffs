@@ -34,7 +34,8 @@
   False / None until then, guardrail G-C6), so in production no app-tree decision is Live and no card shows.
   `on_confirm` hands the app's `confirm_view` / `confirm_reply` to the running task's prompter only.
 - task-stream (app channel 1.12): a task that `follows` the current one joins it instead of replacing it
-  (hc.cli.app_follow); its id shares the current task's result.
+  (hc.cli.app_follow); its id shares the current task's result. Release 2: one that says "instead" replaces
+  it, carrying the running task's text as context (hc.session.follow_ups.replaces).
 """
 
 import asyncio
@@ -53,6 +54,7 @@ from hc.app.result import Stage, classify
 from hc.app.task_messages import Result
 from hc.cli.app_follow import Slot
 from hc.cli.app_turn import NO_OUTCOME, TurnCtx, TurnEnv, real_turn
+from hc.session import follow_ups
 from hc.session.confirm import ConfirmQueue, LoopClock
 from hc.session.live_confirm import LiveConfirm, NullHold
 from hc.session.observe_once import GenFloor, Outcome
@@ -128,9 +130,12 @@ class AppTasks:
             self._send(task.id, "failed", "busy", Counts())
             return
         if task.follows is not None:
-            if _runnable(task.text) and self._joined(task):
+            if follow_ups.replaces(task.text) and task.follows == self.current and self.busy:
+                task = self.follow.instead(task)  # Release 2: "instead" replaces the running task
+            elif _runnable(task.text) and self._joined(task):
                 return
-            task = self.follow.carried(task, self._now_ns()) if not self.busy else task
+            else:
+                task = self.follow.carried(task, self._now_ns()) if not self.busy else task
         if not self.busy:
             self._become(task)
             self.queue.put_nowait(task)

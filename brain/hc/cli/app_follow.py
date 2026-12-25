@@ -62,6 +62,11 @@ class Slot:
             return task
         return with_fields(task, text=carry([task.text], last.text, last.summary), follows=None)
 
+    def instead(self, task: channel.Task) -> channel.Task:
+        """Release 2: "instead ..." while the current task runs: a replacement carrying the current task's
+        text as context (no `follows`, so the replace rules apply)."""
+        return with_fields(task, text=carry([task.text], self.text, None), follows=None)
+
     def finished(self, task_id: str, now_ns: int) -> list[str]:
         """The current task's result is due: the follow-up ids that share it (closing its queue)."""
         follow, self.current = self.current, None
