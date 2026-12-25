@@ -26,6 +26,7 @@ extension PTTModel {
     @discardableResult
     public func speakingStarted(_ text: String = "", card: String? = nil) -> [TaskBarModel.Effect] {
         speaking = true
+        armSpeechGuard(text)
         echo.question = card  // a card's question (PTTCard): it ends with this speech
         if let card, asked?.card == card { asked?.endedAt = nil }
         disarmSettle()
@@ -68,4 +69,28 @@ extension PTTModel {
 
     /// How long after speech ends transcripts are still dropped (security pass MEDIUM: output latency, echo).
     public static let echoGrace = 1.0
+
+    /// Human 2026-12-25: if the speaker never reports its end (a lost callback, no output device), `speaking`
+    /// would drop every transcript for good. Past a generous bound for the text (well over its spoken length)
+    /// the speech is cut off and ended as if it had finished, so listening goes on.
+    public static func speechGuardSeconds(_ text: String) -> Double {
+        5 + Double(text.count) / 8
+    }
+
+    func armSpeechGuard(_ text: String) {
+        speechGuard?.cancel()
+        speechGuardGeneration += 1
+        let generation = speechGuardGeneration
+        speechGuard = scheduler.after(Self.speechGuardSeconds(text)) { [weak self] in
+            guard let self, generation == self.speechGuardGeneration, self.speaking else { return }
+            self.stopSpeech?()
+            self.perform(self.speakingEnded())
+        }
+    }
+
+    func disarmSpeechGuard() {
+        speechGuard?.cancel()
+        speechGuard = nil
+        speechGuardGeneration += 1
+    }
 }

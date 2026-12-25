@@ -289,7 +289,7 @@ extension PTTModelTests {
         #expect(rig.listens == [Self.start, Self.start(2)])
     }
 
-    @Test func aRefusalOrFailureTurnsListeningOff() {
+    @Test func aStoppedRefusalTurnsListeningOffAndAMicFailureIsRetried() {
         let rig = Rig()
         rig.press()
         Self.say(rig, 1, "open notes")
@@ -298,8 +298,8 @@ extension PTTModelTests {
         let failed = Rig()
         failed.press()
         failed.mic(.listening)
-        failed.mic(.audioFailed)
-        #expect(!failed.ptt.handsFree && failed.listens.count == 1)
+        failed.mic(.audioFailed)  // human 2026-12-25: a failure never turns listening off by itself
+        #expect(failed.ptt.handsFree && failed.listens.last == Self.start(2))
     }
 
     @Test func theListeningStartIsKeptForTheCountdownAndClearedAtTheEnd() {

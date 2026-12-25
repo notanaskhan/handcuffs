@@ -34,6 +34,8 @@ extension PTTModel {
             phase = .finishing(id)  // the end of speech, or the cap: a second press sends nothing (S7)
             watch(PTTWatchdog.finishingWindow)
         case .refused:
+            // the relay still held the last utterance: hands-free tries again (bounded by `maxQuickEnds`)
+            if handsFree, !firstOfMode, mic.reason == .busy { return utteranceEnded(notice: nil) }
             let line = mic.reason.map(refusalLine) ?? AppText.voiceFailed
             modeOff()
             finish(notice: nil)
@@ -46,6 +48,9 @@ extension PTTModel {
             modeOff()
             finish(notice: submitted ? nil : AppText.stopped)
         case .speechFailed, .audioFailed:
+            // hands-free: a fresh utterance (a fresh recognizer session); a mic that can't start at all ends
+            // `maxQuickEnds` times at once and turns listening off with "didn't start"
+            if handsFree { return utteranceEnded(notice: nil) }
             modeOff()
             finish(notice: submitted ? nil : AppText.voiceFailed)
         }

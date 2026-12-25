@@ -219,3 +219,14 @@ and the 3 s task-stream gap.
 - **MEDIUM (d) fixed:** the screen saver's start (`com.apple.screensaver.didstart`, best effort) turns listening off.
 - **MEDIUM (e):** the first press while Atlas speaks only stops the speech; the caption says "Stopped talking —
   still listening." A second press turns listening off.
+
+## Amendment 2026-12-25: no task end turns listening off
+
+Human (live): "if the agent fails at a task and stops, it doesn't listen to me beyond that." Hands-free listening
+now ends only on a second press, "stop listening", a Stop (spoken, menu, panel, double Esc, watchdog: the tree
+ends, as above), the Mac locking/sleeping/screen saver, or the mic / Private mode refusing. Never on a task's end:
+the next utterance no longer depends on a usable target (it is recaptured, else the last utterance's app is used;
+the submit still checks it), closing the bar cancels only the open utterance, a tree that ends without a Stop
+resumes on the next ready tree (`PTTModel.hostChanged`), speech/audio failures and a busy relay are retried
+(bounded by `maxQuickEnds`; app-cancelled utterances don't count), and Atlas's speech has a guard
+(`speechGuardSeconds`) so a lost end callback can't drop transcripts forever. PTTResume.swift.
