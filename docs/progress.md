@@ -3277,3 +3277,12 @@ evaluator, no mutants; one security-reviewer pass (launch running-check).
   and on-device transcripts (cloud final wins, cloud end of turn ends the utterance, silent fallback), closes
   the socket 12 s after the last audio; refused in Private mode. New dependency websockets==17.4. Menu privacy
   line. Needs live: the human's key in `handcuffs-deepgram`, latency, accents/names/noise, cost.
+
+## 2026-12-25 listen-after-fail (branch listen-after-fail)
+- Bug (human, live): after a failed task, hands-free listening stopped hearing speech until the key was pressed.
+  Evidence (timing/steps logs 2026-12-25): after `no_progress`/failed runs the next final was relayed
+  (`ptt_relay`) with no task (`apps listed`) and no next `ptt_start`, no tree restart — the app's `next()` turned
+  the mode off on an unusable target (and the submit refused it as gone/not allowed). Other non-user off paths
+  closed too: bar close (Try again / Live submit), tree end without Stop, speech/audio failure, busy relay,
+  app-cancel quick ends, a speaker end that never arrives. ADR 0068 amendment; ListenAfterTaskEndTests.
+- Needs live: fail a task (e.g. gave up), keep talking; Try again bar + speech; target app quit by the task.
