@@ -3,12 +3,12 @@
 Never from the model's own claims: a Command carries no intent and comments never reach it (F010). The gate
 (F017/F038) calls classify() itself for every action; Action.intent is informational only.
 
-Design (rev 3): consequential classes are found by word-start stems on normalised target text, but the
-safe answer is the default. Keys are allowlist-first: only listed safe combos pass without confirmation;
-any combo with return confirms as send; anything unlisted confirms. Unknown verbs, unknown or unlabelled
-targets, labels in non-Latin scripts the English stems can't read, oversized fields or text, line-break
-characters in typed text and resolver failures all set needs_confirm. Known gap: Latin-script non-English
-labels ("Supprimer", "Senden") read as plain words; localised sets are proposed. Reasons: rule ids only.
+Design (rev 3): consequential classes are found by word-start stems on normalised target text, but the safe
+answer is the default. Keys are allowlist-first: only listed safe combos pass without confirmation; any combo
+with return confirms as send; anything unlisted confirms. Unknown verbs, unknown or unlabelled targets, labels
+in non-Latin scripts the English stems can't read, oversized fields or text, line-break characters in typed
+text and resolver failures all set needs_confirm. Known gap: Latin-script non-English labels ("Supprimer",
+"Senden") read as plain words; localised sets are proposed. Reasons: rule ids only.
 """
 
 import re
@@ -19,6 +19,7 @@ from typing import Any, Protocol
 from hc.core.action import IntentClass, Verb
 from hc.core.match import FIELD_CAP, has_phrase, normalise
 from hc.safety.close import close_combo, close_press
+from hc.safety.entry import entry_control, entry_words
 from hc.safety.return_press import as_click
 from hc.safety.search_return import (
     AMBIGUOUS_RETURN,
@@ -68,9 +69,8 @@ EDITABLE_ROLES = frozenset({"AXTextField", "AXTextArea", "AXSearchField", "AXCom
 PRESSABLE_ROLES = frozenset({"AXButton", "AXCheckBox", "AXRadioButton", "AXPopUpButton", "AXMenuItem",
                              "AXMenuButton", "AXLink", "AXDisclosureTriangle"})  # fmt: skip
 SECURE_ROLES = frozenset({"AXSecureTextField"})
-PLACEHOLDER_LABELS = frozenset(
-    {"button", "icon", "image", "img", "svg", "graphic", "unlabeled", "unlabelled"}
-)
+PLACEHOLDER_LABELS = frozenset({"button", "icon", "image", "img", "svg", "graphic", "unlabeled",
+                                "unlabelled"})  # fmt: skip
 SYMBOL_NAME = re.compile(r"[a-z0-9]+(?:\.[a-z0-9]+)+")
 VERB_CLASS = {
     Verb.SCROLL: IC.NAVIGATE, Verb.FIND: IC.READ, Verb.LOOK: IC.READ, Verb.WAIT: IC.READ, Verb.ASK: IC.READ,
@@ -179,9 +179,8 @@ def _words(t: TargetInfo, *, with_value: bool, extra: str = "") -> tuple[str, bo
 
 
 def is_named(t: TargetInfo, item: str = "") -> bool:
-    """Whether the control's own label (or the picked item) names it. Near text and values don't: the table
-    fills `near` in exactly for unlabelled controls, so an icon-only Send button would look named.
-    Shared with the name floor (F039), which reads `near` only when this is False."""
+    """Whether the control's own label (or the picked item) names it; near text (filled in for unlabelled
+    controls) and values don't. Shared with the name floor (F039), which reads `near` only when False."""
     text = normalise(" ".join(p[:FIELD_CAP] for p in (t.label, item) if p)).strip()
     if text in PLACEHOLDER_LABELS or SYMBOL_NAME.fullmatch(text):
         return False  # "Button", "icon", or an SF Symbol name like "paperplane.fill"
@@ -193,11 +192,12 @@ def _unreadable(words: str) -> bool:
     return any(c.isalpha() and not c.isascii() for c in words)
 
 
-def _stems(words: str, reasons: list[str]) -> Classification | None:
+def _stems(words: str, reasons: list[str], spend_words: str | None = None) -> Classification | None:
     for intent, stems in TAP_STEMS:
+        text = spend_words if spend_words is not None and intent is IC.SPEND else words
         for stem in stems:
             whole = stem.endswith("$")
-            if has_phrase(words, stem.rstrip("$"), prefix=not whole):
+            if has_phrase(text, stem.rstrip("$"), prefix=not whole):
                 word = stem.rstrip("$").replace(" ", "_")
                 return _done(intent, [*reasons, f"keyword:{intent.value}:{word}"])
     return None
@@ -358,7 +358,8 @@ def _press(verb: Verb, item: str, target: TargetInfo | None, ok: bool) -> Classi
         found = _stems(normalise(item), [*base, why]) if item else None
         return found or _done(IC.NAVIGATE, [*base, why], confirm=True)
     words, oversized = _words(target, with_value=True, extra=item)
-    found = _stems(words, base) or _close(target, item, words, base)  # near text and values may raise it
+    spend = entry_words(target, item) if entry_control(target) else None  # human 2026-12-26: fills in
+    found = _stems(words, base, spend) or _close(target, item, words, base)  # near text, values may raise it
     if found is not None:
         return found
     if not is_named(target, item):  # icon-only control: we can't tell what it does
@@ -368,8 +369,7 @@ def _press(verb: Verb, item: str, target: TargetInfo | None, ok: bool) -> Classi
     return _done(IC.NAVIGATE, [*base, *(["oversized-field"] if oversized else [])], confirm=oversized)
 
 
-def _bundle(cmd: object) -> object:
-    """The action's app bundle id (core.Action); None for anything without one (lang.Command)."""
+def _bundle(cmd: object) -> object:  # the action's app bundle id; None without one (lang.Command)
     try:
         return getattr(getattr(cmd, "app", None), "bundle_id", None)
     except Exception:

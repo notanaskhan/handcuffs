@@ -184,3 +184,40 @@ def test_a_reflex_line_holds_closed_values_and_timings_only(tmp_path: Path) -> N
     assert first["reflex"] == "press_item" and first["confidence"] == "high" and first["banner"] == "reject"
     assert first["map_ms"] == 40 and first["total_ms"] == 260 and first["outcome"] == "confirmed"
     assert second["confidence"] == "none" and second["outcome"] is None
+
+
+def test_cu_step_names_the_gates_closed_reasons_and_drops_anything_else(tmp_path: Path) -> None:
+    """Human 2026-12-26 (false spend asks): the gate's reason ids go on the line as `why`; free text never."""
+    log = StepsLog(tmp_path, FakeClock())
+    step = {"agent": AGENT, "run": RUN, "step": 1, "member": "left_click", "gate": "confirm_must",
+            "rules": ("always_confirm.spend",), "status": "done", "reason": None,
+            "ms": {"hit": 3, "act": 9}}  # fmt: skip
+    ours = ("verb:tap", "unlabelled-target", "money:press", "note:always_confirm.close", "floor:pay")
+    free = [t for t in FREE_TEXT if t != "e12"]  # an element ref is token-shaped, and not screen text
+    log.cu_step(**step, reasons=(*ours, *free, 7, None, "money:press"))
+    log.cu_step(**step)
+    log.close()
+    [named, plain] = lines(tmp_path)
+    assert named["why"] == list(ours) and "why" not in plain
+
+
+def test_no_screen_text_reaches_the_why_field(tmp_path: Path) -> None:
+    """The real gate on a vision click whose label, near text and value are screen text: the logged reasons
+    hold none of it (the words are lower case and token-shaped, so only provenance keeps them out)."""
+    from unit.safety.test_spend_form_fields import click, hit
+
+    words = ("zorblax", "quuxpay", "frobnicate", "wibble99")
+    decisions = [
+        click(hit("AXButton", label="zorblax $4.99", near="quuxpay", value="frobnicate")),
+        click(hit(None, near="zorblax buy", value="wibble99")),
+        click(hit("AXTextField", label="frobnicate", near="quuxpay order", value="wibble99")),
+        click(hit("AXButton", label="send zorblax", near="delete quuxpay")),
+    ]
+    log = StepsLog(tmp_path, FakeClock())
+    for d in decisions:
+        log.cu_step(agent=AGENT, run=RUN, step=1, member="left_click", gate=d.outcome.value, rules=d.rule_ids,
+                    status="done", reason=None, ms={"hit": 1}, reasons=d.reasons)  # fmt: skip
+    log.close()
+    written = (tmp_path / next(p.name for p in tmp_path.iterdir() if p.suffix == ".jsonl")).read_text()
+    assert '"why"' in written and "money:press" in written
+    assert not any(w in written for w in words), written
