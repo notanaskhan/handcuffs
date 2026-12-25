@@ -17,8 +17,9 @@ ELEMENT = MapElement(id=7, role="AXTextField", label="Search", near=None, inferr
                      window=0, group=None)  # fmt: skip
 
 
-def made(kind: str = "type", text: str | None = "Dubai", expected: str = "text") -> tuple[Any, Any]:
-    return build(kind, ELEMENT, version=4, expected=expected, text=text, agent=AGENT, app=APP,
+def made(kind: str = "type", text: str | None = "Dubai", expected: str = "text",
+         element: MapElement = ELEMENT) -> tuple[Any, Any]:  # fmt: skip
+    return build(kind, element, version=4, expected=expected, text=text, agent=AGENT, app=APP,
                  turn=TURN, line_no=1, shot_id=None, site="example.test")  # fmt: skip
 
 
@@ -88,7 +89,8 @@ def test_a_key_binds_its_combo_and_a_click_carries_no_text() -> None:
 def test_v128_choose_is_a_pick_of_the_value_and_set_a_press_of_on_or_off() -> None:
     from hc.core.action import Verb
 
-    action, view = made("choose", "Business", "control")
+    popup = MapElement(**{**ELEMENT.model_dump(), "role": "AXPopUpButton", "label": "Cabin"})
+    action, view = made("choose", "Business", "control", popup)
     got = body(action, view)
     assert action.verb is Verb.PICK and action.args["item"] == "Business"
     assert got is not None and got["args"]["text"] == "Business" and got["args"]["map"]["kind"] == "choose"
@@ -98,6 +100,17 @@ def test_v128_choose_is_a_pick_of_the_value_and_set_a_press_of_on_or_off() -> No
     assert action.verb is Verb.TAP and action.args["state"] == "on"
     assert got is not None and got["args"]["text"] == "on"
     for kind, text, other in (("choose", "Business", "First"), ("set", "on", "off")):
-        action, view = made(kind, text, "control")
-        step = CuStep(shot_id=view.cu_step.shot_id, member="map_act", args={**view.cu_step.args, "text": other})
+        action, view = made(kind, text, "control", popup)
+        args = {**view.cu_step.args, "text": other}
+        step = CuStep(shot_id=view.cu_step.shot_id, member="map_act", args=args)
         assert body(action, replace(view, cu_step=step)) is None  # a value the gate didn't judge: no body
+
+
+def test_v128_choosing_into_a_field_is_judged_as_typing() -> None:
+    from hc.core.action import Verb
+
+    action, view = made("choose", "Dubai", "control")  # ELEMENT is a text field
+    got = body(action, view)
+    assert action.verb is Verb.PUT and action.args["text"] == "Dubai" and "item" not in action.args
+    assert view.policy_facts()["member"] == "map.type" and view.focus is not None
+    assert got is not None and got["args"]["map"]["kind"] == "choose" and got["args"]["text"] == "Dubai"

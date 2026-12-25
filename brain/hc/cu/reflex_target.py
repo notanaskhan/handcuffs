@@ -7,13 +7,14 @@ on their text, not the element), so "the first one" means the list's first item 
 (the caller scrolls back to it).
 """
 
+import datetime as dt
 from collections import OrderedDict
 from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Any, Final
 
 from hc.cu import hints
-from hc.engine import items, lists, pick, resolve
+from hc.engine import dates, items, lists, pick, resolve
 from hc.engine.resolve import Reflex
 from hc.wire.map import MapElement, MapResultBody
 
@@ -23,10 +24,18 @@ EXPECT_BY_ROLE: Final = {"AXLink": "page", "AXCheckBox": "control", "AXRadioButt
                          "AXPopUpButton": "menu", "AXMenuButton": "menu", "AXComboBox": "menu"}  # fmt: skip
 
 
+# v1.28 forms (plan § 5 R2.3): what `set` and `choose` act on
+STATES: Final = frozenset({"AXCheckBox", "AXRadioButton", "AXSwitch", "AXToggle"})
+DROPDOWNS: Final = frozenset({"AXPopUpButton", "AXComboBox", "AXMenuButton"})
+TYPED: Final = frozenset({"AXTextField", "AXComboBox"})  # typed through `choose` (suggestions)
+DATES: Final = frozenset({"AXDateField", "AXTextField", "AXComboBox"})
+CHOOSABLE: Final = DROPDOWNS | TYPED | {"AXDateField"}
+
+
 @dataclass(frozen=True, slots=True)
 class Plan:
     element: MapElement
-    kind: str  # click | focus | type
+    kind: str  # click | focus | type | choose | set
     expected: str
     text: str | None
     why: str
@@ -108,8 +117,14 @@ async def _ask(runner: Any, settings: Any, said: str, snap: MapResultBody,
 async def choose(runner: Any, settings: Any, said: str, reflex: Reflex,
                  snap: MapResultBody) -> Plan | Scroll | None:  # fmt: skip
     mem = memory(str(runner.session.agent.id), snap)
+    if reflex.kind == "set" and reflex.name and reflex.text in ("on", "off"):
+        return await _set(runner, settings, said, reflex, snap)
+    if reflex.kind == "choose" and reflex.name and reflex.text:
+        return await _choose(runner, settings, said, reflex.name, reflex.text, snap)
     if reflex.kind == "press" and reflex.name:
         m = resolve.match(reflex.name, snap.elements, view=snap.view)
+        if reflex.pick and m.winner is None and not m.candidates:  # "choose economy": a dropdown's value
+            return await _value(runner, settings, said, reflex.name, snap)
         e = m.winner or await _ask(runner, settings, said, snap, [(c.element, "page") for c in m.candidates])
         if e is not None and not resolve.shown(e, snap.view):
             return toward(e, snap, mem)
@@ -132,10 +147,60 @@ async def choose(runner: Any, settings: Any, said: str, reflex: Reflex,
             return None
         if reflex.kind == "focus":
             return Plan(e, "focus", "any", None, "the named field")
+        if reflex.name and e.role in TYPED and not searchy(e):  # a list may follow: choose its match
+            return Plan(e, "choose", "control", reflex.text, "the named field (suggestions)")
         return Plan(e, "type", "text", reflex.text, "the named field" if reflex.name else "the focused field")
     if reflex.kind in ("press_item", "extreme"):
         return await _item(runner, settings, said, reflex, snap, mem)
     return None
+
+
+def searchy(e: MapElement) -> bool:
+    """A search box (its name says so): typed plainly, its suggestions never pressed by a reflex."""
+    words = set(lists.norm(e.label or "").split())
+    return e.role == "AXSearchField" or bool(words & set(hints.words("forms", "search")))
+
+
+async def _set(runner: Any, settings: Any, said: str, reflex: Reflex, snap: MapResultBody) -> Plan | None:
+    """tick / untick: the checkbox, radio or switch named (the client presses only when its state differs)."""
+    assert reflex.name is not None
+    m = resolve.match(reflex.name, snap.elements, view=snap.view,
+                      accept=lambda e: e.role in STATES and not e.sensitive)  # fmt: skip
+    e = m.winner or await _ask(runner, settings, said, snap, [(c.element, "page") for c in m.candidates])
+    if e is None or e.role not in STATES or not resolve.shown(e, snap.view):
+        return None
+    return Plan(e, "set", "control", reflex.text, m.reason)
+
+
+def today() -> dt.date:
+    return dt.date.today()
+
+
+async def _choose(runner: Any, settings: Any, said: str, name: str, value: str,
+                  snap: MapResultBody) -> Plan | None:  # fmt: skip
+    """choose / set: the control named, set to the value (a date becomes ISO for the client)."""
+    day = dates.parse(value, today())
+    roles = DATES if day is not None else CHOOSABLE
+    pool = [e for e in snap.elements if e.role in roles and not e.sensitive and e.enabled]
+    m = resolve.match(name, pool, view=snap.view, accept=lambda e: True)
+    e = m.winner
+    if e is None and day is not None and lists.norm(name) in ("date", "the date", "day"):
+        native = [x for x in pool if x.role == "AXDateField"]
+        e = native[0] if len(native) == 1 else None  # "set the date": the page's one date field
+    e = e or await _ask(runner, settings, said, snap, [(c.element, "page") for c in m.candidates])
+    if e is None or e.role not in roles or not resolve.shown(e, snap.view):
+        return None
+    text = day.isoformat() if day is not None else value
+    return Plan(e, "choose", "control", text, "the named control")
+
+
+async def _value(runner: Any, settings: Any, said: str, value: str, snap: MapResultBody) -> Plan | None:
+    """For "choose economy" with nothing named so: the page's one dropdown, else the fast model's pick."""
+    drops = [e for e in snap.elements if e.role in DROPDOWNS - TYPED and e.enabled and not e.sensitive
+             and resolve.shown(e, snap.view)]  # fmt: skip
+    options = [(d, "page") for d in drops]
+    e = drops[0] if len(drops) == 1 else await _ask(runner, settings, said, snap, options)
+    return Plan(e, "choose", "control", value, "the page's dropdown") if e in drops and e else None
 
 
 async def _item(runner: Any, settings: Any, said: str, reflex: Reflex, snap: MapResultBody,

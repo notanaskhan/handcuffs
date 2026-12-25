@@ -1,5 +1,6 @@
 """v1.25 live map tools in the computer-use loop (docs/engine/plan.md § 10.7: live map, then vision): `map`
-reads the front window's elements (gated as a look), `press` and `type_into` act on one element by id through
+reads the front window's elements (gated as a look), `press`, `type_into`, `choose` and `set` (v1.28 forms)
+act on one element by id through
 the gate (hc.cu.map_view) and the ticketed `input` member `map_act`, and answer with the effect the client
 judged. Page text is fenced before the model sees it; the steps log gets closed values only (no label, value
 or typed text). Errors are fixed text, never input echoed back.
@@ -82,7 +83,8 @@ async def guarded(runner: Any, call: dict[str, Any], toolset: str | None, tool_i
     if call.get("name") != "map":
         raw = call.get("input")
         data: dict[str, Any] = raw if isinstance(raw, dict) else {}
-        typed = data.get("text") if isinstance(data.get("text"), str) else None
+        said = data.get("text", data.get("value"))  # typed text, or a chosen value (v1.28)
+        typed = said if isinstance(said, str) else None
         probe = CuAction(tool_id=tool_id, name="type", text=typed)
         if typed and carries_fence(probe, (runner.session.tag, *runner.state.fence_tags)):
             return _err(tool_id, toolset, "Not allowed here (deny.fence_text). Stop and tell the user.")
@@ -126,6 +128,17 @@ async def run(runner: Any, call: dict[str, Any], toolset: str | None) -> CuResul
             return CuResult(tool_id, toolset, text="Error: expect must be one of " + ", ".join(EXPECT) + ".",
                             is_error=True)  # fmt: skip
         return await _act(runner, tool_id, toolset, snap, element, "click", str(expect), None)
+    if name == "set":
+        on = data.get("on")
+        if type(on) is not bool:
+            return CuResult(tool_id, toolset, text="Error: on is true or false.", is_error=True)
+        return await _act(runner, tool_id, toolset, snap, element, "set", "control", "on" if on else "off")
+    if name == "choose":
+        value = data.get("value")
+        if type(value) is not str or not 0 < len(value) <= 200 or any(c in value for c in "\r\n"):
+            return CuResult(tool_id, toolset, text="Error: value is one line of at most 200 characters.",
+                            is_error=True)  # fmt: skip
+        return await _act(runner, tool_id, toolset, snap, element, "choose", "control", value)
     text = data.get("text")
     if type(text) is not str or not text or len(text) > TEXT_MAX or any(c in text for c in "\r\n"):
         return CuResult(tool_id, toolset, text="Error: text is one line of at most 4000 characters; use "
@@ -201,6 +214,8 @@ async def _act(runner: Any, tool_id: str, toolset: str | None, snap: MapResultBo
     seen = SAID.get(outcome.effect_seen, "something changed")
     ms = outcome.timings
     timing = f"({ms.find_ms + ms.check_ms + ms.act_ms} ms to act, {ms.verify_ms} ms to check)"
+    if outcome.outcome == "confirmed" and outcome.effect_seen == "none" and kind in ("choose", "set"):
+        return CuResult(tool_id, toolset, text=f"Done: it was already set that way {timing}.")
     if outcome.outcome == "confirmed":
         return CuResult(tool_id, toolset, text=f"Done: {seen} {timing}.")
     if unchanged.effectful(runner.last_decision):  # § 9: an unconfirmed send or purchase is never repeated

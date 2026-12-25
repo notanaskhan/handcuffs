@@ -1,0 +1,131 @@
+"""Forms reflexes (plan § 5 R2.3, protocol v1.28): "tick I agree", "choose economy", "type Dubai in From",
+"set the date to 3 January" run on the live map with no planner call, as gated `choose` / `set` map actions; a
+date field that ignores typing gets its calendar worked press by press."""
+
+import datetime as dt
+from typing import Any
+
+import pytest
+
+from hc.cu import reflex_target
+from unit.cu.test_cu_reflex import go, outcome
+from unit.engine.maps import MapBuilder
+
+pytestmark = pytest.mark.asyncio
+
+
+@pytest.fixture(autouse=True)
+def _today(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(reflex_target, "today", lambda: dt.date(2026, 12, 26))
+
+
+def form() -> MapBuilder:
+    b = MapBuilder()
+    b.element("AXComboBox", "From", 360, 218, 147, 22, group=None, press=False)
+    b.element("AXTextField", "Search flights", 360, 150, 300, 22, group=None, press=False)
+    b.element("AXPopUpButton", "Cabin", 360, 281, 130, 19, group=None)
+    b.element("AXCheckBox", "I agree to the terms", 234, 344, 13, 14, group=None, selected=False)
+    b.element("AXRadioButton", "Return trip", 365, 391, 13, 14, group=None, selected=False)
+    b.element("AXDateField", "Depart", 360, 452, 125, 22, group=None)
+    b.element("AXTextField", "Password", 360, 548, 147, 22, group=None, press=False, sensitive=True)
+    return b
+
+
+def acts(run: Any) -> list[tuple[str, str | None, str | None]]:
+    return [(m.body.args.map.kind, m.body.args.map.judged.label, m.body.args.text)
+            for m in run.link.of("input") if m.body.member == "map_act"]  # fmt: skip
+
+
+def done(effect: str = "control") -> tuple[str, None, Any]:
+    return ("done", None, outcome("confirmed", effect))
+
+
+async def test_tick_sets_the_named_checkbox_on() -> None:
+    b = form()
+    b.element("AXCheckBox", "Flexible dates", 333, 418, 46, 24, group=None, selected=False)
+    run, provider = await go("tick flexible dates", b, inputs=[done()])
+    assert provider.sent == [] and acts(run) == [("set", "Flexible dates", "on")]
+    run, _ = await go("turn flexible dates off", b, inputs=[done("none")])
+    assert acts(run) == [("set", "Flexible dates", "off")]
+    assert "already" in " ".join(run.out + run.err + run.printed)
+
+
+async def test_agreeing_to_terms_still_goes_to_the_gate_which_asks() -> None:
+    run, _ = await go("tick I agree", form(), inputs=[done()])
+    assert acts(run) == []  # nothing posted: the gate holds a consent for the user (always_confirm.grant)
+    assert any('"kind":"set"' in p and "confirm_must" in p for p in run.printed)
+
+
+async def test_choose_in_a_named_dropdown_and_a_dropdown_value_alone() -> None:
+    run, provider = await go("choose Business from the cabin menu", form(), inputs=[done()])
+    assert provider.sent == [] and acts(run) == [("choose", "Cabin", "Business")]
+    run, _ = await go("choose economy", form(), inputs=[done()])  # the page's one dropdown
+    assert acts(run) == [("choose", "Cabin", "economy")]
+    b = form()
+    b.element("AXRadioButton", "Economy", 500, 391, 13, 14, group=None)
+    run, _ = await go("choose economy", b, inputs=[done()])  # something named so is pressed
+    assert acts(run) == [("click", "Economy", None)]
+
+
+async def test_typing_into_a_field_chooses_a_matching_suggestion_but_a_search_box_is_just_typed() -> None:
+    run, _ = await go("type Dubai in From", form(), inputs=[done()])
+    assert acts(run) == [("choose", "From", "Dubai")]
+    gated = next(m for m in run.link.of("input") if m.body.member == "map_act")
+    assert gated.body.args.map.kind == "choose"
+    run, _ = await go("type cats in search flights", form(), inputs=[done("text")])
+    assert acts(run) == [("type", "Search flights", "cats")]
+
+
+async def test_a_spoken_date_becomes_iso_for_the_date_field() -> None:
+    run, _ = await go("set the date to 3 January", form(), inputs=[done()])
+    assert acts(run) == [("choose", "Depart", "2027-01-03")]
+    run, _ = await go("set depart to the 30th of December", form(), inputs=[done()])
+    assert acts(run) == [("choose", "Depart", "2026-12-30")]
+
+
+async def test_a_password_field_is_never_a_target() -> None:
+    run, _ = await go("type hunter2 in password", form(), turns=())
+    assert all(label != "Password" for _, label, _ in acts(run))
+
+
+def picker(month: str, *, days: int = 31, lead: tuple[int, ...] = (29, 30)) -> MapBuilder:
+    b = MapBuilder()
+    b.element("AXTextField", "Return date", 360, 483, 147, 22, group=None, press=False)
+    b.element("AXButton", "Previous month", 370, 520, 20, 20, group=None)
+    b.text(month, 400, 520, 110, 20, group=None)
+    b.element("AXButton", "Next month", 520, 520, 20, 20, group=None)
+    for n, d in enumerate([*lead, *range(1, days + 1)]):
+        b.element("AXButton", str(d), 370 + 32 * (n % 7), 550 + 26 * (n // 7), 30, 22, group=None)
+    return b
+
+
+async def test_a_read_only_date_field_gets_its_calendar_worked() -> None:
+    field = picker("December 2026")
+    # each `map` answers the next page: the field, the open picker, after "next", the loop's look, the check
+    queue = [
+        field,
+        picker("December 2026"),
+        picker("January 2027"),
+        picker("January 2027"),
+        picker("January 2027"),
+    ]
+    run, provider = await go("set the return date to 3 January", field, queue=queue, inputs=[
+        ("done", None, outcome("no_effect", "none")), done("control"), done("control"),
+        done("none")])  # fmt: skip
+    assert provider.sent == []
+    assert acts(run) == [("choose", "Return date", "2027-01-03"), ("click", "Next month", None),
+                         ("click", "3", None), ("choose", "Return date", "2027-01-03")]  # fmt: skip
+    # the 3 after the month's 1 (the spill-over 29 and 30 come first): row 0 holds 29, 30, 1, 2, 3
+    posted = [m for m in run.link.of("input") if m.body.member == "map_act"]
+    pressed_three = posted[2].body.args.map.element_id
+    three = next(e for e in picker("January 2027").elements if e.label == "3")
+    assert pressed_three == three.id
+
+
+async def test_a_calendar_whose_arrows_dont_move_it_hands_over() -> None:
+    field = picker("December 2026")
+    queue = [field, picker("December 2026"), picker("December 2026")]
+    run, _ = await go("set the return date to 3 January", field, queue=queue, inputs=[
+        ("done", None, outcome("no_effect", "none")), done("control")])  # fmt: skip
+    assert acts(run)[:2] == [("choose", "Return date", "2027-01-03"), ("click", "Next month", None)]
+    assert ("click", "3", None) not in acts(run)

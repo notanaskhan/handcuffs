@@ -2,7 +2,9 @@
 or a short list of candidates. Never acts. Pure; no site rules.
 
 Reflexes: press(name) | press_item(index) | extreme(cheapest|...) | focus(name) | type(text, field) |
-choose(value, control) | scroll(direction, amount) | back | forward | tab(next|previous|close|name) | that.
+choose(value, control) | set(on|off, control) | scroll(direction, amount) | back | forward |
+tab(next|previous|close|name) | that. v1.28 forms: "tick / untick X", "turn X on", "set X to Y" and "choose
+Y in X"; "select / choose Y" alone is a press marked `pick` (a dropdown's value when nothing is named Y).
 Only a whole simple command parses (one verb, one target; "and" / "then" / commas never do): anything else is
 the planner's. Names match exact > starts with > contains > close spelling (>= 0.85); one clear winner needs a
 gap of 0.15 to the runner-up, otherwise the best 12 go to the fast model (hc.engine.pick). The map may hold
@@ -12,7 +14,7 @@ visible wins when it is alone.
 """
 
 import re
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from difflib import SequenceMatcher
 from typing import Final
@@ -46,17 +48,25 @@ COMPOUND: Final = re.compile(r"\b(?:and|then|after that|also)\b|[,;]")
 FOCUS: Final = r"(?:focus|go to|click in|click into|jump to) (?:the )?(.+?) (?:field|box|input)"
 CHOOSE: Final = r"(?:choose|select|pick|set) (.+?) (?:from|in|as) (?:the )?(.+?)(?: menu| list| dropdown)?"
 ROLE_WORDS: Final = r"(?: button| link| tab| option| checkbox| icon| menu| item)?"
+# v1.28 forms: tick / untick a checkbox, radio or switch; "set <control> to <value>"
+SET_ON: Final = r"tick|check|turn on|switch on|toggle on|select the checkbox"
+SET_OFF: Final = r"untick|uncheck|turn off|switch off|toggle off|clear the checkbox"
+STATE_WORDS: Final = r"(?: box| checkbox| check box| switch| toggle| option| radio| radio button)?"
+SET_TO: Final = r"set (?:the )?(.+?) (?:to|as) (.+)"
+PICK_VERBS: Final = r"select|choose|pick"
 
 
 @dataclass(frozen=True, slots=True)
 class Reflex:
-    kind: str  # press | press_item | extreme | focus | type | choose | scroll | back | forward | tab | that
+    # press | press_item | extreme | focus | type | choose | set | scroll | back | forward | tab | that
+    kind: str
     name: str | None = None  # press / focus: the target's name; type: the field; choose: the control
     index: int | None = None  # press_item: 1-based, negative from the end
     extreme: str | None = None
-    text: str | None = None  # type: the text; choose: the value; tab: next | previous | close | a name
+    text: str | None = None  # type: the text; choose: the value; set: on | off; tab: next | previous | ...
     direction: str | None = None
     amount: str | None = None
+    pick: bool = False  # press: said "select / choose / pick X" (a dropdown's value when nothing is named X)
 
 
 def _clean(said: str) -> str:
@@ -109,10 +119,18 @@ def heard(said: str) -> Reflex | None:
         return Reflex("focus", name=m.group(1))
     if m := re.fullmatch(CHOOSE, t):
         return Reflex("choose", name=m.group(2), text=_original(raw, m.group(1)))
+    if m := re.fullmatch(SET_TO, t):
+        return Reflex("choose", name=m.group(1), text=_original(raw, m.group(2)))
+    for words, state in ((SET_OFF, "off"), (SET_ON, "on")):
+        if m := re.fullmatch(rf"(?:{words}) (?:the )?(.+?){STATE_WORDS}", t):
+            return Reflex("set", name=_original(raw, m.group(1)), text=state)
+        if m := re.fullmatch(rf"(?:turn|switch|toggle) (?:the )?(.+?){STATE_WORDS} {state}", t):
+            return Reflex("set", name=_original(raw, m.group(1)), text=state)
     if m := re.fullmatch(rf"(?:{PRESS_VERBS}) (?:on )?(?:the )?(.+?){ROLE_WORDS}", t):
         name = m.group(1)
         if len(name.split()) <= NAME_WORDS and name not in ("it", "that", "this"):
-            return Reflex("press", name=_original(raw, name))
+            picked = re.match(rf"(?:{PICK_VERBS}) ", t) is not None
+            return Reflex("press", name=_original(raw, name), pick=picked)
     return None
 
 
@@ -171,10 +189,11 @@ def shown(e: MapElement, view: MapView | None) -> bool:
     return view.x <= cx <= view.x + view.w and view.y <= cy <= view.y + view.h
 
 
-def match(name: str, elements: Sequence[MapElement], *, fields: bool = False,
-          view: MapView | None = None) -> Match:  # fmt: skip
-    """The element `name` names among the map's enabled elements (fields for focus / type)."""
-    ok = typeable if fields else pressable
+def match(name: str, elements: Sequence[MapElement], *, fields: bool = False, view: MapView | None = None,
+          accept: Callable[[MapElement], bool] | None = None) -> Match:  # fmt: skip
+    """The element `name` names among the map's enabled elements (fields for focus / type; `accept`: only
+    those, e.g. the checkboxes for a `set`)."""
+    ok = accept or (typeable if fields else pressable)
     pool = [e for e in elements if ok(e) and e.enabled and e.label]
     scored = [Scored(e, s, how) for e in pool if (got := score(name, e.label or "")) for s, how in [got]]
     # outside the visible part only an exact name counts (a deep search also hits references and footers)

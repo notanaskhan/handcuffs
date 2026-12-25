@@ -235,7 +235,7 @@ Everything else is unchanged; the matrix pins today's behaviour for it.
 | `open_url` | — | `open_url` |
 | `spotlight` | `keys cmd+space` | `spotlight` |
 | `switch_app` | bring forward, `keys cmd+tab`, `ctrl+left/right` | `space_left`, `space_right` |
-| `click` | `tap`, `pick` | `left_click`, `left_mouse_down`, `left_mouse_up`, `map.click`, `map.focus` |
+| `click` | `tap`, `pick` | `left_click`, `left_mouse_down`, `left_mouse_up`, `map.click`, `map.focus`, `map.choose`, `map.set` |
 | `secondary_click` | — | `double_click`, `triple_click`, `right_click`, `middle_click` |
 | `drag` | — | `left_click_drag` |
 | `scroll` | `scroll` | `scroll` |

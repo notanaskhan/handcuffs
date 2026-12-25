@@ -7,17 +7,34 @@ from hc.core.action import Action, Verb
 
 KINDS = ("click", "focus", "type", "key", "choose", "set")
 EXPECTED = ("page", "menu", "control", "text", "search", "scroll", "any")
-VERB = {"click": Verb.TAP, "focus": Verb.TAP, "type": Verb.PUT, "key": Verb.KEYS, "choose": Verb.PICK,
-        "set": Verb.TAP}  # v1.28: choose an item (the value is the pick's item), set a state (on | off)
+VERB = {
+    "click": Verb.TAP,
+    "focus": Verb.TAP,
+    "type": Verb.PUT,
+    "key": Verb.KEYS,
+    "choose": Verb.PICK,
+    "set": Verb.TAP,
+}  # v1.28: choose an item (the value is the pick's item), set a state (on | off)
 
-__all__ = ["EXPECTED", "KINDS", "VERB", "wire_map"]
+# v1.28: choosing into a text field types the value (then presses the matching suggestion): it is judged as
+# typing (`put`), so every typing rule (card numbers, credentials, fenced text) applies to it
+TEXT_ROLES = frozenset({"AXTextField", "AXTextArea", "AXSearchField", "AXComboBox", "AXSecureTextField"})
+
+__all__ = ["EXPECTED", "KINDS", "TEXT_ROLES", "VERB", "verb_of", "wire_map"]
+
+
+def verb_of(kind: str, role: object) -> Verb | None:
+    """The verb the gate judges a map action of `kind` on an element of `role` as."""
+    if kind == "choose" and role in TEXT_ROLES:
+        return Verb.PUT
+    return VERB.get(kind)
 
 
 def wire_map(action: Action) -> dict[str, Any] | None:
     """The `args.map` a map Action stands for, exactly as the gate judged it; None when malformed."""
     a = action.args
     kind = a.get("kind")
-    if a.get("cu") != "map_act" or kind not in VERB or VERB[kind] is not action.verb:
+    if a.get("cu") != "map_act" or kind not in VERB or verb_of(kind, a.get("role")) is not action.verb:
         return None
     element, version, expected = a.get("element"), a.get("version"), a.get("expected")
     role, label, sensitive = a.get("role"), a.get("label"), a.get("sensitive")

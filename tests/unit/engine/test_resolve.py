@@ -29,6 +29,13 @@ from unit.engine.maps import MapBuilder
     ("focus the email field", Reflex("focus", name="email")),
     ("type Dubai Marina into the search box", Reflex("type", name="search", text="Dubai Marina")),
     ("choose Economy from the cabin menu", Reflex("choose", name="cabin", text="Economy")),
+    ("tick I agree", Reflex("set", name="I agree", text="on")),
+    ("untick the newsletter box", Reflex("set", name="newsletter", text="off")),
+    ("turn flexible dates on", Reflex("set", name="flexible dates", text="on")),
+    ("switch off notifications", Reflex("set", name="notifications", text="off")),
+    ("set the date to 3 January", Reflex("choose", name="date", text="3 January")),
+    ("set cabin to Business", Reflex("choose", name="cabin", text="Business")),
+    ("choose economy", Reflex("press", name="economy", pick=True)),
 ])  # fmt: skip
 def test_simple_commands_parse(said: str, want: Reflex) -> None:
     assert heard(said) == want

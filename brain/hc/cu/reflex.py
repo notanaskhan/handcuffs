@@ -16,13 +16,14 @@ call. The first route of a computer-use task (hc.cu.loop), Live only:
 Nothing here reads or logs page text beyond the fenced pick prompt.
 """
 
+import datetime as dt
 import time
 from dataclasses import dataclass, field
 from typing import Any, Final
 
 from hc.core.action import Verb
 from hc.core.ids import TurnId
-from hc.cu import hints, map_run, reflex_target, unchanged
+from hc.cu import form_dates, hints, map_run, reflex_target, unchanged
 from hc.cu.actions import CuAction
 from hc.cu.calls import Runner, capture
 from hc.engine import consent, resolve
@@ -34,13 +35,17 @@ from hc.safety.send_words import send_word
 from hc.session.task_loop import Finish
 from hc.wire.map import MapResultBody
 
-RUNS: Final = frozenset({"press", "press_item", "extreme", "focus", "type", "that"})
+RUNS: Final = frozenset({"press", "press_item", "extreme", "focus", "type", "that", "choose", "set"})
 SCROLLS: Final = 4
 TOOL: Final = "reflex"
 DELETE_WORDS: Final = frozenset({"delete", "remove", "erase", "discard", "trash", "unsubscribe"})
 STOPPED_UNSURE: Final = "Stopped: I'm not sure what the banner's button did; check the screen."
 STOPPED_BANNER: Final = "Stopped: the banner's button may have sent or bought something; check the screen."
-DONE: Final = {"window": "Done: it opened in a new tab or window.", "text": "Typed it."}
+DONE: Final = {
+    "window": "Done: it opened in a new tab or window.",
+    "text": "Typed it.",
+    "none": "It was already set that way.",
+}  # v1.28: choose / set found it as asked
 
 
 @dataclass
@@ -131,6 +136,11 @@ async def _run(runner: Runner, settings: Any, task: str, reflex: Any, trace: Tra
         if got.is_error and runner.last_sent is None:  # security review M2: denied, declined or held
             trace.end = "refused"
             return Finish(Verb.FAIL, got.text)
+        if (day := _date(plan)) is not None and outcome is not None and outcome.outcome == "no_effect":
+            trace.end = "calendar"  # the field ignored typing: work its calendar picker
+            done = await form_dates.calendar(runner, plan.element, day, lambda: look(runner, boxes=True))
+            trace.end = "done" if done is not None else "handed_over"
+            return done
         if outcome is not None and outcome.outcome == "confirmed":
             trace.end = "done"
             reflex_target.remember(runner, snap, plan.element)
@@ -155,12 +165,24 @@ async def _run(runner: Runner, settings: Any, task: str, reflex: Any, trace: Tra
     return None
 
 
-async def look(runner: Runner, text: str | None = None) -> MapResultBody | None:
+def _date(plan: reflex_target.Plan) -> dt.date | None:
+    """The day a `choose` into a text field sets (an ISO value), else None."""
+    if plan.kind != "choose" or plan.element.role not in reflex_target.DATES or not plan.text:
+        return None
+    try:
+        return dt.date.fromisoformat(plan.text) if len(plan.text) == 10 else None
+    except ValueError:
+        return None
+
+
+async def look(runner: Runner, text: str | None = None, boxes: bool = False) -> MapResultBody | None:
     """The front app's map with lists (gated as a look, like the planner's `map`), or None. `text`: a press
-    by name also searches that name outside the visible part (v1.27 `beyond`), to scroll to it."""
+    by name also searches that name outside the visible part (v1.27 `beyond`), to scroll to it. `boxes`:
+    plain clickable boxes too (a calendar's day cells)."""
     if await runner._gate_read(CuAction(tool_id=f"{TOOL}_map", name="map"), Verb.LOOK) is not None:
         return None
     got = await (runner.client.map(text=text, lists=True, beyond=True) if text else
+                 runner.client.map(lists=True, boxes=True) if boxes else
                  runner.client.map(lists=True))  # fmt: skip
     body: MapResultBody | None = got.body if got is not None else None
     if body is None or body.status != "ok" or body.map_version is None or body.app is None:

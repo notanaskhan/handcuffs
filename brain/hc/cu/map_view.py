@@ -19,7 +19,7 @@ from hc.core.refs import AgentRef, AppRef
 from hc.cu.view import REF, CuView
 from hc.safety.cu_body import CuStep
 from hc.safety.intent import TargetInfo
-from hc.safety.map_body import VERB
+from hc.safety.map_body import verb_of
 from hc.wire.map import MapElement
 
 NO_SHOT = "shot_00000000"  # a map action names an element, not a shot point (the client ignores it)
@@ -53,7 +53,8 @@ def build(kind: str, element: MapElement, *, version: int, expected: str, text: 
                             "expected": expected, "role": element.role, "label": element.label or "",
                             "near": element.near or "", "inferred": int(element.inferred),
                             "sensitive": int(element.sensitive)}  # fmt: skip
-    verb = VERB[kind]
+    verb = verb_of(kind, element.role)
+    assert verb is not None
     if verb is Verb.PUT:
         args["text"], args["at"] = text or "", "selection"
     elif verb is Verb.KEYS:
@@ -64,7 +65,8 @@ def build(kind: str, element: MapElement, *, version: int, expected: str, text: 
         args["state"] = text or ""
     action = Action(id=ActionId.new(), agent=agent, app=app, verb=verb, args=args, target=REF, turn=turn,
                     line_no=line_no)  # fmt: skip
-    wire = {"point": None, "to": None, "text": text if kind in ("type", "key", "choose", "set") else None, "direction": None,
+    said = text if kind in ("type", "key", "choose", "set") else None
+    wire = {"point": None, "to": None, "text": said, "direction": None,
             "amount": None, "repeat": None, "duration_ms": None, "mods": None, "files": None,
             "integration": None,
             "map": {"map_version": version, "element_id": element.id, "kind": kind, "expected": expected,
@@ -73,4 +75,6 @@ def build(kind: str, element: MapElement, *, version: int, expected: str, text: 
     step = CuStep(shot_id=shot_id or NO_SHOT, member="map_act", args=wire, fingerprint=None)
     info = target_info(element)
     focus = info if kind in ("type", "key") else None
-    return action, MapView(step, target=info, focus=focus, site=site, kind=kind)
+    typed = verb is Verb.PUT and kind == "choose"  # typed into a field: judged and listed as typing
+    return action, MapView(step, target=info, focus=info if typed else focus, site=site,
+                           kind="type" if typed else kind)  # fmt: skip

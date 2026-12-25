@@ -33,5 +33,16 @@ SCHEMAS: tuple[dict[str, Any], ...] = (
         "that the field shows it. `submit: true` then presses Return. Never a password field."),
      "strict": True, "input_schema": _object({"element_id": {"type": "integer"}, "text": {"type": "string"},
                                               "submit": {"type": "boolean"}}, ["element_id", "text"])},
+    {"name": "choose", "description": (
+        "Set one control of the latest map by its id to a value: a dropdown or listbox (opens it and presses "
+        "the option with that name), a field with suggestions (types the value and presses the matching "
+        "suggestion), or a date field (`value` as YYYY-MM-DD). Then checks the control shows it."),
+     "strict": True, "input_schema": _object({"element_id": {"type": "integer"}, "value": {"type": "string"}},
+                                             ["element_id", "value"])},
+    {"name": "set", "description": (
+        "Tick or untick one checkbox, radio button or switch of the latest map by its id: pressed only when "
+        "its state differs, then checked."),
+     "strict": True, "input_schema": _object({"element_id": {"type": "integer"}, "on": {"type": "boolean"}},
+                                             ["element_id", "on"])},
 )  # fmt: skip
 NAMES = frozenset(s["name"] for s in SCHEMAS)

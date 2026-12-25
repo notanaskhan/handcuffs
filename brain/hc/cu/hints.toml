@@ -32,3 +32,8 @@ accept = ["accept all", "accept", "allow all", "agree", "i agree", "got it", "ok
 # Words in a banner's own text that mark it as a cookie or consent notice (security review H1: never "privacy"
 # or "tracking" alone, which checkout and share dialogs also say).
 banner = ["cookie", "cookies", "consent", "einwilligung", "consentement", "consentimiento", "consenso"]
+
+[forms]
+# Words in a field's name that mark it as a search box (docs/engine/plan.md § 10.5): "type X in it" just types
+# there; other fields are typed through `choose`, which also presses a suggestion matching X when one appears.
+search = ["search", "find", "suche", "suchen", "rechercher", "recherche", "buscar", "cerca", "pesquisar"]

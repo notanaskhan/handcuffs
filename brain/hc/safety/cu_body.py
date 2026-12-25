@@ -100,8 +100,8 @@ def _map_agrees(step: CuStep, action: Action) -> bool:
         return type(text) is str and text == a.get("text")
     if kind == "key":
         return type(text) is str and text == a.get("combo")
-    if kind == "choose":  # v1.28: the value is the item the gate judged
-        return type(text) is str and text == a.get("item")
+    if kind == "choose":  # v1.28: the value is the item (or, into a field, the text) the gate judged
+        return type(text) is str and text == (a.get("text") if action.verb is Verb.PUT else a.get("item"))
     if kind == "set":
         return text in ("on", "off") and text == a.get("state")
     return text is None
