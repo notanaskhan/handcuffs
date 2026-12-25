@@ -107,7 +107,8 @@ public final class CloudAudioSender: @unchecked Sendable {
         case .end(let id):
             let count = lock.withLock { dropped.removeValue(forKey: id) ?? 0 }
             return .audio(
-                tsNs: ts, body: .audioEnd(AudioEndBody(utteranceId: id, dropped: min(count, AudioFrameBody.maxSeq))))
+                tsNs: ts,
+                body: .audioEnd(AudioEndBody(utteranceId: id, dropped: min(count, AudioFrameBody.maxSeq))))
         }
     }
 

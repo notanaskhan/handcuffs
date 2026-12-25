@@ -48,7 +48,8 @@ public struct AudioEndBody: Codable, Sendable, Equatable {
 
 extension AudioBeginBody: RedactingDescription {
     public var customMirror: Mirror {
-        Mirror(self, children: ["utteranceId": utteranceId, "keyterms": keyterms.count], displayStyle: .struct)
+        Mirror(
+            self, children: ["utteranceId": utteranceId, "keyterms": keyterms.count], displayStyle: .struct)
     }
 }
 

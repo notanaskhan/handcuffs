@@ -1,7 +1,7 @@
 import Dispatch
 import HCAudio
-import HCProtocol
 import HCBridge
+import HCProtocol
 import HCStop
 
 /// F102: the real push-to-talk wiring for `hc-client`: the real mic (status-only permission) and on-device

@@ -328,12 +328,14 @@ extension RealPCMPayload: PCM16Convertible {
         let rate = Int(buffer.format.sampleRate)
         guard frames > 0, rate > 0 else { return [] }
         if let floats = buffer.floatChannelData {
-            return CloudAudioTap.resample(Array(UnsafeBufferPointer(start: floats[0], count: frames)), from: rate, to: target)
+            return CloudAudioTap.resample(
+                Array(UnsafeBufferPointer(start: floats[0], count: frames)), from: rate, to: target)
         }
         if let ints = buffer.int16ChannelData {
             let samples = Array(UnsafeBufferPointer(start: ints[0], count: frames))
             if rate == target { return samples }
-            return CloudAudioTap.resample(samples.map { Float($0) / Float(Int16.max) }, from: rate, to: target)
+            return CloudAudioTap.resample(
+                samples.map { Float($0) / Float(Int16.max) }, from: rate, to: target)
         }
         return []
     }

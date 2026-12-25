@@ -11,7 +11,9 @@ import Testing
     static func scan(_ text: String) -> RoutingScan.Planner? { RoutingScan.planner(Array(text.utf8)) }
 
     @Test func onlyCloudModeIsCloudSpeech() {
-        #expect(Self.scan(Self.planner + "[stt]\nprovider = \"deepgram\"\nmode = \"cloud\"\n")?.cloudSpeech == true)
+        #expect(
+            Self.scan(Self.planner + "[stt]\nprovider = \"deepgram\"\nmode = \"cloud\"\n")?.cloudSpeech
+                == true)
         #expect(Self.scan(Self.planner + "[stt]\nprovider = \"deepgram\"\n")?.cloudSpeech == false)
         #expect(Self.scan(Self.planner + "[stt]\nprovider = \"on_device\"\n")?.cloudSpeech == false)
         #expect(Self.scan(Self.planner)?.cloudSpeech == false)
@@ -20,12 +22,15 @@ import Testing
     }
 
     @Test func cloudSpeechLoadsTheDeepgramKeyAndShowsTheMenuLine() {
-        let file = PeekResult.bytes(Array((Self.planner + "[stt]\nprovider = \"deepgram\"\nmode = \"cloud\"\n").utf8))
-        let keys = KeyNarrowingTests.load(KeyNarrowingTests.keychain(), KeyNarrowingTests.resolver(saved: nil, file: file))
+        let file = PeekResult.bytes(
+            Array((Self.planner + "[stt]\nprovider = \"deepgram\"\nmode = \"cloud\"\n").utf8))
+        let keys = KeyNarrowingTests.load(
+            KeyNarrowingTests.keychain(), KeyNarrowingTests.resolver(saved: nil, file: file))
         #expect(keys.facts.cloudSpeech)
         let env = KeyNarrowingTests.env(keys)
         #expect(env["HC_DEEPGRAM_KEY"] != nil && env["HC_ANTHROPIC_KEY"] != nil)
-        var snapshot = SessionHost.Snapshot(phase: .ready, mode: .rehearsal, agentName: nil, unexpectedLive: false)
+        var snapshot = SessionHost.Snapshot(
+            phase: .ready, mode: .rehearsal, agentName: nil, unexpectedLive: false)
         snapshot.cloudSpeech = keys.facts.cloudSpeech
         #expect(MenuModel(snapshot, build: "x").items.contains { $0.title == AppText.speechCloudMenu })
         snapshot.cloudSpeech = false
@@ -34,24 +39,33 @@ import Testing
 
     @Test func onDeviceLoadsNoDeepgramKey() {
         let file = PeekResult.bytes(Array((Self.planner + "[stt]\nprovider = \"deepgram\"\n").utf8))
-        let keys = KeyNarrowingTests.load(KeyNarrowingTests.keychain(), KeyNarrowingTests.resolver(saved: nil, file: file))
+        let keys = KeyNarrowingTests.load(
+            KeyNarrowingTests.keychain(), KeyNarrowingTests.resolver(saved: nil, file: file))
         #expect(!keys.facts.cloudSpeech)
         #expect(KeyNarrowingTests.env(keys)["HC_DEEPGRAM_KEY"] == nil)
     }
 
     @Test func micSpeechDecodes() throws {
         let utt = "utt_K3m9Q2x7Z1b5N8c4V6d0"
-        let line = #"{"body":{"echo":null,"id":"\#(utt)","reason":null,"speech":"cloud","state":"listening"},"type":"mic","v":1}"#
+        let line =
+            #"{"body":{"echo":null,"id":"\#(utt)","reason":null,"speech":"cloud","state":"listening"},"type":"mic","v":1}"#
         guard case .mic(let mic) = try AppChannelCodec.decode(Data((line + "\n").utf8)) else {
             Issue.record("not a mic")
             return
         }
         #expect(mic.speech == .cloud)
-        let finishing = #"{"body":{"echo":null,"id":"\#(utt)","reason":null,"speech":"cloud","state":"finishing"},"type":"mic","v":1}"#
-        #expect(throws: AppChannelCodec.Invalid.self) { try AppChannelCodec.decode(Data((finishing + "\n").utf8)) }
-        let unknown = #"{"body":{"echo":null,"id":"\#(utt)","reason":null,"speech":"elsewhere","state":"listening"},"type":"mic","v":1}"#
-        #expect(throws: AppChannelCodec.Invalid.self) { try AppChannelCodec.decode(Data((unknown + "\n").utf8)) }
-        let old = #"{"body":{"echo":null,"id":"\#(utt)","reason":null,"state":"listening"},"type":"mic","v":1}"#
+        let finishing =
+            #"{"body":{"echo":null,"id":"\#(utt)","reason":null,"speech":"cloud","state":"finishing"},"type":"mic","v":1}"#
+        #expect(throws: AppChannelCodec.Invalid.self) {
+            try AppChannelCodec.decode(Data((finishing + "\n").utf8))
+        }
+        let unknown =
+            #"{"body":{"echo":null,"id":"\#(utt)","reason":null,"speech":"elsewhere","state":"listening"},"type":"mic","v":1}"#
+        #expect(throws: AppChannelCodec.Invalid.self) {
+            try AppChannelCodec.decode(Data((unknown + "\n").utf8))
+        }
+        let old =
+            #"{"body":{"echo":null,"id":"\#(utt)","reason":null,"state":"listening"},"type":"mic","v":1}"#
         guard case .mic(let plain) = try AppChannelCodec.decode(Data((old + "\n").utf8)) else { return }
         #expect(plain.speech == nil)
     }
