@@ -78,7 +78,8 @@ enum CuHit {
             guard left > 0 else { return }
             left -= 1
             guard let facts = read(node), let f = facts.frame, contains(f, x, y) else { continue }
-            if actions(node)?.contains("AXPress") == true { found.pressable.append(node) }
+            // re-check MEDIUM: actions that can't be read count as clickable (fail closed)
+            if actions(node)?.contains("AXPress") ?? true { found.pressable.append(node) }
             let area = f.width * f.height
             if found.best == nil || area <= found.best!.area { found.best = (node, area, path) }
             smallest(facts.children, x, y, read, actions, &left, path: path + [node], &found)

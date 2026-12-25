@@ -227,11 +227,11 @@ import Testing
     }
 
     @Test func aPlainWrapperAroundTheTargetIsAcceptedAClickableOneIsNot() throws {
-        func rig(wrapperPress: Bool) -> MapRig {
+        func rig(wrapperPress: Bool, unreadable: Bool = false) -> MapRig {
             let rig = MapRig()
             rig.ax.add(
                 96, role: "AXGroup", frame: AXRect(x: 90, y: 690, width: 300, height: 60),
-                actions: wrapperPress ? ["AXPress"] : nil)
+                actions: unreadable ? nil : wrapperPress ? ["AXPress"] : [])
             rig.ax.add(
                 97, role: "AXButton", title: "Book", frame: AXRect(x: 100, y: 700, width: 200, height: 30),
                 parent: 96)
@@ -245,6 +245,8 @@ import Testing
         #expect(done.status == .done && plain.cu.sink.events.count == 2)
         let clickable = rig(wrapperPress: true)
         #expect(try clickable.act("click", "Book", role: "AXButton").reason == .covered)
+        let unknown = rig(wrapperPress: false, unreadable: true)  // its actions can't be read: fail closed
+        #expect(try unknown.act("click", "Book", role: "AXButton").reason == .covered)
     }
 
     @Test func aReCheckThatRunsTooLongIsStale() throws {

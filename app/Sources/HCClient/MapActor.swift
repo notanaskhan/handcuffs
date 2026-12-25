@@ -210,6 +210,7 @@ struct MapActor {
     /// judged role and label (as the map computes them) and a frame within 4 points of the target's.
     func twin(_ hit: AXNode?, _ judged: MapJudged, _ box: AXRect) -> AXNode? {
         var node = hit
+        var below: [AXNode] = []
         for _ in 0..<3 {
             guard let at = node else { return nil }
             let r = ax.read(at)
@@ -217,8 +218,11 @@ struct MapActor {
                 f.intersection(box).map({ $0.close(to: box, within: 4) }) == true,
                 same(at, judged)
             {
-                return at
+                // re-check MEDIUM: a hit below the twin must be no control of its own (readable, no AXPress)
+                let inert = below.allSatisfy { n in ax.actions(n).map { !$0.contains("AXPress") } ?? false }
+                return inert ? at : nil
             }
+            below.append(at)
             node = ax.parent(at)
         }
         return nil
@@ -242,7 +246,9 @@ struct MapActor {
             guard let at = above else { return false }
             if at == hit {
                 let r = ax.read(at)
-                guard r.status == .ok, let f = r.frame, ax.actions(at)?.contains("AXPress") != true else {
+                // re-check HIGH: actions that can't be read count as clickable (fail closed)
+                guard r.status == .ok, let f = r.frame, let names = ax.actions(at), !names.contains("AXPress")
+                else {
                     return false
                 }
                 return f.x <= targetFrame.x + 0.5 && f.y <= targetFrame.y + 0.5
