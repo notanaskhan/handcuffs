@@ -221,7 +221,7 @@ async def _act(runner: Any, tool_id: str, toolset: str | None, snap: MapResultBo
 async def waiting(runner: Any, step: Awaitable[Any], after_s: float = WAITING_S) -> Any:
     """Runs `step`; when it takes longer than `after_s` (a page still loading), the cursor label says so
     (fixed text only), and the step's own label comes back once the answer is in."""
-    overlay = getattr(getattr(runner.session, "acts", None), "overlay", None)
+    overlay: Any = getattr(getattr(runner.session, "acts", None), "overlay", None)
     agent = str(runner.session.agent.id)
 
     async def show() -> bool:

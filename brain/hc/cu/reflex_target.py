@@ -13,7 +13,7 @@ from dataclasses import dataclass
 from typing import Any, Final
 
 from hc.cu import hints
-from hc.engine import items, lists, pick, resolve
+from hc.engine import items, lists, pick, resolve, sweep
 from hc.engine.resolve import Reflex
 from hc.wire.map import MapElement, MapResultBody
 
@@ -141,8 +141,14 @@ async def choose(runner: Any, settings: Any, said: str, reflex: Reflex,
 async def _item(runner: Any, settings: Any, said: str, reflex: Reflex, snap: MapResultBody,
                 mem: Memory) -> Plan | Scroll | None:  # fmt: skip
     found = lists.find(snap, advert=hints.words("lists", "advert"))
+    swept: sweep.Sweep | None = getattr(runner, "sweep", None)  # this attempt's sweep (Release 2)
+    if reflex.kind == "extreme" and swept is not None and swept.extreme == (reflex.extreme or ""):
+        return _swept(swept, snap, found)
     if reflex.kind == "extreme":
         got = items.for_extreme(found, reflex.extreme or "")
+        if not isinstance(got, items.Ask):  # two close lists still ask first; else read the whole list
+            runner.sweep = sweep.Sweep(reflex.extreme or "")
+            return _swept(runner.sweep, snap, found)
     else:
         got = items.for_position(found, reflex.index or 1)
     if got is None:
@@ -180,6 +186,17 @@ async def _item(runner: Any, settings: Any, said: str, reflex: Reflex, snap: Map
     if e is None:
         return None
     return Plan(e, "click", expected(e), None, f"item {item.index}: {item.why}", top.confidence)
+
+
+def _swept(s: sweep.Sweep, snap: MapResultBody, found: Sequence[lists.Found]) -> Plan | Scroll | None:
+    """An extreme over the whole list: read on past the view, then back to the winner (hc.engine.sweep)."""
+    got = sweep.advance(s, snap, found)
+    if isinstance(got, sweep.Step):
+        return Scroll(got.key, got.direction, got.amount)
+    if got is None:
+        return None
+    e = by_id(snap, got.item.action)
+    return Plan(e, "click", expected(e), None, got.why, got.confidence) if e is not None else None
 
 
 def toward(e: MapElement, snap: MapResultBody, mem: Memory) -> Scroll:
