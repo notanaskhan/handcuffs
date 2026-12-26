@@ -51,6 +51,7 @@ from hc.cu.actions import TOOLSET
 from hc.cu.calls import HALT, Runner, State, capture, image_of
 from hc.cu.client import CuClient
 from hc.cu.prompt import SYSTEM, context_block, opening, withhold
+from hc.observe.fence import fence
 from hc.observe.table import ElementTable
 from hc.providers.base import ProviderError
 from hc.providers.computer_use import CuContent, CuResult
@@ -133,6 +134,8 @@ class CuTask:
             first = opening(task, ctx, session.tag)
             if said_early is not None:
                 first = f"{first}\n\n{said_early}"
+            if (pressed := self._pressed(session)) is not None:
+                first = f"{first}\n\n{pressed}"
             if self.roles.escalated:
                 first = f"{escalate.RECOVERY_NOTE}\n\n{first}"
             content = CuContent(text=f"{first}\n\n{added}" if added else first, image=image_of(shot.result))
@@ -247,6 +250,20 @@ class CuTask:
         self.early_steps = self.state.steps
         self.partial_ms = got.partial_ms()
         return str(got.note())
+
+    def _pressed(self, session: Any) -> str | None:
+        """Seam review M(d): a reflex or vision press already ran and handed over unconfirmed: say so (once),
+        what was pressed fenced as screen data, so the planner looks before pressing it again."""
+        got, self.state.pressed = self.state.pressed, None
+        if got is None:
+            return None
+        what, how, outcome = got
+        seen = "the outcome was uncertain" if outcome == "uncertain" else "it had no visible effect"
+        where = "on the page" if how == "map" else "at the point found for it in a screenshot"
+        return (
+            f"Before this screenshot I already pressed this once {where}; {seen}. Look at the screenshot "
+            "before pressing it again:\n" + fence("screen", what[:160], tag=session.tag)
+        )
 
     @staticmethod
     def _more(session: Any, settings: Any) -> bool:

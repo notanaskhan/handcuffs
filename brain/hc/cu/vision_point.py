@@ -96,6 +96,11 @@ async def attempt(runner: Any, settings: Any, said: str, name: str, snap: MapRes
         trace.end = "unsure_effectful"
         return Finish(Verb.FAIL, unchanged.UNSURE)
     trace.end = "vision_no_effect"
+    runner.state.pressed = (
+        name,
+        "point",
+        trace.outcome,
+    )  # seam review M(d): the planner hears it was pressed
     return None
 
 

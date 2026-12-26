@@ -231,6 +231,12 @@ async def _run(runner: Runner, settings: Any, task: str, reflex: Any, trace: Tra
                 snap = await mapped()
                 continue
         trace.end = "not_done" if outcome is None else "handed_over"
+        if outcome is not None and outcome.outcome in ("uncertain", "no_effect"):  # seam review M(d)
+            state.pressed = (
+                f"{plan.element.role} {plan.element.label or ''}".strip(),
+                "map",
+                outcome.outcome,
+            )
         return None
     trace.end = "too_many_tries"
     return None

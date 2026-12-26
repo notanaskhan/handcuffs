@@ -104,6 +104,9 @@ async def test_a_click_that_changed_nothing_hands_over() -> None:
                    inputs=[("done", None, None, False)])  # fmt: skip
     assert len([m for m in run.link.of("input") if m.body.member == "left_click"]) == 1
     assert len(provider.sent) == 1  # the same crop came back: no effect seen, the planner's
+    first = provider.sent[0].text or ""  # seam review M(d): the planner hears it was pressed already
+    assert "already pressed this once at the point" in first and "no visible effect" in first
+    assert "Launch" in first.split("already pressed", 1)[1]
 
 
 async def test_a_late_redraw_is_seen_by_looking_again_not_by_a_fixed_wait() -> None:

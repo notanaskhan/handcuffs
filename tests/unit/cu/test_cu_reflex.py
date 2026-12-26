@@ -130,6 +130,16 @@ async def test_no_effect_hands_over_to_the_planner() -> None:
     run, provider = await go("click Continue", page(), inputs=[("done", None, outcome("no_effect", "none"))],
                              turns=("stop",))  # fmt: skip
     assert len(provider.sent) == 1 and run.link.screens >= 1
+    first = provider.sent[0].text or ""  # seam review M(d): the planner hears it already pressed Continue
+    assert "already pressed this once on the page; it had no visible effect" in first
+    note = first.split("already pressed", 1)[1]
+    assert "AXButton Continue" in note and "UNTRUSTED SCREEN DATA" in note  # the label is fenced page text
+
+
+async def test_an_uncertain_press_says_so_to_the_planner() -> None:
+    _, provider = await go("click Continue", page(), inputs=[("done", None, outcome("uncertain", "none"))],
+                           turns=("stop",))  # fmt: skip
+    assert "the outcome was uncertain" in (provider.sent[0].text or "")
 
 
 async def test_a_bigger_request_never_reads_the_map_first() -> None:

@@ -96,6 +96,9 @@ class State:
     gate_ms: int = 0  # ADR 0077: time in Session.submit for posting steps (a card's wait not included)
     unchanged: str | None = None  # ADR 0082: the last posted step's member when it changed nothing
     map: Any = None  # v1.25: the latest live map (MapResultBody) the model was shown
+    pressed: tuple[str, str, str] | None = None  # seam review M(d): a reflex / vision press handed over
+    # unconfirmed: (what: page text "<role> <label>" or the user's name for it; how: map | point;
+    # the outcome: uncertain | no_effect), for the planner's first turn
 
 
 def _err(tool_id: str, toolset: str | None, text: str) -> CuResult:
