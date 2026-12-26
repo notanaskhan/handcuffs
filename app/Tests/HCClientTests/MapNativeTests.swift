@@ -51,6 +51,11 @@ func addMenus(_ ax: FakeMapAX) {
     ax.add(
         103, role: "AXMenuItem", title: "Shut Down", frame: .init(x: 0, y: 0, width: 0, height: 0),
         parent: 102)
+    ax.add(104, role: "AXMenuBarItem", title: "Notes", parent: 100)  // the app menu: no submenus listed
+    ax.add(105, role: "AXMenu", parent: 104)
+    ax.add(106, role: "AXMenuItem", title: "Services", parent: 105)
+    ax.add(107, role: "AXMenu", parent: 106)
+    ax.add(108, role: "AXMenuItem", title: "Services Settings", parent: 107, actions: ["AXPress"])
     ax.add(
         110, role: "AXMenuBarItem", title: "File", frame: .init(x: 40, y: 0, width: 40, height: 24),
         parent: 100)
@@ -165,7 +170,10 @@ func addMenus(_ ax: FakeMapAX) {
         addMenus(ax)
         let snap = try #require(native(ax, menus: true))
         let menu = snap.elements.filter(\.menu)
-        #expect(menu.map { $0.label ?? "" } == ["File", "New", "Duplicate", "Open Recent", "Clear Menu"])
+        #expect(
+            menu.map { $0.label ?? "" } == [
+                "Notes", "Services", "File", "New", "Duplicate", "Open Recent", "Clear Menu",
+            ])
         #expect(menu.first { $0.label == "New" }?.keys == "cmd+n")
         #expect(menu.first { $0.label == "Duplicate" }?.keys == "cmd+shift+s")
         #expect(menu.first { $0.label == "New" }?.near == "File")
@@ -230,5 +238,34 @@ extension MapNativeTests {
         ax.setFrame(71, AXRect(x: 700, y: 1000, width: 120, height: 20))  // below the window: still listed
         let open = try #require(native(ax))
         #expect(open.elements.first { $0.label == "Name" }?.native == true)
+    }
+}
+
+extension MapNativeTests {
+    /// Security review HIGH: a Window menu lists every open window's title, a private window behind the front
+    /// one included; that list (and any item named like a window) is never in the map.
+    @Test func windowTitlesNeverReachTheMapThroughTheWindowMenu() throws {
+        let ax = nativeScene()
+        addMenus(ax)
+        ax.add(
+            9, role: "AXWindow", title: "Private Page", frame: AXRect(x: 0, y: 0, width: 800, height: 600),
+            parent: 1)
+        ax.lock.withLock { ax.kids[1] = [2, 9] }
+        let zero = AXRect(x: 0, y: 0, width: 0, height: 0)
+        ax.add(120, role: "AXMenuBarItem", title: "Window", parent: 100)
+        ax.add(121, role: "AXMenu", parent: 120)
+        ax.add(122, role: "AXMenuItem", title: "Minimize", frame: zero, parent: 121, actions: ["AXPress"])
+        ax.add(123, role: "AXMenuItem", frame: zero, parent: 121)  // separator
+        ax.add(124, role: "AXMenuItem", title: "Results", frame: zero, parent: 121, actions: ["AXPress"])
+        ax.setAttr(124, "AXMenuItemMarkChar", "\u{2713}")
+        ax.add(125, role: "AXMenuItem", title: "Private Page", frame: zero, parent: 121, actions: ["AXPress"])
+        ax.add(126, role: "AXMenuItem", title: "Other Window", frame: zero, parent: 121, actions: ["AXPress"])
+        let snap = try #require(native(ax, menus: true))
+        let labels = snap.elements.filter { $0.menu }.map { $0.label ?? "" }
+        #expect(labels.contains("Minimize") && labels.contains("Window"))
+        #expect(!labels.contains("Results") && !labels.contains("Private Page"))
+        #expect(!labels.contains("Other Window") && !labels.contains("Services Settings"))
+        let found = try #require(native(ax, text: "private"))
+        #expect(found.elements.allSatisfy { $0.label != "Private Page" })
     }
 }

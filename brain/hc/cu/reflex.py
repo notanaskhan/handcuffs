@@ -29,12 +29,10 @@ from hc.core.ids import TurnId
 from hc.cu import form_dates, form_fill, form_options, hints, map_run, reflex_back, reflex_target, unchanged
 from hc.cu.actions import CuAction
 from hc.cu.calls import Runner, capture
+from hc.cu.effectful import effectful_label
 from hc.engine import consent, resolve
 from hc.engine.lists import box
 from hc.safety.gate import Mode
-from hc.safety.label_words import SPEND_PHRASES, SPEND_WORDS, fold, tokens
-from hc.safety.pay_words import pay_word
-from hc.safety.send_words import send_word
 from hc.session.follow_ups import said as own_words
 from hc.session.task_loop import Finish
 from hc.wire.map import MapResultBody
@@ -44,7 +42,6 @@ RUNS: Final = frozenset(
 )
 SCROLLS: Final = 4
 TOOL: Final = "reflex"
-DELETE_WORDS: Final = frozenset({"delete", "remove", "erase", "discard", "trash", "unsubscribe"})
 STOPPED_UNSURE: Final = "Stopped: I'm not sure what the banner's button did; check the screen."
 STOPPED_BANNER: Final = "Stopped: the banner's button may have sent or bought something; check the screen."
 DONE: Final = {
@@ -231,17 +228,6 @@ def _banner(snap: MapResultBody) -> consent.Banner | None:
     return consent.find(snap, reject=hints.words("consent", "reject"), close=hints.words("consent", "close"),
                         accept=hints.words("consent", "accept"),
                         banner=hints.words("consent", "banner"))  # fmt: skip
-
-
-def effectful_label(label: str | None) -> bool:
-    """A label that names a send, a payment, a spend or a delete (the gate's own word lists)."""
-    if not label:
-        return False
-    words = tokens(fold(label))
-    joined = " ".join(words)
-    spends = any(w in SPEND_WORDS or w in DELETE_WORDS for w in words)
-    spends = spends or any(p in joined for p in SPEND_PHRASES)
-    return send_word([label]) or pay_word([label]) or spends
 
 
 async def _dismiss(runner: Runner, snap: MapResultBody, banner: consent.Banner, plan: reflex_target.Plan,

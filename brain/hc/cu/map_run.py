@@ -16,6 +16,7 @@ from hc.core.action import Verb
 from hc.core.refs import AppRef
 from hc.cu import labels, settled, unchanged, yield_wait
 from hc.cu.actions import CuAction
+from hc.cu.effectful import leaves_label
 from hc.cu.map_view import build
 from hc.cu.parts import carries_fence
 from hc.observe.fence import fence
@@ -65,7 +66,9 @@ def _role(role: str) -> str:
 def _line(e: MapElement) -> str:
     flags = [f for f, on in (("disabled", not e.enabled), ("focused", e.focused), ("selected", e.selected),
                              ("password", e.sensitive), ("name guessed", e.inferred)) if on]  # fmt: skip
-    if e.keys:  # v1.29: a menu command's shortcut (the key grammar; never page text)
+    # v1.29: a menu command's shortcut (the key grammar). Security review MEDIUM: never for a command that
+    # sends, pays, deletes, quits or closes (a key step's gate can't see which command the keys run)
+    if e.keys and not leaves_label(e.label):
         flags.append(f"shortcut {e.keys}")
     label = f' "{e.label}"' if e.label else ""
     where = f' in menu "{e.near}"' if e.menu and e.near and e.role == "AXMenuItem" else ""

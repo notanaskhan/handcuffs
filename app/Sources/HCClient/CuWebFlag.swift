@@ -1,5 +1,6 @@
 import Foundation
 import HCAccess
+import HCCapture
 import HCReach
 
 /// ADR 0082 (the browser trial's option a, docs/general-agent.md § 4): while Housefly works on a Chromium-family
@@ -77,6 +78,8 @@ public final class CuWebFlag: @unchecked Sendable {
         guard let facts = appFacts(pid), facts.pid == pid, let bundle = facts.bundleID,
             let launch = facts.launchDate, !own.contains(pid: pid, bundleID: bundle)
         else { return .notChromium }
+        // security review MEDIUM: never for an app the capture excludes (a password manager built on Electron)
+        if CaptureExclusions.excluded(bundle) { return .refused }
         let flag: AXAppFlag
         if ChromiumHints.isChromium(bundle) {
             guard chromium else { return .notChromium }

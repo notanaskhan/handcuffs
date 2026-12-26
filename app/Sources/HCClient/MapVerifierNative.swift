@@ -29,6 +29,13 @@ extension MapVerifier {
             count: nil,
             loading: false, area: snap.area)
         facts.native = true
+        // opening its menu (to validate it) changes the command's own state: never the effect
+        if target.menu {
+            (facts.frame, facts.enabled, facts.selected, facts.expanded, facts.label) = (
+                nil, nil, nil, nil, nil
+            )
+            return windowFacts(facts, snap, window: window, windowRead: windowRead)
+        }
         if t.status == .ok, !t.secure, let role = t.role {
             if let text, MapRoles.text.contains(role), let v = ax.value(target.node, max: 4000) {
                 facts.hasText = v.localizedCaseInsensitiveContains(text)
@@ -46,6 +53,14 @@ extension MapVerifier {
                 return k.role == "AXMenu" && k.frame?.isUsable == true
             }
         }
+        return windowFacts(facts, snap, window: window, windowRead: windowRead)
+    }
+
+    /// The window's part of the facts: its controls, texts and table rows now.
+    func windowFacts(_ facts: MapFacts, _ snap: MapSnapshot, window: AXNode?, windowRead: MapRead?)
+        -> MapFacts
+    {
+        var facts = facts
         // the window now (a sheet or a new window may have taken the focus: its controls are the change)
         guard let root = window ?? snap.area else { return facts }
         // one read per element for this poll

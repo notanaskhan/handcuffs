@@ -11,20 +11,30 @@ extension MapReader {
     static let menuKids = 80
 
     /// The menu bar's items (`text`: only the commands whose name contains it, and the menus holding them).
+    /// Security review HIGH: no window titles (a window list names every open window, a private browsing
+    /// window behind the front one included): a menu's last section holding a window's title or a window
+    /// mark is the window list and is dropped whole, and any item named like one of the app's windows is
+    /// dropped too. The app menu's submenus (the system's Services) are never listed.
     func menuElements(_ app: AXNode, text: String?, have: [MapElement]) -> [MapElement] {
         guard let bar = ax.menuBar(app) else { return [] }
+        let windows = Set(
+            (ax.children(app, max: 64) ?? []).compactMap { node -> String? in
+                let r = ax.read(node)
+                return r.role == "AXWindow" ? Self.clean(r.title) : nil
+            })
         var out: [MapElement] = []
         var names: [AXNode: String?] = [:]
         let tops = Array((ax.children(bar, max: 32) ?? []).dropFirst())  // the system's menu stays out
-        for top in tops {
+        for (index, top) in tops.enumerated() {
             guard out.count < Self.menuLimit else { break }
             let r = ax.read(top)
             guard r.status == .ok, r.role == "AXMenuBarItem", let title = Self.clean(r.title) else {
                 continue
             }
             var found: [MapElement] = []
+            let depth = index == 0 ? Self.menuDepth : 1  // the app menu: its own items only
             for menu in ax.children(top, max: 4) ?? [] where ax.read(menu).role == "AXMenu" {
-                items(menu, depth: 1, text: text, names: &names, into: &found)
+                items(menu, depth: depth, text: text, windows: windows, names: &names, into: &found)
             }
             if text == nil || !found.isEmpty || title.localizedCaseInsensitiveContains(text ?? "") {
                 out.append(menuElement(top, r, label: title, near: nil, keys: nil))
@@ -34,14 +44,37 @@ extension MapReader {
         return Array(out.prefix(Self.menuLimit))
     }
 
+    /// A menu's items in sections (a separator, an untitled item, starts the next one).
+    func sections(_ menu: AXNode) -> [[(AXNode, MapRead, String)]] {
+        var all: [[(AXNode, MapRead, String)]] = [[]]
+        for item in ax.children(menu, max: Self.menuKids) ?? [] {
+            let r = ax.read(item)
+            guard r.status == .ok, r.role == "AXMenuItem" else { continue }
+            guard let label = Self.clean(r.title) else {
+                if !(all.last ?? []).isEmpty { all.append([]) }
+                continue
+            }
+            all[all.count - 1].append((item, r, label))
+        }
+        return all.filter { !$0.isEmpty }
+    }
+
+    /// Whether a section lists windows: one of its items is named like a window or carries a window mark.
+    func windowList(_ section: [(AXNode, MapRead, String)], windows: Set<String>) -> Bool {
+        section.contains { item in
+            windows.contains(item.2)
+                || ax.attribute(item.0, "AXMenuItemMarkChar", max: 4).map { !$0.isEmpty } == true
+        }
+    }
+
     private func items(
-        _ menu: AXNode, depth: Int, text: String?, names: inout [AXNode: String?],
+        _ menu: AXNode, depth: Int, text: String?, windows: Set<String>, names: inout [AXNode: String?],
         into out: inout [MapElement]
     ) {
-        for item in ax.children(menu, max: Self.menuKids) ?? [] {
+        var parts = sections(menu)
+        if let last = parts.last, windowList(last, windows: windows) { parts.removeLast() }
+        for (item, r, label) in parts.joined() where !windows.contains(label) {
             guard out.count < Self.menuLimit else { return }
-            let r = ax.read(item)
-            guard r.status == .ok, r.role == "AXMenuItem", let label = Self.clean(r.title) else { continue }
             let matches = text.map { label.localizedCaseInsensitiveContains($0) } ?? true
             let sub =
                 depth < Self.menuDepth
@@ -49,7 +82,9 @@ extension MapReader {
             if matches {
                 out.append(menuElement(item, r, label: label, near: near(item, &names), keys: shortcut(item)))
             }
-            if let sub { items(sub, depth: depth + 1, text: text, names: &names, into: &out) }
+            if let sub {
+                items(sub, depth: depth + 1, text: text, windows: windows, names: &names, into: &out)
+            }
         }
     }
 

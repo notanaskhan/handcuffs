@@ -259,3 +259,13 @@
 - Not done / known: WKWebView's hit test inside the fixture's small web form answers a group that lists AXPress,
   so a real click on its checkbox is `covered` (the same before this change); acting on a live Electron app was
   not tried here (only read); a native window's unlabelled title-bar buttons stay unnamed.
+- 2026-12-26, r3-native security review fixes. HIGH: menus never carry window titles: a menu's last section
+  holding an item named like one of the app's windows or with a window mark (AXMenuItemMarkChar) is the window
+  list and is dropped whole, and any item named like a window too (a private window behind the front one was
+  listed by its title). The app menu's submenus (Services) are not listed. MEDIUMs: an AXPress error other
+  than "unsupported" / "gone" may have pressed and is judged by the verifier; a menu command is pressed only
+  from its open menu (the menu bar item and submenu are AX-pressed open first so AppKit validates the item; the
+  item is re-read, refused when now disabled, and the menus closed with Escape on any refusal; live 20-95 ms
+  extra); its own state changes are not its effect; a native press under a sheet or behind another window of
+  the app is `covered`; shortcuts of commands that send, pay, delete, quit, close or sign out are not shown to
+  the planner; the Electron flag is never set on a capture-excluded app.

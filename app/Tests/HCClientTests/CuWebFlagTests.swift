@@ -286,6 +286,14 @@ struct CuWebFlagElectronTests {
         #expect(rig.flags.balanced)
     }
 
+    @Test func anExcludedElectronAppNeverGetsTheFlag() {
+        let rig = WebFlagRig(bundle: "com.bitwarden.desktop")
+        #expect(
+            web(rig, bundlePath: Self.path).prepare(agent: "agt_cli", pid: WebFlagRig.pid, chromium: false)
+                == .refused)
+        #expect(rig.flags.writes.isEmpty)
+    }
+
     @Test func aNativeAppAndABrowserWithoutPassCGetNoFlag() {
         let rig = WebFlagRig(bundle: "com.example.native")
         #expect(

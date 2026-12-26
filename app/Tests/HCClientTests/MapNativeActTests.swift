@@ -141,11 +141,12 @@ final class NativeRig: @unchecked Sendable {
         ax.lock.withLock { ax.counts[24] = ["AXRows": 3] }
         _ = rig.store.build(pid: CuRig.pid, text: nil, boxes: false, menus: true)
         rig.onPress = { id in
+            if id == 110 { ax.setFrame(111, AXRect(x: 40, y: 24, width: 200, height: 120)) }  // File opens
             if id == 113 { ax.lock.withLock { ax.counts[24] = ["AXRows": 4] } }  // a new row, out of view
             return .success
         }
         let done = try rig.act("click", "Duplicate", expected: "any")
-        #expect(rig.pressed.get() == [113])
+        #expect(rig.pressed.get() == [110, 113])  // its menu opened first (AppKit validates the items then)
         #expect(done.outcome?.outcome == .confirmed && done.outcome?.effectSeen == .layout)
         #expect(done.outcome?.routeUsed == .press && rig.cu.sink.events.isEmpty)
         let typed = try rig.act("focus", "Duplicate")
@@ -186,5 +187,43 @@ extension MapNativeActTests {
         }
         let done = try rig.act("click", "New", expected: "any")
         #expect(done.outcome?.outcome == .confirmed && done.outcome?.effectSeen == .layout)
+    }
+}
+
+extension MapNativeActTests {
+    @Test func aMenuCommandDisabledOnceItsMenuOpensIsNotPressedAndTheMenuCloses() throws {
+        let rig = NativeRig(menus: true)
+        let ax = rig.ax
+        rig.onPress = { id in
+            if id == 110 {
+                ax.setFrame(111, AXRect(x: 40, y: 24, width: 200, height: 120))
+                ax.lock.withLock { ax.reads[113]?.enabled = false }  // validated: not available now
+            }
+            return .success
+        }
+        let done = try rig.act("click", "Duplicate", expected: "any")
+        #expect(done.status == .refused && done.reason == .disabled)
+        #expect(rig.pressed.get() == [110] && !rig.cu.sink.events.isEmpty)  // Escape closed the menu
+        let never = NativeRig(menus: true)  // a menu that never shows: nothing pressed but the menu bar item
+        let stale = try never.act("click", "Duplicate", expected: "any")
+        #expect(stale.reason == .stale && never.pressed.get() == [110])
+    }
+
+    @Test func anAXErrorThatMayHavePressedIsJudgedNotRefused() throws {
+        let rig = NativeRig()
+        let ax = rig.ax
+        rig.onPress = { _ in
+            ax.setValue(25, "1")
+            return .other(-25200)
+        }
+        let done = try rig.act("click", "Pinned", expected: "control")
+        #expect(done.status == .done && done.outcome?.outcome == .confirmed && rig.pressed.get() == [25])
+    }
+
+    @Test func aWindowUnderASheetOrBehindAnotherWindowIsCovered() throws {
+        let rig = NativeRig()
+        rig.ax.add(60, role: "AXSheet", frame: AXRect(x: 300, y: 100, width: 400, height: 300), parent: 2)
+        let done = try rig.act("click", "Pinned", expected: "control")
+        #expect(done.status == .refused && done.reason == .covered && rig.pressed.get().isEmpty)
     }
 }

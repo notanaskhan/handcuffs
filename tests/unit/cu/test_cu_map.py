@@ -203,3 +203,12 @@ async def test_menu_commands_show_their_menu_and_shortcut() -> None:
     line = _line(el(4, "AXMenuItem", "New Window", near="File", keys="cmd+n", menu=True, w=0, h=0))
     assert line == '#4 menu item "New Window" in menu "File" (shortcut cmd+n)'
     assert _line(el(5, "AXButton", "New")) == '#5 button "New"'
+
+
+async def test_effectful_menu_commands_never_show_their_shortcut() -> None:
+    from hc.cu.map_run import _line
+
+    for label in ("Quit Notes", "Delete Note", "Send", "Close Window", "Log Out", "Empty Trash"):
+        line = _line(el(4, "AXMenuItem", label, near="File", keys="cmd+q", menu=True, w=0, h=0))
+        assert "shortcut" not in line, label
+    assert "shortcut cmd+d" in _line(el(5, "AXMenuItem", "Duplicate", keys="cmd+d", menu=True))

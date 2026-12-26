@@ -97,38 +97,6 @@ struct MapActor {
             outcome: MapOutcome(outcome: outcome, effectSeen: effect, routeUsed: route, timings: timings))
     }
 
-    /// A menu command always; a native control (outside any web area) of a kind whose AXPress is reliable
-    /// when it lists AXPress. Rows, cells and fields get a real click.
-    func pressesNatively(_ el: MapElement) -> Bool {
-        if el.menu { return true }
-        guard el.native, MapRoles.nativePress.contains(el.role) else { return false }
-        return ax.actions(el.node)?.contains("AXPress") == true
-    }
-
-    /// A native control's AXPress (`pressesNatively`), else the real click.
-    func pressOrClick(
-        _ el: MapElement, _ judged: MapJudged, _ snap: MapSnapshot, _ passed: CuChecks.Passed, _ pid: Int32,
-        _ timings: inout MapTimings
-    ) -> InputReason? {
-        if pressesNatively(el) { return nativePress(el, judged, passed, pid) }
-        return click(el, judged, snap, passed, pid, &timings)
-    }
-
-    /// v1.29: one AXPress on the judged native control, behind the same checks as a click's first event (the
-    /// user's input, the latch, Live and the fence; still the judged element; still the front app). One call
-    /// that may have pressed, never retried: `cannotComplete` may still have pressed, so the verifier judges.
-    func nativePress(_ el: MapElement, _ judged: MapJudged, _ passed: CuChecks.Passed, _ pid: Int32)
-        -> InputReason?
-    {
-        if let refusal = input.held(passed) { return refusal }
-        guard same(el.node, judged), world.frontApp()?.pid == pid else { return .stale }
-        switch axPress(el.node) {
-        case .success, .cannotComplete: return nil
-        case .invalidElement: return .stale
-        case .actionUnsupported, .notImplemented, .other: return .unsupported
-        }
-    }
-
     /// An action that couldn't finish: a refusal is `blocked`, anything else `noEffect` (nothing was done).
     static func ended(_ acted: InputReason, _ route: MapRoute, _ timings: MapTimings) -> Done {
         let refusal: Set<InputReason> = [
