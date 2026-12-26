@@ -14,6 +14,7 @@ extension AppChannelCodec {
 
     public enum Verb: String, Sendable, Equatable, CaseIterable {
         case tap, put, keys, scroll, pick, find, launch, wait, look, ask, say, done, fail
+        case file, integration  // 1.17: a files-tool step (ADR 0079), a calendar / reminders / contacts step
     }
 
     public enum Kind: String, Sendable, Equatable, CaseIterable {

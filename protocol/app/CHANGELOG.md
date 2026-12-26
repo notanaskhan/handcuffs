@@ -158,3 +158,10 @@ bundle, so a version mismatch is refused (the brain ends the tree with `ended{er
   utterance's audio also goes to the cloud speech provider (Deepgram, zero retention), `on_device` otherwise.
   Closed values, never text. The app shows the cloud disclosure while it is `cloud`. Fixtures: valid
   `mic_listening_speech_cloud`; invalid `mic_speech_unknown`.
+
+## 1.17 (fix-actions, 2026-12-26)
+- brain → app: `progress.verb` gains `file` (a `files` tool step, ADR 0079) and `integration` (a calendar /
+  reminders / contacts step, ADR 0085). Before this the brain's progress feed had no app verb for them and
+  counted every such step `internal`, so a task whose file steps all went through ended "Could not do it:
+  something went wrong inside handcuffs". The label stays null for both (file names are the user's data).
+  Fixtures: valid `progress_file`, `progress_integration`.

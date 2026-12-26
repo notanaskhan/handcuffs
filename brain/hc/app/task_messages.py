@@ -51,7 +51,7 @@ Reason = Literal[
 ]  # fmt: skip
 CARD_REASONS: Final = ("declined", "confirm_timeout")  # F153 (1.4): only with outcome `cancelled`
 VERBS: Final = ("tap", "put", "keys", "scroll", "pick", "find", "launch", "wait", "look", "ask", "say",
-                "done", "fail")  # fmt: skip
+                "done", "fail", "file", "integration")  # fmt: skip
 KINDS: Final = ("would_do", "would_ask", "would_heads_up", "denied", "acting", "asking", "failed", "paused")
 OUTCOMES: Final = ("done", "partial", "failed", "stopped", "cancelled")
 REASONS: Final = get_args(Reason)

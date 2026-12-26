@@ -29,6 +29,19 @@ import Testing
         #expect(denied.kind == .denied)
     }
 
+    @Test func fileAndIntegrationStepsDecodeAndRead() throws {  // 1.17 (fix-actions)
+        guard case .progress(let file) = try Self.decode("valid/progress_file.json"),
+            case .progress(let integration) = try Self.decode("valid/progress_integration.json")
+        else {
+            Issue.record()
+            return
+        }
+        #expect(file.verb == .file && file.label == nil && integration.verb == .integration)
+        #expect(StepText.line(file, app: "Finder") == "Working with files…")
+        #expect(StepText.did(file, app: "Finder") == "Worked with files")
+        #expect(TaskLines.progress(file) == "1. Doing: work with files")
+    }
+
     @Test func labelsAreCountedInUnicodeScalars() throws {  // M36
         guard case .progress(let p) = try Self.decode("valid/progress_label_80_emoji.json") else {
             Issue.record()

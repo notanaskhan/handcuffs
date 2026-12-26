@@ -47,6 +47,8 @@ public enum StepText {
         case .keys: return "Pressed keys\(inApp)"
         case .scroll: return "Scrolled \(thing)"
         case .pick: return "Chose from \(thing)"
+        case .file: return "Worked with files"
+        case .integration: return "Used your calendar, reminders or contacts"
         default: return nil
         }
     }
@@ -88,6 +90,9 @@ public enum StepText {
         case .say: return ("Saying something…", "say something")
         case .done: return ("Finishing…", "finish")
         case .fail: return ("Giving up…", "give up")
+        case .file: return ("Working with files…", "work with files")  // 1.17: names are never shown
+        case .integration:
+            return ("Using your calendar, reminders or contacts…", "use your calendar, reminders or contacts")
         }
     }
 

@@ -20,6 +20,8 @@ public enum TaskLines {
         case .say: "say something"
         case .done: "finish"
         case .fail: "give up"
+        case .file: "work with files"
+        case .integration: "use your calendar, reminders or contacts"
         }
     }
 
