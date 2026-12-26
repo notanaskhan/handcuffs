@@ -6,13 +6,15 @@ order, with no planner call ("add the cheapest to the basket" = the cheapest ite
 - Only the first part may open a site ("go to <host>"; hc.engine.opening: a host only, never an app).
 - "find / get / look for the cheapest <words> [on the (first) page | in the list]" is the extreme (or the
   position) itself; "open it" / "click it" right after an item is that item's own press (dropped).
-- "add <it | the item> to [the | my] <place>" is a press named "add to <place>" (after the item, when one
-  is named).
+- "add <it | the item> to [the | my] <place>" is a press named "add to <place>"; after an item named in the
+  same part, the item's own control of that name when it has one (the part after it is then skipped), else
+  the item is opened and the press made there.
 - Every other part must parse alone as one simple reflex of CHAIN_KINDS (hc.engine.resolve.heard); anything
   else (a search, typing, a correction, a question) makes the whole request the planner's.
 """
 
 import re
+from dataclasses import replace
 from typing import Final
 
 from hc.engine import opening, resolve
@@ -67,8 +69,8 @@ def _part(part: str, before: list[Reflex]) -> list[Reflex] | None:
         press = Reflex("press", name=f"add to {place}")
         if what in ITSELF:
             return [press]
-        item = _item(what)
-        return [item, press] if item is not None else None
+        item = _item(what)  # its own "Add to basket" when it has one, else opened and pressed there
+        return [replace(item, name=press.name), press] if item is not None else None
     found = FIND.sub("", low, count=1)
     if found != low:
         item = _item(found)

@@ -31,7 +31,7 @@ def fresh() -> None:
 def test_a_simple_compound_is_its_reflexes(said: str, kinds: list[tuple[str, Any]]) -> None:
     got = chain(said)
     assert got is not None
-    assert [(r.kind, r.name or r.extreme or r.index) for r in got] == kinds
+    assert [(r.kind, r.extreme or r.index or r.name) for r in got] == kinds
 
 
 @pytest.mark.parametrize("said", [
@@ -115,3 +115,22 @@ async def test_a_part_that_hands_over_tells_the_planner_what_already_ran() -> No
         "already did these parts of the request myself" in first and "- pressed item 2 of the list" in first
     )
     assert "Task: open the second option and click Continue" in first
+
+
+@pytest.mark.asyncio
+async def test_an_item_with_its_own_add_to_basket_is_added_from_the_list() -> None:
+    from unit.engine.maps import cards
+
+    b = MapBuilder()
+    selects = cards(b)
+    for n, sid in enumerate(selects):  # each card also has its own "Add to basket"
+        card = next(e for e in b.elements if e.id == sid).group
+        b.element("AXButton", "Add to basket", 700, 260 + 140 * n, 140, 30, group=card)
+    provider = FakeCu()
+    run = rig(provider, inputs=[("done", None, outcome(effect="control"))])
+    run.link.map_elements, run.link.map_groups, run.link.map_texts = b.elements, b.groups, b.texts
+    await play(run, "add the cheapest to the basket")
+    assert provider.sent == [] and labels(run) == ["press:Add to basket"]
+    pressed = run.link.of("input")[0].body.args.map.element_id
+    second_card = next(e for e in b.elements if e.id == selects[1]).group  # $310
+    assert next(e for e in b.elements if e.id == pressed).group == second_card

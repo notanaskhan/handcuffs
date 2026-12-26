@@ -1,7 +1,8 @@
 """Extremes past the visible part (docs/engine/plan.md § 10.4, Release 2): "the cheapest" compares the whole
 list, not only what shows. While the chosen list runs past the bottom of the visible part, scroll most of a
 page and read on (items keep their identity by text across scrolls); then compare every item seen, scroll
-back to the winner and press it. Caps: MAX_SCROLLS scrolls down, MAX_ITEMS items, MAX_BACK scrolls back.
+back to the winner and press it (2026-12-26: never while it is clipped at the view's edge: a clipped item's
+main action may be another control). Caps: MAX_SCROLLS scrolls down, MAX_ITEMS items, MAX_BACK scrolls back.
 Pure over map bodies and the sweep's own state; the caller scrolls, maps again and presses. Two lists that
 score within 15 % still ask first (hc.engine.items).
 
@@ -12,7 +13,7 @@ times the learnt pixels per unit.
 
 from collections.abc import Sequence
 from dataclasses import dataclass, field
-from typing import Final
+from typing import Any, Final
 
 from hc.engine import extremes, items, resolve
 from hc.engine.lists import Found, Item
@@ -23,6 +24,8 @@ MAX_ITEMS: Final = 60
 MAX_BACK: Final = 2
 PAGE: Final = 0.8  # one scroll down moves this much of the visible height
 PX_PER_UNIT: Final = 120.0  # one scroll unit before it is measured (hc.cu.reflex_target's start too)
+EDGE_PX: Final = 2  # an item's frame this close to the view's edge may be clipped there
+CLIPPED: Final = 0.9  # ... when it is shorter than this share of the list's tallest item
 STUCK_PX: Final = 4  # a settled scroll that moved less than this reached the end of the page
 STILL_PX: Final = 2  # two looks this close: the page stopped moving
 MIN_STILL: Final = 3  # ... but only after this many looks (Chrome's frames lag a scroll by ~0.55 s)
@@ -155,6 +158,14 @@ def _scroll(s: Sweep, units: float, key: str, now: dict[tuple[str, str], int]) -
     return Step("down" if units > 0 else "up", n, key)
 
 
+def _whole(item: Item, real: Sequence[Item], view: Any) -> bool:
+    """The item isn't clipped at the view's edge: Chrome cuts a frame there, so an item at an edge and
+    shorter than the list's tallest is partly hidden (and its main action can be another control, its
+    "Add to basket" button when its picture and title link are cut off)."""
+    at_edge = item.box.y <= view.y + EDGE_PX or item.box.y + item.box.h >= view.y + view.h - EDGE_PX
+    return not at_edge or item.box.h >= CLIPPED * max(i.box.h for i in real)
+
+
 def advance(s: Sweep, snap: MapResultBody, found: Sequence[Found]) -> Step | Wait | Press | None:
     """The next step of the sweep on a fresh map: a scroll, a look again, the press, or None (no answer: the
     planner's)."""
@@ -194,7 +205,9 @@ def advance(s: Sweep, snap: MapResultBody, found: Sequence[Found]) -> Step | Wai
         why = f"{why} (read over {s.scrolls + 1} screens)"
     here = next((i for i in real if _same(s, i, i.box.y + s.offset, winner, win_y)), None)
     element = next((e for e in snap.elements if here is not None and e.id == here.action), None)
-    if here is not None and element is not None and resolve.shown(element, view):
+    whole = here is not None and (view is None or _whole(here, real, view))
+    if here is not None and element is not None and resolve.shown(element, view) and (
+            whole or s.back >= MAX_BACK):  # fmt: skip
         return Press(here, why, top.confidence)
     if s.back >= MAX_BACK or view is None:
         return None

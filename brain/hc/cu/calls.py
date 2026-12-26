@@ -99,6 +99,7 @@ class State:
     )
     ran_note: str | None = None  # 2026-12-26: the parts of a simple compound the reflex already did
     picked: tuple[int, int] | None = None  # 2026-12-26: (map version, element id) the `pick` tool chose
+    within: bool = False  # 2026-12-26: a reflex pressed the chosen item's own named control (reflex_chain)
 
 
 def _err(tool_id: str, toolset: str | None, text: str) -> CuResult:

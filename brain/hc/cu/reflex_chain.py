@@ -47,9 +47,13 @@ async def run(session: Any, task: str, io: Any, settings: Any, client: Any, stat
               vision_spend: Any = None) -> Finish | None:  # fmt: skip
     done: list[Reflex] = []
     last: Finish | None = None
+    skip = False
     for n, part in enumerate(parts):
         if session.stopped:
             return None
+        if skip:  # the item's own "Add to basket" was the press this part names
+            skip = False
+            continue
         if part.kind == "open":
             if not await open_site(session, io, settings, client, state, part):
                 _hand_over(state, done)
@@ -59,6 +63,7 @@ async def run(session: Any, task: str, io: Any, settings: Any, client: Any, stat
         if n > 0 and not await page_ready(session, io, settings, client, state):
             _hand_over(state, done)
             return None
+        state.within = False
         got: Finish | None = await one(session, task, part, io, settings, client, state, diag=diag,
                                        run=run, vision_spend=vision_spend)  # fmt: skip
         if got is None:
@@ -68,6 +73,7 @@ async def run(session: Any, task: str, io: Any, settings: Any, client: Any, stat
             return got
         done.append(part)
         last = got
+        skip = part.kind in ("press_item", "extreme") and state.within
     return last if last is not None else Finish(Verb.DONE, "Done.")
 
 
