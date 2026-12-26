@@ -10,7 +10,8 @@ picker), the reflex works the picker the way a person does, role- and position-b
    after the month's "1" (the spill-over days of the month before come first);
 4. ask the client to `choose` the date again: it confirms without typing once the field reads as that date.
 
-Every press is a gated `map_act` click (hc.cu.map_run); anything unclear hands over to the planner (None).
+Every press is a gated `map_act` click (hc.cu.map_run); anything unclear hands over to the planner (None),
+but a press the gate denied or held, the user declined, or whose effect is unsure ends the task (Finish).
 """
 
 import asyncio
@@ -19,7 +20,7 @@ from collections.abc import Awaitable, Callable
 from typing import Any, Final
 
 from hc.core.action import Verb
-from hc.cu import map_run
+from hc.cu import map_run, unchanged
 from hc.engine import dates, resolve
 from hc.session.task_loop import Finish
 from hc.wire.map import MapElement, MapResultBody
@@ -110,6 +111,23 @@ def day_cell(snap: MapResultBody, head: Any, day: dt.date) -> MapElement | None:
     return numbers[0] if numbers else None
 
 
+class Ended(Exception):
+    """Seam review M(a): the gate denied, held or the user declined a press (nothing was posted), or an
+    effectful press's outcome is unsure: the task ends with that answer, never handed to the planner."""
+
+    def __init__(self, end: Finish) -> None:
+        super().__init__(end.text)
+        self.end = end
+
+
+def _check(runner: Any, got: Any) -> None:
+    """Raise Ended for a refusal or an UNSURE answer (as form_options.press and the reflex do)."""
+    if got.text == unchanged.UNSURE:
+        raise Ended(Finish(Verb.FAIL, unchanged.UNSURE))
+    if got.is_error and runner.last_sent is None:  # denied, declined or held by the gate
+        raise Ended(Finish(Verb.FAIL, got.text))
+
+
 class Settle(Exception):
     """A press refused `covered` just after the picker appeared: Chromium's hit test still answers the
     controls under it for a few hundred ms (live: the field below a fresh picker). Look again, then retry."""
@@ -119,6 +137,7 @@ async def _press(runner: Any, snap: MapResultBody, e: MapElement, *, quiet: bool
     """A gated click; `quiet`: `noEffect` is fine too (a month arrow redraws only texts, which the client's
     check doesn't watch: the heading is checked instead, and the date at the end)."""
     got = await map_run._act(runner, f"{TOOL}_{runner.state.steps + 1}", None, snap, e, "click", "any", None)
+    _check(runner, got)
     if getattr(runner.last_sent, "reason", None) == "covered":
         raise Settle
     outcome = getattr(runner.last_sent, "map", None)
@@ -137,6 +156,8 @@ async def calendar(runner: Any, field: MapElement, day: dt.date, look: Look) -> 
     while True:
         try:
             return await _calendar(runner, field, day, look)
+        except Ended as ended:
+            return ended.end
         except Settle:
             settles += 1
             if settles > SETTLES:
@@ -203,9 +224,10 @@ async def _by_selects(runner: Any, field: MapElement, day: dt.date, pair: tuple[
         e = _same(snap, target) if snap is not None else None
         if snap is None or e is None:
             return None
-        await map_run._act(
+        got = await map_run._act(
             runner, f"{TOOL}_{runner.state.steps + 1}", None, snap, e, "choose", "control", value
         )
+        _check(runner, got)
         outcome = getattr(runner.last_sent, "map", None)
         if outcome is None or outcome.outcome != "confirmed":
             return None  # a custom list there: the planner's (its option would need its own gate step)
@@ -222,7 +244,10 @@ async def _confirm(runner: Any, field: MapElement, day: dt.date, look: Look) -> 
     target = _same(snap, field) if snap is not None else None
     if snap is None or target is None:
         return None
-    await map_run._act(runner, f"{TOOL}_check", None, snap, target, "choose", "control", day.isoformat())
+    got = await map_run._act(
+        runner, f"{TOOL}_check", None, snap, target, "choose", "control", day.isoformat()
+    )
+    _check(runner, got)
     outcome = getattr(runner.last_sent, "map", None)
     if outcome is not None and outcome.outcome == "confirmed":
         month = dates.MONTHS[day.month - 1].title()

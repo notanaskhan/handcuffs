@@ -207,8 +207,10 @@ async def _run(runner: Runner, settings: Any, task: str, reflex: Any, trace: Tra
         if (day := _date(plan)) is not None and outcome is not None and outcome.outcome == "no_effect":
             trace.end = "calendar"  # the field ignored typing: work its calendar picker
             dated = await form_dates.calendar(runner, plan.element, day, lambda: look(runner, boxes=True))
-            trace.end = "done" if dated is not None else "handed_over"
-            return dated
+            trace.end = "handed_over" if dated is None else "done" if dated.verb is Verb.DONE else "refused"
+            return (
+                dated  # a refused or unsure press there ends the task (form_dates.Ended), never the planner
+            )
         if outcome is not None and outcome.outcome == "confirmed":
             trace.end = "done"
             reflex_target.remember(runner, snap, plan.element)

@@ -306,3 +306,19 @@ async def test_a_spoken_card_or_code_is_never_typed_and_the_user_hears_why(said:
     assert withheld.REFUSAL in heard
     for c in provider.sent:  # if a model was asked at all, it saw the withheld words only
         assert "4111" not in (c.text or "") and "482917" not in (c.text or "")
+
+
+async def test_a_declined_picker_press_ends_the_task_and_never_reaches_the_planner() -> None:
+    def fares(month: str) -> MapBuilder:  # a fare calendar: each day shows a price (a spend press asks)
+        b = picker(month)
+        b.elements = [e.model_copy(update={"label": "Sunday, January 3, 2027 $420"}) if e.label == "3" else e
+                      for e in b.elements]  # fmt: skip
+        return b
+
+    field = fares("January 2027")
+    queue = [field, fares("January 2027"), fares("January 2027")]
+    run, provider = await go("set the return date to 3 January", field, queue=queue, inputs=[
+        ("done", None, outcome("no_effect", "none")), done("control")])  # fmt: skip
+    assert provider.sent == []  # a refusal ends the task; the planner never retries it
+    assert ("click", "Sunday, January 3, 2027 $420", None) not in acts(run)
+    assert run.code != 0 or "Set the date" not in " ".join(run.out + run.err)
