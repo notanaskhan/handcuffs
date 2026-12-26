@@ -64,6 +64,8 @@ REFLEX_ENDS = frozenset({"done", "no_map", "no_target", "handed_over", "not_done
                          "vision_failed", "vision_none", "vision_disagrees", "vision_not_done",
                          "vision_effectful",
                          "vision_no_effect"})  # fmt: skip
+# fix-actions: a step's confirmation card ending (hc.session.live_confirm.ASKED_ENDS)
+ASKED = frozenset({"approved", "declined", "timeout", "stopped", "cancelled"})
 BANNERS = frozenset({"reject", "close", "accept"})
 REFLEX_MS = frozenset({"map", "choose", "scrolls", "total", "first_action", "vision"})
 _ROLE = re.compile(r"AX[A-Za-z]{1,62}")
@@ -176,14 +178,18 @@ class StepsLog:
         stale_why: str | None = None,
         map: dict[str, str] | None = None,
         reasons: Iterable[object] = (),
+        asked: str | None = None,
     ) -> None:
         """vision-core: one computer-use action: the member, the gate, the client's answer and its timings;
         v1.24: a `stale` refusal's closed sub-cause (`stale_why`, only when there is one); human 2026-12-26:
-        the gate's closed reason ids (`why`, only when there are any), so a false ask is diagnosable."""
+        the gate's closed reason ids (`why`, only when there are any), so a false ask is diagnosable;
+        fix-actions: `asked`, how the step's card ended (approved, declined, timeout, stopped, cancelled)."""
         with contextlib.suppress(Rejected):
             why: dict[str, object] = {}
             if gate_why := _why(reasons):
                 why["why"] = gate_why
+            if asked is not None:  # fix-actions: the step's card and how it ended (closed values)
+                why["asked"] = _closed(asked, ASKED, "asked")
             if stale_why is not None:
                 why["stale_why"] = _closed(stale_why, STALE_WHYS, "stale_why")
             if map is not None:  # v1.25: the route, the target's role and the judged effect (closed values)

@@ -40,7 +40,7 @@ from hc.cu.view import CuView, target_info
 from hc.providers.computer_use import CuImage, CuResult
 from hc.safety.cu_body import CuStep
 from hc.session import heard
-from hc.session.live_confirm import Declined, Halted
+from hc.session.live_confirm import Declined, Halted, asked_outcome
 from hc.wire.codec import ScreenResult
 
 HALT = "Not executed: an earlier computer action in this turn failed."
@@ -145,6 +145,7 @@ class Runner:
         self.hold_s = send_hold.HOLD_S
         self.kinds: list[str] = []
         self.last_decision: Any = None  # ADR 0081 item 7: each posted step's kind (hc.cu.settled)
+        self.asked: str | None = None  # fix-actions: this step's card ending (steps log `asked`), if any
         self.map_trace: dict[str, str] | None = None  # v1.25: a map action's closed facts for the steps log
         self.vision_spend: Any = None  # R3 (§ 10.7): the reflex's vision route spend (hc.cu.vision_point)
 
@@ -309,11 +310,12 @@ class Runner:
                 return _err(cu.tool_id, toolset, halted)
             action = dataclasses.replace(action, id=ActionId.new())
             done = await self.session.submit(action, cu=view)
+        held, self.asked = done, None
         done = await self._card(action, done)
-        if not isinstance(done, str):
-            self.last_decision = done.decision
-        if isinstance(done, str):
+        if isinstance(done, str):  # fix-actions: an asked step that ended without a Yes is logged too
+            self._log(cu, held, self.asked or "declined", None, hit_ms, 0)
             return _err(cu.tool_id, toolset, done)
+        self.last_decision = done.decision
         denied = _denied(done, unread=hit is not None and hit.body.facts is None)
         if denied is not None:
             self._log(cu, done, "denied", None, hit_ms, 0)
@@ -360,6 +362,7 @@ class Runner:
             return done
         voiced = send_hold.ask_by_voice(action, done)  # Phase B seam; Phase A: None, the card
         got = voiced if voiced is not None else await confirm.resolve(action, done)
+        self.asked = asked_outcome(got)
         if isinstance(got, Halted):
             self.state.stopped = True
             return "Stopped by the user."
@@ -379,7 +382,7 @@ class Runner:
         log.cu_step(agent=self.session.agent.id, run=self.run_id, step=self.state.steps, member=cu.name,
                     gate=done.decision.outcome.value, rules=done.decision.rule_ids, status=status,
                     reason=reason, stale_why=stale_why, ms=ms, map=facts,
-                    reasons=done.decision.reasons)  # fmt: skip
+                    reasons=done.decision.reasons, asked=self.asked)  # fmt: skip
 
 
 def _with_point(cu: CuAction, point: tuple[int, int]) -> CuAction:

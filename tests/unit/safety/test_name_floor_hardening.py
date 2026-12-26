@@ -151,3 +151,22 @@ def test_left_to_right_marks_are_read_as_text(ltr: str) -> None:
     assert tap(f"Send {ltr}(\u2318Enter){ltr}")[0] is Outcome.CONFIRM_MUST  # still the send word
     assert tap(f"Send {ltr}(\u2318Enter){ltr}")[1] != UNKNOWN
     assert tap(f"{ltr}Open{ltr}") == (Outcome.ALLOW, ())
+
+
+# fix-actions (launch test 2026-12-26): typing a draft into a chat field named with a localized format string
+# (macOS wraps every substituted name or number in FSI ... PDI) asked "name_floor.unknown" and timed out.
+@pytest.mark.parametrize("role", ["AXTextArea", "AXTextField"])
+@pytest.mark.parametrize("isolate", ["⁦", "⁧", "⁨"])
+def test_typing_into_a_field_named_with_isolates_just_runs(role: str, isolate: str) -> None:
+    named = f"Message {isolate}+91 72083 53261⁩"
+    assert put(TargetInfo(role, named)) == (Outcome.ALLOW, ())
+    assert put(TargetInfo(role, None, near=f"Chat with {isolate}Sam⁩")) == (Outcome.ALLOW, ())
+
+
+@pytest.mark.parametrize("override", ["‫", "‮"])
+def test_typing_into_a_field_named_with_an_override_still_asks(override: str) -> None:
+    assert put(TargetInfo("AXTextArea", f"Message {override}maS")) == (Outcome.CONFIRM_MUST, UNKNOWN)
+
+
+def test_pressing_a_control_named_with_isolates_still_asks() -> None:
+    assert tap("Call ⁨Sam⁩") == (Outcome.CONFIRM_MUST, UNKNOWN)

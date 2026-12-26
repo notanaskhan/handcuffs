@@ -24,7 +24,7 @@ app's progress lines never scroll a pop-up away).
 import asyncio
 from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Protocol
+from typing import Final, Protocol
 
 from hc.act.dispatcher import INPUT_VERBS, Dispatched
 from hc.core.action import Action, Verb
@@ -76,6 +76,20 @@ class Declined:
 @dataclass(frozen=True, slots=True)
 class Halted:
     """A stop ended the card, or came between the Yes and the confirmed path."""
+
+
+ASKED_ENDS: Final = frozenset({"approved", "declined", "timeout", "stopped", "cancelled"})
+
+
+def asked_outcome(got: object) -> str:
+    """fix-actions: a card's ending as a closed steps-log value (never text): approved, declined, timeout,
+    stopped or cancelled (shown but not answered: other input, not shown, a replaced task's card)."""
+    if isinstance(got, Halted):
+        return "stopped"
+    if isinstance(got, Declined):
+        return {CancelReason.DECLINED: "declined", CancelReason.TIMEOUT: "timeout",
+                CancelReason.STOPPED: "stopped"}.get(got.reason, "cancelled")  # fmt: skip
+    return "approved"
 
 
 class LiveConfirm:

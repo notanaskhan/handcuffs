@@ -131,6 +131,18 @@ def _unreadable(fields: tuple[str | None, ...]) -> StageResult | None:
     return None
 
 
+# fix-actions: Unicode isolates (LRI, RLI, FSI, PDI). macOS and Catalyst apps wrap every substituted name or
+# number in a localized string in FSI ... PDI ("Message \u2068+91 72083 53261\u2069" in WhatsApp's compose
+# field), and an isolate reorders only its own run, never the text around it. Typing a draft into such a field
+# never asks for that (the send is gated on its own); overrides and embeddings (RLO, RLE) still ask, and a
+# press still reads every bidi control.
+_ISOLATES = dict.fromkeys(map(ord, "\u2066\u2067\u2068\u2069"))
+
+
+def _isolates_out(text: str | None) -> str | None:
+    return text.translate(_ISOLATES) if text else text
+
+
 def _check(target: TargetInfo, item: str) -> StageResult:
     unreadable = _unreadable((target.value,))  # F187 H1: a value hiding a reordered price or word
     if unreadable is not None:
@@ -228,7 +240,7 @@ class NameFloorStage:
             return _UNKNOWN
         if action.verb == Verb.PUT:
             if target.role in EDITABLE_ROLES:  # typing: what the field is called must still be readable
-                return _unreadable((target.label, target.near)) or _ALLOW
+                return _unreadable((_isolates_out(target.label), _isolates_out(target.near))) or _ALLOW
             return _check(target, "")
         item = _item(action)
         if item is None:
