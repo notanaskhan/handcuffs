@@ -29,6 +29,7 @@
 import time
 from typing import Any
 
+from hc.core import withheld
 from hc.core.action import Verb
 from hc.core.ids import TurnId
 from hc.cu import (
@@ -49,7 +50,7 @@ from hc.cu import settled as batch_kinds
 from hc.cu.actions import TOOLSET
 from hc.cu.calls import HALT, Runner, State, capture, image_of
 from hc.cu.client import CuClient
-from hc.cu.prompt import SYSTEM, context_block, opening
+from hc.cu.prompt import SYSTEM, context_block, opening, withhold
 from hc.observe.table import ElementTable
 from hc.providers.base import ProviderError
 from hc.providers.computer_use import CuContent, CuResult
@@ -145,6 +146,7 @@ class CuTask:
         steps_before = self.state.steps - self.early_steps if early is not None else self.state.steps  # M7
         ran: list[CuResult] | None = None  # Release 2: a streamed reply's batch, run as its calls landed
         if early is None:
+            content = withhold(content)  # plan.md § 9: no spoken card, code or password reaches the model
             try:
                 if streamed.streams(self.provider):
                     got = await streamed.run(self.provider, self.history, content, runner)
@@ -260,7 +262,10 @@ class CuTask:
             return None
         said = queued.take()
         heard.add(session, *said)  # ADR 0081: follow-ups are the user's words too (GateContext.asked)
-        return follow.note(said)
+        note = follow.note(said)
+        if note and withheld.has(note):  # plan.md § 9: withheld before the call (withhold), and said so
+            return f"{withheld.scrub(note)}\n\n{withheld.NOTE}"
+        return note
 
     @staticmethod
     def _said(settings: Any, end: Finish) -> Finish:

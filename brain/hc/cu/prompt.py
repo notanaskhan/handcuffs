@@ -5,9 +5,13 @@ vision-p2 (ADR 0076): the client fills the context (front app, window title, the
 browser, the focused element, up to 25 visible labelled controls at their shot points); the block is capped at
 CONTEXT_MAX characters before fencing so one busy window can't flood the prompt."""
 
+import dataclasses
+
+from hc.core import withheld
 from hc.core.printable import safe_text
 from hc.cu import hints
 from hc.observe.fence import fence
+from hc.providers.computer_use import CuContent
 from hc.wire.cu import ScreenContext
 
 
@@ -111,5 +115,21 @@ def context_block(ctx: ScreenContext | None, tag: str) -> str:
 
 
 def opening(task: str, ctx: ScreenContext | None, tag: str) -> str:
-    """The first user turn's text: the task, then the context (the screenshot follows it)."""
-    return f"Task: {task}\n\nContext for the screenshot below:\n{context_block(ctx, tag)}"
+    """The first user turn's text: the task (spoken secrets withheld, plan.md § 9), then the context (the
+    screenshot follows it)."""
+    said = withheld.scrub(task)
+    note = f"\n\n{withheld.NOTE}" if withheld.has(said) else ""
+    return f"Task: {said}{note}\n\nContext for the screenshot below:\n{context_block(ctx, tag)}"
+
+
+def withhold(content: CuContent) -> CuContent:
+    """Every text of one user turn with spoken card numbers, codes and passwords withheld (plan.md § 9): the
+    last step before a computer-use model call, whatever built the turn (opening, follow-ups, recovery,
+    results)."""
+    text = withheld.scrub(content.text) if content.text else content.text
+    results = tuple(
+        dataclasses.replace(r, text=withheld.scrub(r.text)) if r.text else r for r in content.results
+    )
+    if text == content.text and results == content.results:
+        return content
+    return dataclasses.replace(content, text=text, results=results)

@@ -44,6 +44,9 @@ names, `HC_<PROVIDER>_*` (the routing rule every key env follows), so non-secret
 `HC_PRIVATE_APP` never make a value fail (F108 Rev 2 item 2). `scrub`/`scrub_text` still mask every `HC_*`
 value. `long_runs=False` skips only the generic 32+ `[A-Za-z0-9_-]` run (model ids, F108 ADR 0012).
 
+`scrub_text` also withholds spoken card numbers, one-time codes and passwords (hc.core.withheld, plan.md § 9),
+so a transcript that reaches a log line never carries one.
+
 `ScrubHandlerFilter` applies `scrub_text` to log records. It goes on handlers (`install(handler)`), never
 on loggers: a record logged on a child logger such as `hc.server` skips the filters of `hc`. `install`
 moves the handler's level into the filter, so every record that reaches the handler is scrubbed before
@@ -55,6 +58,8 @@ import os
 import re
 import unicodedata
 from collections.abc import Sequence
+
+from hc.core import withheld
 
 MASK = "[redacted]"
 TOO_LARGE = "[log record too large]"
@@ -151,7 +156,7 @@ def scrub_text(text: str) -> str:
     plain = _plain(text)
     if len(plain) > LOG_CAP:
         return TOO_LARGE
-    return _mask(_CONTROL_BUT_NEWLINE.sub(" ", plain))
+    return withheld.scrub(_mask(_CONTROL_BUT_NEWLINE.sub(" ", plain)))  # spoken cards, codes, passwords too
 
 
 def _bare(text: str) -> str:

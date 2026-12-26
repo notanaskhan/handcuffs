@@ -19,9 +19,11 @@ provider at once. Adapters must not swallow CancelledError; if one does, a late 
 
 import asyncio
 import contextlib
+import dataclasses
 import re
 from collections.abc import AsyncGenerator
 
+from hc.core import withheld
 from hc.core.clock import Clock
 from hc.core.spans import SpanRecorder
 from hc.providers import anthropic_events, gemini_events
@@ -98,6 +100,7 @@ async def stream_turn(
     first = True
     timed = False
     cut = False
+    request = _withheld(request)  # plan.md § 9: no spoken card, code or password reaches any text model
     chunks = provider.stream(request)
     try:
         while True:
@@ -134,6 +137,14 @@ async def stream_turn(
             span("inference", outcome, CUT_OFF if cut else _stop_name(error))
     if error is not None:
         raise error  # raised outside every handler: no __cause__ or __context__ holding the original
+
+
+def _withheld(request: ProviderRequest) -> ProviderRequest:
+    """The request with spoken card numbers, codes and passwords withheld from its texts (core.withheld)."""
+    system, prompt = withheld.scrub(request.system), withheld.scrub(request.prompt)
+    if system == request.system and prompt == request.prompt:
+        return request
+    return dataclasses.replace(request, system=system, prompt=prompt)
 
 
 def _stop_name(error: BaseException | None) -> str | None:

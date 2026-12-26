@@ -15,6 +15,7 @@ import json
 from dataclasses import dataclass
 from typing import Any, Final
 
+from hc.core import withheld
 from hc.engine.lists import FIELDS
 from hc.observe.fence import check_tag, fence
 
@@ -47,7 +48,7 @@ class Point:
 def prompt(said: str, name: str, *, tag: str, width: int, height: int) -> tuple[str, str]:
     """(system, user text) for the point: the request fenced as a transcript, the image's size."""
     check_tag(tag)
-    words = " ".join(said.split())[:300]
+    words = " ".join(withheld.scrub(said).split())[:300]  # plan.md § 9
     target = " ".join(name.split())[:120]
     user = (fence("transcript", words or "(nothing)", tag=tag)
             + f"\nThe image is {width} x {height} pixels. Find what the user calls: "

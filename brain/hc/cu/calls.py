@@ -11,6 +11,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from hc.act.dispatcher import Dispatched
+from hc.core import withheld
 from hc.core.action import Action, Verb
 from hc.core.browsers import is_browser
 from hc.core.ids import ActionId
@@ -61,6 +62,7 @@ REASONS = {
 NO_ELEMENT = ("Not allowed: nothing readable is at that point or has the keyboard focus, so it can't be "
               "checked. Click into a window or a field first, or use another way.")  # fmt: skip
 NO_BROWSER = "Error: no browser is in front; give open_url the name of an installed browser as its app."
+WONT_TYPE = frozenset({"deny.credential", "deny.payment_step"})  # typed secrets, card fields (withheld)
 OPENS = frozenset({"launch", "open_url", "window"})  # nothing to hit-test: hard-deny resolves the app
 USER_ACTIVE = frozenset({"user_active", "busy"})
 OWN_SWITCH = ("The front app changed after the app you just opened came forward; nothing was done. Look at "
@@ -393,6 +395,8 @@ def _denied(done: Dispatched, *, unread: bool = False) -> str | None:
     rule = rules[0] if rules else "gate.denied"
     if unread and rule == "deny.secure_field":
         return NO_ELEMENT
+    if rule in WONT_TYPE:  # plan.md § 9: a card, code or password is the user's to enter
+        return withheld.REFUSAL
     if rule.startswith("deny.secure") or "credential" in rule:
         return REASONS["secure_field"]
     if rule == "deny.stopped" or rule.endswith("stopped"):

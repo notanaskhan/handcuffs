@@ -17,6 +17,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Any, Final
 
+from hc.core import withheld
 from hc.core.ids import AgentId, TurnId
 from hc.core.refs import AppRef
 from hc.observe.fence import check_tag, fence
@@ -72,7 +73,7 @@ def prompt(said: str, candidates: Sequence[Candidate], *, tag: str, app: str, ti
            recent: Sequence[str] = ()) -> tuple[str, str]:  # fmt: skip
     """(system, user) for the pick: the user's words fenced as a transcript, the page as screen data."""
     check_tag(tag)
-    words = "\n".join(" ".join(t.split())[:300] for t in [*recent[-3:], said])
+    words = "\n".join(" ".join(withheld.scrub(t).split())[:300] for t in [*recent[-3:], said])  # § 9
     page = {"app": app[:80], "pageTitle": (title or "")[:200],
             "candidates": [{"id": c.id, "role": c.role, "label": c.label[:120], "group": c.group[:40],
                             "position": c.position[:20]} for c in candidates[:CANDIDATES_MAX]]}  # fmt: skip

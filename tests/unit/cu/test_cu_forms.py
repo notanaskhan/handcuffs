@@ -289,3 +289,20 @@ async def test_a_fill_parts_split_by_the_pages_own_field_names() -> None:
     assert form_fill.split("first name Anas Maria", snap) == form_fill.Part("first name", "Anas Maria")
     assert form_fill.split("gender: male", snap) == form_fill.Part("gender", "male")
     assert form_fill.split("shoe size 9", snap) is None
+
+
+@pytest.mark.parametrize(("said", "label"), [
+    ("type 4111 1111 1111 1111 in card number", "Card number"),
+    ("type 482917 in verification code", "Verification code"),
+])  # fmt: skip
+async def test_a_spoken_card_or_code_is_never_typed_and_the_user_hears_why(said: str, label: str) -> None:
+    from hc.core import withheld
+
+    b = form()
+    b.element("AXTextField", label, 360, 600, 147, 22, group=None, press=False)
+    run, provider = await go(said, b, inputs=[done("text")])
+    assert acts(run) == []  # the gate denied it: nothing typed
+    heard = " ".join(run.out + run.err + run.printed)
+    assert withheld.REFUSAL in heard
+    for c in provider.sent:  # if a model was asked at all, it saw the withheld words only
+        assert "4111" not in (c.text or "") and "482917" not in (c.text or "")

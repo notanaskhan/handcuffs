@@ -27,6 +27,10 @@ Release 2 item 2 (hc.cu.early_clause): `begin_clause` runs only the opening clau
 request ("open YouTube and ..."), keyed on the clause so the growing partial keeps it (`keep_only`, and a
 full-partial `begin` whose head is that clause). Its claim never hands over a first turn: the task starts
 fresh, and `take_note()` gives it what already ran.
+
+Pre-launch seam review HIGH 1 (plan.md § 9): a partial or final holding a spoken card number, one-time code or
+password (hc.core.withheld) starts no early opening and drops a running one; the task starts fresh and every
+model call it makes carries the withheld text only.
 """
 
 import asyncio
@@ -36,9 +40,10 @@ import time
 from dataclasses import dataclass
 from typing import Any
 
+from hc.core import withheld
 from hc.cu import early_act, early_clause, early_gate
 from hc.cu.calls import State, capture, image_of
-from hc.cu.prompt import SYSTEM, opening
+from hc.cu.prompt import SYSTEM, opening, withhold
 from hc.engine import opening as clauses
 from hc.observe.fence import new_tag
 from hc.providers.computer_use import CuContent, CuTurn
@@ -108,6 +113,9 @@ class Prewarm:
         """Start the early opening for `text`, replacing any earlier one for other words; an opening already
         running (or done well) for the same words is kept. False when there's nothing to do."""
         wanted = key(text)
+        if withheld.has(text):  # plan.md § 9: a spoken card, code or password: no early model call at all
+            self.drop()
+            return False
         if not wanted or provider is None or client is None:
             return False
         if self.running(wanted) or self._heads(text):
@@ -121,6 +129,9 @@ class Prewarm:
     def begin_clause(self, got: clauses.Lead, provider: Any, client: Any, act: Any) -> bool:
         """Release 2: run the opening clause at the head of a longer request (hc.cu.early_clause)."""
         wanted = key(got.clause)
+        if withheld.has(got.clause):  # plan.md § 9
+            self.drop()
+            return False
         if not wanted or client is None or act is None:
             return False
         if self.running(wanted):
@@ -162,6 +173,11 @@ class Prewarm:
     async def claim(self, text: str) -> Opening | None:
         """The early opening when `text` matches it and it finished well, else None (and it is discarded)."""
         slot, self._slot = self._slot, None
+        if slot is not None and withheld.has(text):  # plan.md § 9: the final holds a secret: start fresh
+            self._slot = slot
+            self.drop()
+            await self._settle()
+            return None
         if slot is None:
             await self._settle()
             return None
@@ -256,7 +272,9 @@ async def _open(text: str, provider: Any, client: Any, act: Any = None,
         tag = new_tag()
         state.fence_tags = (tag,)
         history = provider.new_history(SYSTEM)
-        content = CuContent(text=opening(text, shot.result.body.context, tag), image=image_of(shot.result))
+        content = withhold(
+            CuContent(text=opening(text, shot.result.body.context, tag), image=image_of(shot.result))
+        )
         reply = await provider.step(history, content)
         opening_ = Opening(history=history, state=state, reply=reply, tag=tag, head_start_ms=0,
                            stable_at=stable_at)  # fmt: skip

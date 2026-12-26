@@ -25,6 +25,9 @@ Release 2 item 2 (hc.cu.early_clause): while the user is still talking, a partia
 opening clause ("open YouTube and search for ...": hc.engine.opening) starts that clause alone once the clause
 has stayed the same for `settle_s`, even though the rest of the partial keeps growing (the whole-partial
 timer only fires at a pause). The same `may_act` guard applies, on the whole partial.
+
+Pre-launch seam review HIGH 1 (plan.md § 9): a partial holding a spoken card number, one-time code or
+password (hc.core.withheld) starts nothing early and drops what runs: no screenshot, no model call.
 """
 
 import asyncio
@@ -32,6 +35,7 @@ import contextlib
 from collections.abc import Callable
 from typing import Any
 
+from hc.core import withheld
 from hc.cu.client import CuClient
 from hc.cu.prewarm import Prewarm, key, task_text, words
 from hc.engine import opening
@@ -127,6 +131,10 @@ class EarlyPlan:
         self.partial = text
         self.prewarm.keep_only(text)  # other words than the running opening: the user kept talking
         self._cancel_timer()
+        if withheld.has(text):  # plan.md § 9: a spoken card, code or password: no early model call at all
+            self._clause_off()
+            self.prewarm.drop()
+            return
         if any(w in HOLDS for w in words(text)):  # "open YouTube and... no, wait": nothing more runs early
             self._clause_off()
             self.prewarm.drop()
@@ -171,6 +179,9 @@ class EarlyPlan:
     def _begin(self, route: Any, *, acting: bool = False) -> bool:
         if not self.partial.strip() or self._io is None or getattr(route, "acting", "ax") != "vision":
             return False
+        if withheld.has(self.partial):  # plan.md § 9
+            self.prewarm.drop()
+            return False
         provider = getattr(route, "cu", None)
         if provider is None:
             return False
@@ -202,6 +213,8 @@ class EarlyPlan:
         self._clause_timer = None
         got = opening.lead(task_text(self.partial))
         if got is None or not got.closed or key(got.clause) != self._clause or self._stopped():
+            return
+        if withheld.has(self.partial):  # plan.md § 9: the whole partial, not only its head clause
             return
         route = self._route
         if self._io is None or getattr(route, "acting", "ax") != "vision" or self.starts >= MAX_EARLY:

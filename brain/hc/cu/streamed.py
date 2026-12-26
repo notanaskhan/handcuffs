@@ -28,6 +28,7 @@ from typing import Any
 from hc.cu import ask, finish
 from hc.cu.actions import TOOLSET
 from hc.cu.calls import HALT, Runner
+from hc.cu.prompt import withhold
 from hc.providers.base import ProviderError
 from hc.providers.computer_use import CuContent, CuResult, CuTurn
 from hc.session import heard
@@ -53,6 +54,7 @@ async def run(provider: Any, history: Any, content: CuContent, runner: Runner) -
     raised as a fresh ProviderError (the loop's PROVIDER_FAILED), after the steps that already ran."""
     began = time.monotonic()
     queue: asyncio.Queue[Any] = asyncio.Queue()
+    content = withhold(content)  # plan.md § 9 (the loop withholds already; kept for any other caller)
     pump = asyncio.create_task(_pump(provider.step_stream(history, content), queue))
     batch = _Batch(runner, began)
     try:
