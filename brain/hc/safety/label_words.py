@@ -62,6 +62,9 @@ _LATIN_FOLD = str.maketrans(
     {"ø": "o", "ł": "l", "æ": "ae", "œ": "oe", "đ": "d", "ß": "ss", "þ": "th", "ı": "i"}
 )
 _SYMBOLS = frozenset({"Po", "So"})
+# 2026-12-26 (live: a book titled "... Trilogy, #1" asked as a spend): punctuation that sits next to
+# numbers in titles, dates, ratios and lists but never means money. "%" and a dollar emoji still count.
+_NOT_MONEY = frozenset("#/\\*&@!?:;\"'§¶†‡•…·")
 _SKIP = frozenset({"Zs", "Mn", "Me", "Cf"})  # spaces, variation selectors, joiners between symbol and digit
 _TOKEN = re.compile(r"[a-z0-9]+")
 
@@ -112,7 +115,7 @@ def _symbol_by_digit(text: str) -> bool:
     """A Po/So symbol (not "." or ",") right before or after a digit, spaces and joiners skipped."""
     chars = [c for c in text if unicodedata.category(c) not in _SKIP]
     for i, c in enumerate(chars):
-        if unicodedata.category(c) not in _SYMBOLS or c in ".,":
+        if unicodedata.category(c) not in _SYMBOLS or c in ".," or c in _NOT_MONEY:
             continue
         if (i > 0 and chars[i - 1].isdigit()) or (i + 1 < len(chars) and chars[i + 1].isdigit()):
             return True

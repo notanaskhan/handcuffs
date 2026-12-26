@@ -128,3 +128,20 @@ def test_a_purchase_word_on_a_selectable_controls_own_label_still_asks(kind: str
     role, subrole = LABEL_READ[kind]
     d = click(hit(role, label=label, subrole=subrole))
     assert d.outcome is Outcome.CONFIRM_MUST and SPEND in d.rule_ids, (kind, label, d.rule_ids, d.reasons)
+
+
+# 2026-12-26: a title's number sign, a ratio or a list marker is not money; a price still is
+@pytest.mark.parametrize(
+    "text", ["The Hunger Games Trilogy, #1", "Track 3/12", "Item *2", "Q&A 2025", "Step 1 of 3!"]
+)
+def test_title_punctuation_next_to_a_digit_is_not_money(text: str) -> None:
+    from hc.safety.label_words import money
+
+    assert not money([text], text.lower())
+
+
+@pytest.mark.parametrize("text", ["\U0001f4b250", "50%", "$5", "Pay 1,299"])
+def test_real_money_symbols_still_count(text: str) -> None:
+    from hc.safety.label_words import money
+
+    assert money([text], text.lower())
