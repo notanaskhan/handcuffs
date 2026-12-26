@@ -41,7 +41,10 @@ from hc.session.task_loop import Finish
 from hc.wire.map import MapResultBody
 
 TIMEOUT_S: Final = 8.0
-SETTLE_S: Final = 0.35  # the page's own redraw after a click, before the crop is compared
+# Engine R3 item 4 (plan § 2: signals, not fixed waits): after a click the window didn't answer, the crop
+# is looked at again every LOOK_S until its pixels differ, at most LOOKS times (was one look after 0.35 s).
+LOOK_S: Final = 0.1
+LOOKS: Final = 5
 DONE: Final = "Done."
 TOOL: Final = "reflex_vision"
 
@@ -84,19 +87,32 @@ async def attempt(runner: Any, settings: Any, said: str, name: str, snap: MapRes
     if getattr(runner.last_sent, "changed", None) is True:
         trace.end, trace.evidence, trace.outcome = "done", "window", "confirmed"
         return Finish(Verb.DONE, DONE)
-    if before is not None and not effectful:  # pixels alone never confirm an effectful click (review M)
-        await asyncio.sleep(SETTLE_S)
-        after, _ = await capture(runner.client, runner.state, "zoom", region)
-        image = after.result.body.image if after is not None else None
-        if image is not None and hash(image.data) != before:
-            trace.end, trace.evidence, trace.outcome = "done", "pixels", "confirmed"  # weaker (§ 10.6)
-            return Finish(Verb.DONE, DONE)
+    # pixels alone never confirm an effectful click (review M); weaker evidence (§ 10.6)
+    if before is not None and not effectful and await _pixels_moved(runner, region, before):
+        trace.end, trace.evidence, trace.outcome = "done", "pixels", "confirmed"
+        return Finish(Verb.DONE, DONE)
     trace.outcome = "no_effect" if before is not None else "uncertain"
     if effectful:  # § 9: never repeated
         trace.end = "unsure_effectful"
         return Finish(Verb.FAIL, unchanged.UNSURE)
     trace.end = "vision_no_effect"
     return None
+
+
+async def _pixels_moved(runner: Any, region: Any, before: int) -> bool:
+    """The crop's pixels differ from `before` within LOOKS looks LOOK_S apart (ends early on a stop or a
+    failed capture)."""
+    for _ in range(LOOKS):
+        await asyncio.sleep(LOOK_S)
+        if runner.session.stopped:
+            return False
+        after, _ = await capture(runner.client, runner.state, "zoom", region)
+        image = after.result.body.image if after is not None else None
+        if image is None:
+            return False
+        if hash(image.data) != before:
+            return True
+    return False
 
 
 async def _click(runner: Any, point: tuple[int, int], shot_id: str, name: str,

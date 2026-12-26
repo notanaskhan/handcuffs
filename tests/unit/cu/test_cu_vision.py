@@ -106,6 +106,27 @@ async def test_a_click_that_changed_nothing_hands_over() -> None:
     assert len(provider.sent) == 1  # the same crop came back: no effect seen, the planner's
 
 
+async def test_a_late_redraw_is_seen_by_looking_again_not_by_a_fixed_wait() -> None:
+    """Engine R3 item 4: the crop is looked at again until its pixels change (here on the second look)."""
+    reflex_target._memory.clear()
+    provider = VisionCu(POINT)
+    canvas = facts("AXImage", None)
+    run = rig(provider, hits=[canvas, canvas], inputs=[("done", None, None, False)])
+    b = page()
+    run.link.map_elements, run.link.map_groups, run.link.map_texts = b.elements, b.groups, b.texts
+    send = run.link.send
+
+    async def redraws(message: Any) -> None:
+        if message.type == "screen" and run.link.screens >= 4:  # turn shot, crop, still check, first look
+            run.link.image = "BBBB"
+        await send(message)
+
+    run.link.send = redraws  # type: ignore[method-assign]
+    await play(run, "click the Launch button")
+    zooms = [m for m in run.link.of("screen") if m.body.purpose == "zoom"]
+    assert len(zooms) == 4 and provider.sent == []  # two before the click, two after; no planner turn
+
+
 async def test_open_a_hover_menu_then_press_its_item() -> None:
     b = page()
     b.element("AXStaticText", "Products", 300, 90, 60, 18, group=None, press=False)
