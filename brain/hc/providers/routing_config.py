@@ -15,8 +15,9 @@ File shape (one table per job; only `planner` is required):
                                     # to thinking off and effort low where the model takes them; "on" plus
                                     # effort = "high" is the old behaviour
     # cache_system = true           # anthropic only: cache the fixed system prompt (default true)
-    # acting = "vision"             # planner only, anthropic only (ADR 0073/0075): the computer-use loop;
-                                    # default "ax" (the line grammar)
+    # acting = "ax"                 # planner only (ADR 0073/0075). An anthropic planner runs the engine
+                                    # (live map + computer-use loop) by default (engine R3 item 4); "ax"
+                                    # keeps the old line grammar; other providers have only "ax"
     # cu_model = "claude-sonnet-5-6"  # planner only: the computer-use model (default claude-sonnet-5-6)
 
     [roles]                         # optional (ADR 0086, hc.providers.roles): fast / planner / recovery
@@ -304,7 +305,8 @@ def _model_route(job: str, value: object) -> JobRoute:
 
 def _acting(job: str, provider: str, table: Mapping[str, Any]) -> tuple[str, str | None]:
     """vision-core: `acting` and `cu_model`, planner only; the computer-use path is Anthropic-first."""
-    acting, cu_model = table.get("acting", "ax"), _string(job, table, "cu_model")
+    default = "vision" if job == "planner" and provider == "anthropic" else "ax"  # engine R3 item 4
+    acting, cu_model = table.get("acting", default), _string(job, table, "cu_model")
     if ("acting" in table or cu_model is not None) and job != "planner":
         raise RoutingError(f"[{job}] acting and cu_model: planner only")
     if acting not in ("ax", "vision"):

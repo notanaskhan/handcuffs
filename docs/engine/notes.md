@@ -342,3 +342,7 @@
     test), RealAXPressBackend (the cu path's AX reader, the map's native press), LiveHandler arm + ArmTag +
     ActPath.heartbeat's sleep-gap check (every path's Live arming), ObserveService's Private latch, ClientExit
     and queue (apps, task cancel, AX flag lease).
+- R3 item 4 step 1: an Anthropic planner now acts through the engine (`acting` defaults to "vision" for
+  `[planner] provider = "anthropic"`), so the app's own model-setup file runs the live map, reflexes and the
+  computer-use loop; `acting = "ax"` opts back out. Other providers and Private mode still have only the old
+  planner path (see the end of this list).

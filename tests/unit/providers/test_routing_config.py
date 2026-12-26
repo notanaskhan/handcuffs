@@ -320,3 +320,27 @@ def test_repr_holds_no_url_or_key_env(tmp_path: Path) -> None:
         for forbidden in ("HC_", "://", "proxy.example.test", "/v1"):
             assert forbidden not in shown, forbidden
     assert "openai" in repr(route)
+
+
+# --- engine R3 item 4: an anthropic planner runs the engine unless the file says "ax" ---
+
+
+def test_anthropic_planner_acts_by_vision_by_default(tmp_path: Path) -> None:
+    route = load(tmp_path, PLANNER).route("planner")
+    assert route is not None and route.acting == "vision"
+
+
+def test_acting_ax_still_opts_out(tmp_path: Path) -> None:
+    route = load(tmp_path, PLANNER + 'acting = "ax"\n').route("planner")
+    assert route is not None and route.acting == "ax"
+
+
+@pytest.mark.parametrize("provider", ["gemini", *COMPAT])
+def test_other_planners_keep_ax(tmp_path: Path, provider: str) -> None:
+    route = load(tmp_path, job("planner", provider)).route("planner")
+    assert route is not None and route.acting == "ax"
+
+
+def test_anthropic_decisions_job_is_not_acting(tmp_path: Path) -> None:
+    route = load(tmp_path, PLANNER + job("decisions", "anthropic")).route("decisions")
+    assert route is not None and route.acting == "ax"
