@@ -392,7 +392,62 @@
   - M(g) a plain opt-in checkbox / switch with no grant word asks when its label or near text has a sharing /
     subscribe / marketing word or a price (`grant.opt_in_box`; unticking never asks; a terms box keeps ticking
     on its own when only a checkout total sits beside it).
-- 2026-12-26, launch-test fixes (branch fix-actions, app channel 1.17, protocol v1.32).
+- 2026-12-26, editing and compound fills (branch fix-editing, protocol v1.32), from the launch test (appending
+  failed 5/5, a flight-form fill gave up twice).
+  - **Root cause, appending:** a click into a note body or a text area changes only the caret. The vision
+    loop's "did anything change" snapshot (`CuSnapshot`, ADR 0082) hashed roles, labels, frames and counts,
+    so `changed: false` -> `state.unchanged` -> no progress, "the screen did not change" to the model, and
+    the task ended `no_progress` / `could_not` ("I pressed the key but nothing changed" after cmd+Down). The
+    map verifier likewise dropped the focus landing on the clicked element itself, so `press` into a field
+    was `noEffect`. Fix: the snapshot also carries the focused element's selected range and character count
+    (never text; nil for a secure field), and the map verifier counts the focus landing on, or the caret
+    moving in, a text target as `focus` (a button's focus still isn't). Live: a click into a text area went
+    `noEffect` -> `confirmed` (focus) in ~110 ms, Chrome and TextEdit.
+  - **v1.32 `append`** (`type_into` with `at_end`, `new_line`): focus, cmd+Down until the caret reads at the
+    end (3 tries, else `failed`: never typed mid-text), shift+Return for one leading "\n" (text areas only),
+    type with no select-all, then read back: the count grew by the text and the caret is at the new end (and
+    a value under 4000 characters ends with it). Gate: `put` at `end`, member `map.append` = typing; a line
+    break is judged like any typed line break (may ask outside editors: unchanged rule). Live
+    (`PAGE=editing.html tools/engine_smoke.sh`, separate Chrome; a self-made TextEdit doc closed unsaved):
+    one-line field, text area, content-editable box and TextEdit body 5/5 + 3/3 `confirmed`, 87-380 ms.
+  - **Root cause, forms:** the planner's `choose` on From left its suggestion list showing (security review:
+    the brain presses options) and got "press the option yourself"; it went on to `choose` To instead. The
+    list lay over To and Chromium's stale hit test let the click through: it landed on the list ("Dubai
+    (DXB)" chosen into From), focus never reached To, `failed`. Reproduced live on forms.html. Fix: the
+    planner's `choose` now presses the matching shown option itself (hc.cu.form_options, its own gated step;
+    the planner's map ids are kept). The 153 ms give-up was the fill parser: "fill in this flight form:"
+    made "flight form" a field. Fill now takes "<words> form", drops "Don't ..." sentences, cuts "from Dubai
+    DXB to London Heathrow" at the next exact field name once a value came before it, takes the value said
+    first ("Business cabin", "window seat") and "tick / untick X". A multi-word value that lists nothing
+    ("Dubai DXB") is retried with its first word in a field that says it has a list, and an option holding
+    every word said matches. Live: both launch wordings fill all five fields right (3.9-6.8 s); forms.html
+    13/13 still right.
+- 2026-12-26, launch-test fixes (branch fix-planner, no protocol change). **Planner `pick`**: a map tool
+  (`which`: first..fifth, last, nth + `n`, cheapest, priciest, earliest, latest, shortest, longest,
+  best_rated, worst_rated; `open: true` presses at once) runs the reflex's Lists + sweep for the planner
+  (hc.cu.map_pick), one prompt line says to use it instead of scrolling and reading. **Simple compounds**
+  (hc.engine.chain, hc.cu.reflex_chain): "add the cheapest to the basket", "go to <host>, open the first
+  and click X" run part by part with no planner call; "add <item> to <place>" presses the item's own
+  "add to <place>" when it has one; a part that hands over gives the planner a note of the parts done.
+  **Corrections after planner picks**: a planner map press of a link (or of what `pick` chose) that opened
+  a page and a planner click in a browser (page from the screen context, effect unknown) are remembered;
+  "no, the second one" backs (up to 3, each only after the last landed elsewhere) until that page (site +
+  title, a window title may carry a suffix) is in front, else hands over with a note. **Sweep**: an item
+  clipped at the view's edge (shorter than the list's tallest) is never pressed; it is scrolled back to
+  first (live: the cheapest book in a row cut by the top edge mapped with only its "Add to basket").
+  **Already satisfied**: a closing sentence with no step ends Done (result `done`, never nothing_planned).
+  Live (separate Chrome, real map + actor via hc-map-check, scripted planner, books.toscrape.com and
+  DuckDuckGo HTML): cheapest over the whole page = the £13.99 book (15-20 items over 4 screens) every
+  run; "add the cheapest to the basket" 1.0-2.7 s, first action 120-150 ms, 0 planner calls; "go to
+  books.toscrape.com, find the cheapest..., open it and add it..." opened it in 2.9-4.5 s (the product
+  page has no Add to basket: handed over with the note); planner `pick cheapest open` 1.9-2.5 s, first
+  action 63-92 ms; "no, the second one" after a planner click 1.4 s (back 850 ms) and "no, the third one"
+  after a pick 1.1 s, both on the right result. Many runs ended `covered` while another app's window
+  (a Calendar stage, a SecurityAgent dialog) was over the test window: correct refusals. Gate finding (not
+  changed, the human's call): a link titled "... Trilogy, #1" reads as money (Po symbol beside a digit),
+  so opening that book asks `always_confirm.spend`.
+
+- 2026-12-26, launch-test fixes (branch fix-actions, app channel 1.17, protocol v1.33).
   - File tasks ended "something went wrong inside handcuffs" although every step went through: the progress
     feed had no app verb for a `file` (or `integration`) step and counted each one `internal`. New app-channel
     verbs `file` / `integration` (label always null).
@@ -402,7 +457,7 @@
     isolates), which the name floor read as bidi (`name_floor.unknown`). Typing into an editable field ignores
     isolates in its name; RLO/RLE still ask, presses still read every bidi control.
   - "Undo that": `files undo` (hc.cu.files_undo) takes back the newest recorded change through the gate:
-    rename / move back, `put_back` from the user's own Trash (new op, v1.32), a created folder trashed only while
+    rename / move back, `put_back` from the user's own Trash (new op, v1.33), a created folder trashed only while
     empty, a created zip only while it is the same file (its dev:inode, stat'ed right after it was made).
   - Hands check: a modifier held with no user input (stop tap: keys, clicks, moves, scrolls) for 2 s is stuck and
     ignored (a lost left-Shift up blocked every step as `user_active`); a chord modifier of ours is released by

@@ -1,7 +1,7 @@
 import Foundation
 import HCProtocol
 
-/// fix-actions (protocol v1.32): `put_back`, the brain's "undo that" for a trash (hc.cu.files_undo). The source
+/// fix-actions (protocol v1.33): `put_back`, the brain's "undo that" for a trash (hc.cu.files_undo). The source
 /// is one item directly inside the user's own Trash (home/.Trash resolved; the item itself, its last name kept,
 /// a link never followed); the destination is resolved and confined like any change's (home, no hidden
 /// component, not ~/Library) and must be free (`exists` otherwise: never over an item). The latch, Live and the

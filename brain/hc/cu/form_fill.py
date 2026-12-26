@@ -32,6 +32,7 @@ FIELDS: Final = frozenset({"AXTextField", "AXComboBox", "AXTextArea", "AXDateFie
 YES: Final = frozenset({"yes", "on", "true", "tick", "ticked", "checked", "check"})
 NO: Final = frozenset({"no", "off", "false", "untick", "unticked", "unchecked", "uncheck"})
 SEPARATORS: Final = re.compile(r"\s*(?::|=| is | to | as )\s*")
+TICKS: Final = {"tick": "yes", "check": "yes", "untick": "no", "uncheck": "no"}
 
 Look = Callable[..., Awaitable[MapResultBody | None]]
 
@@ -47,24 +48,65 @@ def _score(name: str, label: str | None) -> float:
     return got[0] if got is not None and got[1] in ("exact", "starts") else 0.0
 
 
+def _names(snap: MapResultBody) -> list[str | None]:
+    return [e.label for e in snap.elements if e.role in FIELDS] + [
+        e.near for e in snap.elements if e.role in ("AXRadioButton", "AXPopUpButton")]  # fmt: skip
+
+
 def split(part: str, snap: MapResultBody) -> Part | None:
     """The part's field words and value: an explicit separator, else the longest leading words that name a
-    control (its label) or a group of radios / selects (their `near`), exact before starts-with."""
+    control (its label) or a group of radios / selects (their `near`), exact before starts-with; else the
+    longest trailing words that do ("Business cabin", "window seat": the value said first)."""
     if (m := SEPARATORS.search(part)) is not None and m.start() > 0:
         return Part(part[: m.start()].strip(), part[m.end() :].strip())
     words = part.split()
-    names = [e.label for e in snap.elements if e.role in FIELDS] + [
-        e.near for e in snap.elements if e.role in ("AXRadioButton", "AXPopUpButton")]  # fmt: skip
-    best: tuple[float, int] | None = None
-    for k in range(len(words) - 1, 0, -1):
-        name = " ".join(words[:k])
-        s = max((_score(name, n) for n in names), default=0.0)
-        if s > 0 and (best is None or (s, k) > best):
-            best = (s, k)
-    if best is None:
+    names = _names(snap)
+    for leading in (True, False):
+        best: tuple[float, int] | None = None
+        for k in range(len(words) - 1, 0, -1):
+            name = " ".join(words[:k] if leading else words[-k:])
+            s = max((_score(name, n) for n in names), default=0.0)
+            if s > 0 and (best is None or (s, k) > best):
+                best = (s, k)
+        if best is not None:
+            k = best[1]
+            if leading:
+                return Part(" ".join(words[:k]), " ".join(words[k:]))
+            return Part(" ".join(words[-k:]), " ".join(words[:-k]))
+    return None
+
+
+def pieces(part: str, snap: MapResultBody) -> list[str]:
+    """One said part holding several fields ("from Dubai to London Heathrow") cut where another field's
+    exact name starts, once the words before it hold a field's exact name and a value. "return date to 7
+    February" stays whole: "return" alone names no field exactly."""
+    names = {lists.norm(n) for n in _names(snap) if n}
+    names.discard("")
+    words = part.split()
+    out: list[str] = []
+    start = 0
+    for i in range(1, len(words)):
+        here = any(lists.norm(" ".join(words[i : i + k])) in names for k in range(1, 5))
+        named = any(lists.norm(" ".join(words[start : start + k])) in names for k in range(1, i - start))
+        if here and named:
+            out.append(" ".join(words[start:i]))
+            start = i
+    out.append(" ".join(words[start:]))
+    return out
+
+
+def ticked(part: str) -> Part | None:
+    """ "tick I agree", "untick the newsletter box": a checkbox named after the verb, set on or off."""
+    words = part.split()
+    verb = lists.norm(words[0]) if words else ""
+    if verb not in TICKS or len(words) < 2:
         return None
-    k = best[1]
-    return Part(" ".join(words[:k]), " ".join(words[k:]))
+    rest = words[1:]
+    if lists.norm(rest[0]) in ("the", "a", "an") and len(rest) > 1:
+        rest = rest[1:]
+    if lists.norm(rest[-1]) in ("box", "checkbox", "option") and len(rest) > 1:
+        rest = rest[:-1]
+    return Part(" ".join(rest), TICKS[verb])
 
 
 def control(snap: MapResultBody, name: str) -> MapElement | None:
@@ -83,11 +125,18 @@ def group(snap: MapResultBody, name: str, role: str) -> list[MapElement]:
 
 async def run(runner: Any, settings: Any, parts: tuple[str, ...], look: Look) -> Finish:
     done: list[str] = []
-    for raw in parts:
+    queue = list(parts)
+    while queue:
+        raw = queue.pop(0)
         snap = await look()
         if snap is None:
             return _stop(raw, "I can't read the page", done)
-        part = split(raw, snap)
+        if (part := ticked(raw)) is None:
+            cut = pieces(raw, snap)
+            if len(cut) > 1:  # several fields in one part: each its own step, in order
+                queue[:0] = cut
+                continue
+            part = split(raw, snap)
         if part is None or not part.value:
             return _stop(raw, "I can't find that field on the page", done)
         why = await _one(runner, settings, part, snap, look)
@@ -192,4 +241,4 @@ async def _three(runner: Any, selects: list[MapElement], day: dt.date, look: Loo
     return None
 
 
-__all__ = ["Part", "control", "group", "run", "split"]
+__all__ = ["Part", "control", "group", "pieces", "run", "split", "ticked"]

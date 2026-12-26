@@ -4,7 +4,7 @@ import Testing
 
 @testable import HCClient
 
-/// fix-actions (protocol v1.32): `put_back`, an undo's way out of the user's own Trash, on a temp folder.
+/// fix-actions (protocol v1.33): `put_back`, an undo's way out of the user's own Trash, on a temp folder.
 struct FilesPutBackTests {
     func putBack(_ path: String, to dest: String) -> FileArgs {
         FileArgs(op: .putBack, paths: [path], dest: dest, name: nil, window: nil, judged: judged1)

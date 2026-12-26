@@ -287,7 +287,7 @@ CU_KINDS: Mapping[str, Kind] = MappingProxyType({
     "files.list": K.FILE_READ, "files.reveal": K.FILE_READ, "files.stat": K.FILE_READ,
     "files.open": K.FILE_OPEN, "files.new_folder": K.FILE_CHANGE, "files.move": K.FILE_CHANGE,
     "files.rename": K.FILE_CHANGE, "files.zip": K.FILE_CHANGE, "files.screenshot": K.FILE_CHANGE,
-    "files.put_back": K.FILE_CHANGE,  # fix-actions (v1.32): an undo's way back out of the Trash
+    "files.put_back": K.FILE_CHANGE,  # fix-actions (v1.33): an undo's way back out of the Trash
     "files.trash": K.FILE_TRASH,
     # integrations (ADR 0085): the view names the member `<capability>.<op>`
     "calendar.list": K.CALENDAR_READ, "calendar.stat": K.CALENDAR_READ, "calendar.create": K.CALENDAR_CHANGE,
@@ -298,6 +298,7 @@ CU_KINDS: Mapping[str, Kind] = MappingProxyType({
     # live map (v1.25): the view names the member `map.<kind>` (hc.cu.map_view)
     "map.click": K.CLICK, "map.focus": K.CLICK, "map.type": K.TYPE, "map.key": K.KEY, "map.read": K.READ,
     "map.choose": K.CLICK, "map.set": K.CLICK,  # v1.28 forms
+    "map.append": K.TYPE,  # v1.32
     "map.slide": K.CLICK, "map.hover": K.READ, "map.drag": K.DRAG,  # v1.29 (as vision mouse_move / drag)
 })  # fmt: skip
 

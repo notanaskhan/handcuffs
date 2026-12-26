@@ -53,8 +53,20 @@ extension MapActor {
         if let refusal = type(value, el, judged, passed, pid, oneByOne: true) { return .failed(refusal) }
         let v0 = nowMs()
         let wait = hasList(el) ? Self.listWaitMs : Self.quietWaitMs
-        guard let option = settledOption(value, for: el, snap, pid, before: before, maxMs: wait, passed)
-        else {
+        var found = settledOption(value, for: el, snap, pid, before: before, maxMs: wait, passed)
+        if found == nil, input.held(passed) == nil, hasList(el), let word = MapForms.firstWord(value) {
+            // 2026-12-26: "Dubai DXB" filters a list to nothing; its first word lists "Dubai (DXB)", which
+            // holds every word said. Nothing such: the whole value is typed back (the field holds what was said).
+            if let refusal = type(word, el, judged, passed, pid, oneByOne: true) { return .failed(refusal) }
+            found = settledOption(
+                value, for: el, snap, pid, before: before, maxMs: wait, passed, query: word)
+            if found == nil, input.held(passed) == nil,
+                let refusal = type(value, el, judged, passed, pid, oneByOne: true)
+            {
+                return .failed(refusal)
+            }
+        }
+        guard let option = found else {
             if input.held(passed) != nil { return Verdict(outcome: .uncertain, verifyMs: nowMs() - v0) }
             let typed = MapForms.holds(ax.value(el.node, max: 400), value)
             return Verdict(
@@ -120,7 +132,7 @@ extension MapActor {
     /// follows the keys settles first), or nil at the deadline / on a stop.
     func settledOption(
         _ value: String, for el: MapElement, _ snap: MapSnapshot, _ pid: Int32, before: Set<AXNode>,
-        maxMs: Int, _ passed: CuChecks.Passed
+        maxMs: Int, _ passed: CuChecks.Passed, query: String? = nil
     ) -> MapOption? {
         var last: MapOption?
         var waited = 0
@@ -128,7 +140,7 @@ extension MapActor {
             world.sleepMs(MapVerifier.pollMs)
             waited += MapVerifier.pollMs
             if input.held(passed) != nil { return nil }
-            let best = options(value, for: el, snap, pid, before: before).first
+            let best = options(value, for: el, snap, pid, before: before, query: query).first
             if let best, let last, best.node == last.node, best.label == last.label { return best }
             last = best
         }
@@ -138,9 +150,11 @@ extension MapActor {
     /// The options matching `value`, best first (score, then reading order): items of an open native menu,
     /// else web elements containing the value near the control, that list AXPress, that weren't there
     /// before the action (`before`), never the control itself, its own hidden items, a field or its text.
-    func options(_ value: String, for el: MapElement, _ snap: MapSnapshot, _ pid: Int32, before: Set<AXNode>)
-        -> [MapOption]
-    {
+    /// `query`: the text searched for (the value's first word when the whole value listed nothing).
+    func options(
+        _ value: String, for el: MapElement, _ snap: MapSnapshot, _ pid: Int32, before: Set<AXNode>,
+        query: String? = nil
+    ) -> [MapOption] {
         var out: [MapOption] = []
         if ["AXPopUpButton", "AXComboBox", "AXMenuButton"].contains(el.role) {
             let (menu, items) = openMenu(pid, control: el.native ? el.node : nil)
@@ -163,7 +177,7 @@ extension MapActor {
             if !out.isEmpty { return out.sorted { $0.score > $1.score } }
         }
         guard let area = snap.area, let control = ax.read(el.node).frame else { return [] }
-        let hits = ax.search(area, keys: [.anyType], text: value, visibleOnly: true, limit: 60) ?? []
+        let hits = ax.search(area, keys: [.anyType], text: query ?? value, visibleOnly: true, limit: 60) ?? []
         var seen = Set<AXNode>()
         for hit in hits where !verifier.reader.inField(hit) {
             guard let node = pressable(hit, control: el.node), !before.contains(node),

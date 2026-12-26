@@ -241,7 +241,7 @@ Everything else is unchanged; the matrix pins today's behaviour for it.
 | `secondary_click` | — | `double_click`, `triple_click`, `right_click`, `middle_click` |
 | `drag` | — | `left_click_drag`, `map.drag` |
 | `scroll` | `scroll` | `scroll` |
-| `type` | `put`, typing keys, `cmd+v` | `type`, `paste`, `map.type` |
+| `type` | `put`, typing keys, `cmd+v` | `type`, `paste`, `map.type`, `map.append` |
 | `key` | other `keys` (space, cmd+b, F-keys) | `key`, `hold_key`, `map.key` |
 | `shortcut` | `keys cmd+l/t/n/r/f/g/1-9`, `ctrl+tab` | — |
 | `return` | `keys return` (any modifiers), a typed line break | — |

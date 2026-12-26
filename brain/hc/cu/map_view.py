@@ -71,7 +71,7 @@ def build(kind: str, element: MapElement, *, version: int, expected: str, text: 
     verb = verb_of(kind, element.role)
     assert verb is not None
     if verb is Verb.PUT:
-        args["text"], args["at"] = text or "", "selection"
+        args["text"], args["at"] = text or "", "end" if kind == "append" else "selection"
     elif verb is Verb.KEYS:
         args["combo"] = text or ""
     elif kind == "choose":  # v1.28: the item the user named (an option, a suggestion or an ISO date)
@@ -82,7 +82,7 @@ def build(kind: str, element: MapElement, *, version: int, expected: str, text: 
         args["value"] = args["item"] = text or ""  # and send rules read (security review: a $500 tip asks)
     action = Action(id=ActionId.new(), agent=agent, app=app, verb=verb, args=args, target=REF, turn=turn,
                     line_no=line_no)  # fmt: skip
-    said = text if kind in ("type", "key", "choose", "set", "slide") else None
+    said = text if kind in ("type", "key", "choose", "set", "slide", "append") else None
     dropped = None if drop is None else {"element_id": drop.id, "judged": _judged(drop)}
     wire = {"point": None, "to": None, "text": said, "direction": None,
             "amount": None, "repeat": None, "duration_ms": None, "mods": None, "files": None,
@@ -97,7 +97,7 @@ def build(kind: str, element: MapElement, *, version: int, expected: str, text: 
         info = TargetInfo(role=landed.role, label=landed.label, value=None, near=near,
                           secure=landed.secure or element.sensitive, context=None, subrole=landed.subrole,
                           in_web=True)  # fmt: skip
-    focus = info if kind in ("type", "key") else None
+    focus = info if kind in ("type", "key", "append") else None
     typed = verb is Verb.PUT and kind == "choose"  # typed into a field: judged and listed as typing
     return action, MapView(step, target=info, focus=info if typed else focus, site=site,
                            kind="type" if typed else kind)  # fmt: skip

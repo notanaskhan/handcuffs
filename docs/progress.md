@@ -3319,3 +3319,12 @@ evaluator, no mutants; one security-reviewer pass (launch running-check).
   computer-use adapter / a Private-mode capture filter exists.
 - Checks: make lint green; brain suite green; all 16 Swift test targets green (HCClientTests --no-parallel).
 - Needs live: an app install with a fresh model-setup Save now runs the engine (Screen Recording must be granted).
+
+## 2026-12-26 fix-planner (launch test failures 1-3)
+- Planner `pick` map tool + prompt line; simple compounds run as reflexes part by part (hc.engine.chain,
+  hc.cu.reflex_chain); corrections refer to the last pick's list also after planner presses / clicks (back
+  until that page is in front, else a planner note); a clipped item is never pressed by the sweep; a
+  closing sentence with no step is `done`. Details and live numbers: docs/engine/notes.md (2026-12-26).
+- Checks: make lint green; cu / engine / app / session / guardrail suites green (timing tests flaky under load
+  avg 30, also on main).
+- Proposal for the human: "#1" in a title trips `always_confirm.spend` (label_words Po-symbol-by-digit).

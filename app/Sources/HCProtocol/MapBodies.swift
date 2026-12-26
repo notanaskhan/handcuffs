@@ -212,6 +212,9 @@ public enum MapActKind: String, Codable, Sendable {
     /// v1.30: `slide` sets a slider to `text` ("30%", "200", "min", "max"); `hover` rests the pointer on the
     /// element (a hover menu opens); `drag` presses it, moves in steps and releases on `drop`.
     case slide, hover, drag
+    /// v1.32: `append` types `text` after what a field, text area or editor holds (caret to the end, nothing
+    /// selected or replaced; one leading "\n" starts a new line in a text area), then reads it back at the end.
+    case append
 }
 
 /// What the action is expected to do (§ 10.6's table, closed).

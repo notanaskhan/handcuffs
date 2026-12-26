@@ -71,6 +71,10 @@ def c(**kw: int) -> Counts:
         ("turn", 0, c(planned=2, denied=1), None, ("partial", None)),
         ("turn", 0, c(denied=2), None, ("failed", "all_denied")),
         ("turn", 0, c(), None, ("failed", "nothing_planned")),  # done-only or say-only plan (M29)
+        # 2026-12-26: no step, but a closing sentence ("It's already open."): the goal already held
+        ("turn", 0, Counts(answer="It's already open."), None, ("done", None)),
+        ("turn", 0, Counts(answer="x", denied=1), None, ("failed", "all_denied")),
+        ("turn", 0, Counts(answer="x", fail=1), None, ("failed", "gave_up")),
     ],
 )
 def test_rows(stage: Stage, code: int, counts: Counts, stop: str | None, expected: tuple[Any, Any]) -> None:

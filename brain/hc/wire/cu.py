@@ -182,7 +182,7 @@ FilePath = Annotated[str, StringConstraints(min_length=1, max_length=1024, patte
 FileName = Annotated[str, StringConstraints(min_length=1, max_length=255, pattern=r"^[^\x00-\x1f\x7f/:]+$")]
 FileOp = Literal[
     "stat", "list", "reveal", "open", "new_folder", "move", "rename", "zip", "trash", "screenshot", "put_back"
-]  # v1.32 (fix-actions): put_back, an undo's way out of the user's Trash
+]  # v1.33 (fix-actions): put_back, an undo's way out of the user's Trash
 FileCount = Annotated[int, Field(ge=0, le=100)]
 Minute = Annotated[str, StringConstraints(pattern=r"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}$")]
 

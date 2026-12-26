@@ -61,7 +61,7 @@ public struct FileTools: Sendable {
         case .move, .rename: return move(args, held: held)
         case .trash: return trash(args, held: held)
         case .zip: return zip(args, held: held)
-        case .putBack: return putBack(args, held: held)  // v1.32 (FileTools+PutBack)
+        case .putBack: return putBack(args, held: held)  // v1.33 (FileTools+PutBack)
         case .screenshot: return .failure(.unsupported)
         }
     }

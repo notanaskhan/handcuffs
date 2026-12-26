@@ -61,7 +61,7 @@ import Testing
     }
 
     @Test func minorIsTwelve() {
-        #expect(ProtocolVersion.minor == 32)  // v1.32 (files put_back) moved it on
+        #expect(ProtocolVersion.minor == 33)  // v1.33 (files put_back) moved it on
     }
 
     @Test func worstCaseMessageUnderFrameCap() throws {

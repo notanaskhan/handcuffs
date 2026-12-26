@@ -283,6 +283,24 @@ final class MapRig: @unchecked Sendable {
         #expect(MapVerifier.changes(a, b, target: mn(11)).isEmpty)
         #expect(MapVerifier.changes(a, b, target: mn(12)) == [.focus])
     }
+
+    /// 2026-12-26 (editing): a click into a text field or editor that focuses it or moves its caret is its
+    /// effect (the next keys go there); a button's focus still isn't.
+    @Test func aTextTargetFocusedOrItsCaretMovedIsTheFocusEffect() {
+        var a = MapFacts(
+            url: "u", title: "t", windows: 1, focused: mn(1), frame: nil, enabled: true, selected: nil,
+            expanded: nil, label: "x", hasText: false, fingerprint: 1, count: 3, loading: false)
+        a.editable = true
+        a.caret = "0,0/12"
+        var b = a
+        b.focused = mn(11)
+        #expect(MapVerifier.changes(a, b, target: mn(11)) == [.focus])
+        var c = a
+        c.caret = "12,0/12"
+        #expect(MapVerifier.changes(a, c, target: mn(11)) == [.focus])
+        #expect(MapVerifier.confirms(.any, MapVerifier.changes(a, c, target: mn(11))) == .focus)
+        #expect(MapVerifier.changes(a, a, target: mn(11)).isEmpty)
+    }
 }
 
 final class Locked<T>: @unchecked Sendable {

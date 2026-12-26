@@ -360,6 +360,9 @@ import Testing
         #expect(MapForms.score("DXB", "Dubai (DXB)") == 1)
         #expect(MapForms.score("Du", "Dubai (DXB)") == 2 && MapForms.score("ub", "Dubai") == 0)
         #expect(MapForms.score("Zürich", "zurich (ZRH)") == 2)
+        #expect(MapForms.score("Dubai DXB", "Dubai (DXB)") == 1)  // every word said
+        #expect(MapForms.score("Dubai LHR", "Dubai (DXB)") == 0)
+        #expect(MapForms.firstWord("Dubai DXB") == "Dubai" && MapForms.firstWord("Dubai") == nil)
     }
 
     @Test func datesParseFormatAndReadBack() throws {

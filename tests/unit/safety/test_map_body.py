@@ -132,3 +132,15 @@ def test_a_toggle_buttons_subrole_reaches_the_gate() -> None:
     assert not consent_box(info, APP)
     box = MapElement(**{**toggle.model_dump(), "subrole": None})
     assert entry_control(target_info(box)) and consent_box(target_info(box), APP)
+
+
+def test_v132_append_is_typing_at_the_end_and_binds_its_text() -> None:
+    from hc.core.action import Verb
+
+    action, view = made("append", " more")
+    assert action.verb is Verb.PUT and action.args["at"] == "end" and action.args["text"] == " more"
+    got = body(action, view)
+    assert got is not None and got["args"]["map"]["kind"] == "append" and got["args"]["text"] == " more"
+    assert view.policy_facts()["member"] == "map.append" and view.focus is not None
+    step = CuStep(shot_id=view.cu_step.shot_id, member="map_act", args={**view.cu_step.args, "text": "other"})
+    assert body(action, replace(view, cu_step=step)) is None

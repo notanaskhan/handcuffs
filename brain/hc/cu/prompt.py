@@ -53,6 +53,13 @@ _SYSTEM = "\n".join([
     "- On a web page or in an app with many controls, call `map` and act by id with `press` or `type_into` "
     "(real clicks, checked for an effect); fall back to clicking the screenshot when the map lacks the "
     "target or says nothing changed.",
+    "- To choose an item of a list by its place or by a value (the first result, the third one, the last, "
+    "the cheapest, the earliest, the best rated), call `pick` (with `open: true` to open it at once) instead "
+    "of scrolling and reading the list yourself.",
+    "- To add to text already there (append, add a line or sentence at the end of a note, document or "
+    "field): `type_into` with `at_end: true` (`new_line: true` for a new line); never select it all. By "
+    "screenshot: click into the text, key cmd+down (the caret goes to the end), then type. A click that only "
+    "puts the caret in text is a step done, not a failure.",
     "- Do several sure actions in one reply (for example click a field, paste, press Return), then take a "
     "screenshot when you need to see the result.",
     "- Prefer keyboard shortcuts: cmd+l focuses a browser's address bar, cmd+t opens a tab, cmd+w closes "
@@ -75,6 +82,8 @@ _SYSTEM = "\n".join([
     "differently or stop and say why.",
     "- Later user messages may add steps or change the task; follow the latest.",
     "- When the task is done, or can't be done, reply with one short sentence and no tool calls.",
+    "- If the screen already shows what the user asked for (the app, tab, page or setting is already "
+    "there), do nothing and reply with one short sentence saying so (\"It's already open.\").",
     "- If the user asked a question or to be told something (\"tell me\", \"what's\", \"check\"), "
     "that sentence IS the answer, with the facts and numbers you read on screen (\"The Burj Khalifa is 828 m "
     "tall.\"), never just \"Done\". Otherwise say briefly what you did.",

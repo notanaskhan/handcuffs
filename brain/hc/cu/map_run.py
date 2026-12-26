@@ -35,6 +35,7 @@ NO_DROP = "Error: onto_id must be another element of the latest map; call map ag
 NOT_SETTABLE = "Error: set works on a checkbox, a radio button or a switch; use press."
 NOT_CHOOSABLE = ("Error: choose works on a dropdown, a list, a text field, a date field or a slider; "
                  "use press or set.")  # fmt: skip
+NO_NEW_LINE = "Error: new_line works in a text area or editor only; that field holds one line."
 LIST_SHOWN = ("A list of options is showing; nothing was chosen yet. Call map and press the option that "
               "matches.")  # fmt: skip
 REFUSED = {
@@ -131,6 +132,10 @@ async def run(runner: Any, call: dict[str, Any], toolset: str | None) -> CuResul
     data: dict[str, Any] = raw if isinstance(raw, dict) else {}
     if name == "map":
         return await _map(runner, tool_id, toolset, data)
+    if name == "pick":  # 2026-12-26: an item of the page's main list by place or value (hc.cu.map_pick)
+        from hc.cu import map_pick
+
+        return await map_pick.run(runner, tool_id, toolset, data)
     snap: MapResultBody | None = getattr(runner.state, "map", None)
     element_id = data.get("element_id")
     if snap is None or snap.status != "ok" or snap.map_version is None or snap.app is None:
@@ -180,13 +185,20 @@ async def run(runner: Any, call: dict[str, Any], toolset: str | None) -> CuResul
             return await _act(runner, tool_id, toolset, snap, element, "type", "text", value)
         got = await _act(runner, tool_id, toolset, snap, element, "choose", "control", value)
         if not got.is_error and shown(getattr(runner.last_sent, "map", None)):
-            return CuResult(tool_id, toolset, text=LIST_SHOWN)
+            return await _option(runner, tool_id, toolset, snap, element, value)
         return got
     text = data.get("text")
     if type(text) is not str or not text or len(text) > TEXT_MAX or any(c in text for c in "\r\n"):
         return CuResult(tool_id, toolset, text="Error: text is one line of at most 4000 characters; use "
                         "submit to press Return.", is_error=True)  # fmt: skip
-    typed = await _act(runner, tool_id, toolset, snap, element, "type", "text", text)
+    if data.get("at_end") is True:  # v1.32: after what the field holds, the caret at the end
+        new_line = data.get("new_line") is True
+        if new_line and element.role != "AXTextArea":
+            return CuResult(tool_id, toolset, text=NO_NEW_LINE, is_error=True)
+        typed = await _act(runner, tool_id, toolset, snap, element, "append", "text",
+                           ("\n" if new_line else "") + text)  # fmt: skip
+    else:
+        typed = await _act(runner, tool_id, toolset, snap, element, "type", "text", text)
     if typed.is_error or data.get("submit") is not True:
         return typed
     # Return through the vision key step: the gate reads the real focus facts (search box or send) there
@@ -198,6 +210,29 @@ async def run(runner: Any, call: dict[str, Any], toolset: str | None) -> CuResul
     if halted is not None:
         return CuResult(tool_id, toolset, text=f"{typed.text} Then Return: {halted.text}", is_error=True)
     return CuResult(tool_id, toolset, text=f"{typed.text} Then pressed Return.")
+
+
+async def _option(runner: Any, tool_id: str, toolset: str | None, snap: MapResultBody, element: MapElement,
+                  value: str) -> CuResult:  # fmt: skip
+    """The list a `choose` left showing: its matching option pressed here as its own gated step
+    (hc.cu.form_options), so the next field isn't clicked while the list still covers it (live 2026-12-26:
+    "From" left its list open over "To"; the click on "To" landed on the list). The planner's ids keep
+    meaning what its own `map` said: the look made for the option doesn't replace its map."""
+    from hc.cu import form_options, reflex
+
+    async def look(text: str) -> MapResultBody | None:
+        return await reflex.look(runner, text=text)
+
+    try:
+        got = await form_options.press(runner, element, value, look)
+    finally:
+        runner.state.map = snap
+    if got is None:
+        return CuResult(tool_id, toolset, text=LIST_SHOWN)
+    if got.verb is Verb.DONE:
+        return CuResult(tool_id, toolset, text="Done: chose the matching option; call map before the next "
+                        "field if the page moved.")  # fmt: skip
+    return CuResult(tool_id, toolset, text=got.text or LIST_SHOWN, is_error=True)
 
 
 async def _map(runner: Any, tool_id: str, toolset: str | None, data: dict[str, Any]) -> CuResult:
@@ -268,6 +303,7 @@ async def _act(runner: Any, tool_id: str, toolset: str | None, snap: MapResultBo
     if outcome.outcome == "confirmed" and outcome.effect_seen == "none" and kind in ("choose", "set"):
         return CuResult(tool_id, toolset, text=f"Done: it was already set that way {timing}.")
     if outcome.outcome == "confirmed":
+        _remember(runner, snap, element, kind, outcome.effect_seen)
         return CuResult(tool_id, toolset, text=f"Done: {seen} {timing}.")
     if unchanged.effectful(runner.last_decision):  # § 9: an unconfirmed send or purchase is never repeated
         runner.state.unchanged = "map_act"
@@ -277,6 +313,16 @@ async def _act(runner: Any, tool_id: str, toolset: str | None, snap: MapResultBo
         return CuResult(tool_id, toolset, text=f"No effect: nothing changed {timing}. Try another way.")
     return CuResult(tool_id, toolset, text=f"Unsure: {seen}, but not what was expected {timing}. Look at the "
                     "screen before going on.")  # fmt: skip
+
+
+def _remember(runner: Any, snap: MapResultBody, element: MapElement, kind: str, effect: str) -> None:
+    """2026-12-26: a press of a link, or of the item `pick` chose, that opened a page is remembered for a
+    correction ("no, the second one" goes back to this page first: hc.cu.reflex_back)."""
+    from hc.cu import reflex_back
+
+    picked = runner.state.picked == (snap.map_version, element.id)
+    if kind == "click" and effect in reflex_back.NAVIGATED and (element.role == "AXLink" or picked):
+        reflex_back.pressed(str(runner.session.agent.id), snap, effect)
 
 
 async def waiting(runner: Any, step: Awaitable[Any], after_s: float = WAITING_S) -> Any:

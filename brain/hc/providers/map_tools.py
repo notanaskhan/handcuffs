@@ -5,6 +5,23 @@ stable)."""
 from typing import Any
 
 EXPECT = ["page", "menu", "control", "search", "scroll", "any"]
+PICKS = [
+    "first",
+    "second",
+    "third",
+    "fourth",
+    "fifth",
+    "last",
+    "nth",
+    "cheapest",
+    "priciest",
+    "earliest",
+    "latest",
+    "shortest",
+    "longest",
+    "best_rated",
+    "worst_rated",
+]  # hc.cu.map_pick.WHICH
 
 
 def _object(props: dict[str, Any], required: list[str]) -> dict[str, Any]:
@@ -24,6 +41,16 @@ SCHEMAS: tuple[dict[str, Any], ...] = (
      "strict": True, "input_schema": _object({"text": {"type": "string"}, "also": {"type": "string"},
                                               "boxes": {"type": "boolean"}, "menus": {"type": "boolean"}},
                                              [])},
+    {"name": "pick", "description": (
+        "Choose one item of the page's main list (results, products, flights, rows) by its place or by a "
+        "value: first, second, third, fourth, fifth, last, nth (with `n`, 1-based, negative from the end), "
+        "or cheapest, priciest, earliest, latest, shortest, longest, best_rated, worst_rated. It reads the "
+        "whole list itself (scrolling down and back as needed, skipping navigation and adverts) and answers "
+        "with that item's id in the latest map. `open: true` also presses the item at once and says what "
+        "happened. Use it instead of scrolling and reading a list to compare or count items."),
+     "strict": True, "input_schema": _object({"which": {"type": "string", "enum": PICKS},
+                                              "n": {"type": "integer"}, "open": {"type": "boolean"}},
+                                             ["which"])},
     {"name": "press", "description": (
         "Click one element of the latest map by its id with a real mouse click, then check what happened. "
         "`expect` is what the click should do: page (a new page, tab or window), menu (a menu, dialog or "
@@ -34,10 +61,15 @@ SCHEMAS: tuple[dict[str, Any], ...] = (
                                               "expect": {"type": "string", "enum": EXPECT}},
                                              ["element_id", "expect"])},
     {"name": "type_into", "description": (
-        "Type text into one field of the latest map by its id (it replaces what the field holds), then check "
-        "that the field shows it. `submit: true` then presses Return. Never a password field."),
+        "Type text into one field, text area or document editor of the latest map by its id, then check "
+        "that it shows it. By default it replaces what the field holds; `at_end: true` adds the text after "
+        "what it holds instead (the caret goes to the end, nothing is replaced; include a leading space if "
+        "one is needed) and `new_line: true` with it starts a new line first (text areas and editors only). "
+        "Use at_end to add, append or continue text. `submit: true` then presses Return. Never a password "
+        "field."),
      "strict": True, "input_schema": _object({"element_id": {"type": "integer"}, "text": {"type": "string"},
-                                              "submit": {"type": "boolean"}}, ["element_id", "text"])},
+                                              "submit": {"type": "boolean"}, "at_end": {"type": "boolean"},
+                                              "new_line": {"type": "boolean"}}, ["element_id", "text"])},
     {"name": "choose", "description": (
         "Set one control of the latest map by its id to a value: a dropdown or listbox (opens it and presses "
         "the option with that name), a field with suggestions (types the value and presses the matching "

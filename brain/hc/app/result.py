@@ -19,7 +19,9 @@ interact (app channel 1.10, human 2026-12-22): endings tell the truth. A discard
 planner reply stopped part way is `reply_cut_off`; one whose lines didn't parse or were prose (and nothing
 ran) is `reply_unreadable`; any other discarded turn is `gave_up` ("I couldn't finish that"), never
 `planner_failed` (that line was shown for a refused `look`). With nothing planned at code 0, unreadable lines
-are `reply_unreadable` rather than `nothing_planned`. The app adds what last went through from its own lines.
+are `reply_unreadable` rather than `nothing_planned`. 2026-12-26: a task that ended done with its closing
+sentence and no step (the goal already held: "It's already open."; a question answered from the screen) is
+done, never `nothing_planned`. The app adds what last went through from its own lines.
 """
 
 from typing import Final, Literal
@@ -111,4 +113,6 @@ def _from_counts(c: Counts) -> tuple[Outcome, Reason | None]:
         return "failed", "all_denied"
     if c.cut_off > 0:
         return "failed", "reply_cut_off"
+    if c.answer is not None:  # 2026-12-26: nothing to do (it already holds) or a question answered by looking
+        return "done", None
     return "failed", "reply_unreadable" if c.unreadable > 0 else "nothing_planned"

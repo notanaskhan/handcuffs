@@ -142,3 +142,27 @@ def test_an_item_clipped_at_the_top_is_not_a_second_item_with_the_same_price() -
         got = sweep.advance(s, b, lists.find(b))
     assert len([k for k in s.seen if "99" in k]) == 1
     assert not isinstance(got, Wait)
+
+
+def test_a_winner_clipped_at_the_top_edge_is_scrolled_back_to_before_the_press() -> None:
+    """2026-12-26 live (a shop's cheapest book in the row cut by the view's top edge): its picture and title
+    link were cut off, so its main action read as "Add to basket". Pressed only once wholly in view."""
+    prices = ["$420", "$99", "$385", "$510", "$450"]
+    s = Sweep("cheapest")
+    a = screen(prices, 0).body()
+    assert isinstance(sweep.advance(s, a, lists.find(a)), Step)
+    b = MapBuilder(view={"x": 0, "y": VIEW_Y, "w": 1200, "h": VIEW_H})  # scrolled 200: card 2 is clipped
+    main = b.group(100, VIEW_Y, 900, VIEW_H, subrole="AXLandmarkMain")
+    clipped = b.group(110, VIEW_Y, 880, 60, parent=main)
+    b.text("$99", 700, VIEW_Y + 5, 80, 24, group=clipped)
+    b.element("AXButton", "Select", 860, VIEW_Y + 10, 110, 40, group=clipped)
+    for i, price in enumerate(prices[2:], start=2):
+        card = b.group(110, VIEW_Y + 20 + CARD * i - 200, 880, 120, parent=main)
+        b.element("AXLink", f"Flight {i + 1}", 130, VIEW_Y + 30 + CARD * i - 200, 300, 24, group=card)
+        b.text(price, 700, VIEW_Y + 30 + CARD * i - 200, 80, 24, group=card)
+        b.element("AXButton", "Select", 860, VIEW_Y + 60 + CARD * i - 200, 110, 40, group=card)
+    body = b.body()
+    got = sweep.advance(s, body, lists.find(body))
+    while isinstance(got, Wait):
+        got = sweep.advance(s, body, lists.find(body))
+    assert isinstance(got, Step) and got.direction == "up" and got.key == "the winner"

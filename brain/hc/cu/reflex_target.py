@@ -238,12 +238,12 @@ async def _item(runner: Any, settings: Any, said: str, reflex: Reflex, snap: Map
     found = lists.find(snap, advert=hints.words("lists", "advert"))
     swept: sweep.Sweep | None = getattr(runner, "sweep", None)  # this attempt's sweep (Release 2)
     if reflex.kind == "extreme" and swept is not None and swept.extreme == (reflex.extreme or ""):
-        return await _swept(runner, swept, snap, found)
+        return await _swept(runner, swept, snap, found, reflex.name)
     if reflex.kind == "extreme":
         got = items.for_extreme(found, reflex.extreme or "")
         if not isinstance(got, items.Ask):  # two close lists still ask first; else read the whole list
             runner.sweep = sweep.Sweep(reflex.extreme or "")
-            return await _swept(runner, runner.sweep, snap, found)
+            return await _swept(runner, runner.sweep, snap, found, reflex.name)
     else:
         got = items.for_position(found, reflex.index or 1)
     if got is None:
@@ -261,7 +261,10 @@ async def _item(runner: Any, settings: Any, said: str, reflex: Reflex, snap: Map
     top = got.found
     if got.item is not None:  # an extreme
         e = by_id(snap, got.item.action)
-        return Plan(e, "click", expected(e), None, got.why, top.confidence) if e is not None else None
+        if e is None:
+            return None
+        e = inside(runner, snap, got.item.box, reflex.name, e)
+        return Plan(e, "click", expected(e), None, got.why, top.confidence)
     items_ = top.real()
     mem.keys = merge(mem.keys, [i.key for i in items_])
     index = reflex.index or 1
@@ -280,11 +283,12 @@ async def _item(runner: Any, settings: Any, said: str, reflex: Reflex, snap: Map
     e = by_id(snap, item.action)
     if e is None:
         return None
+    e = inside(runner, snap, item.box, reflex.name, e)
     return Plan(e, "click", expected(e), None, f"item {item.index}: {item.why}", top.confidence)
 
 
-async def _swept(runner: Any, s: sweep.Sweep, snap: MapResultBody,
-                 found: Sequence[lists.Found]) -> Plan | Scroll | None:  # fmt: skip
+async def _swept(runner: Any, s: sweep.Sweep, snap: MapResultBody, found: Sequence[lists.Found],
+                 within: str | None = None) -> Plan | Scroll | None:  # fmt: skip
     """An extreme over the whole list: read on past the view, then back to the winner (hc.engine.sweep).
     A scroll Chrome hasn't landed yet is waited for with fresh maps (gated looks, like every map)."""
     from hc.cu import reflex  # the reflex's own look (it imports this module)
@@ -302,7 +306,25 @@ async def _swept(runner: Any, s: sweep.Sweep, snap: MapResultBody,
     if got is None:
         return None
     e = by_id(snap, got.item.action)
-    return Plan(e, "click", expected(e), None, got.why, got.confidence, snap) if e is not None else None
+    if e is None:
+        return None
+    e = inside(runner, snap, got.item.box, within, e)
+    return Plan(e, "click", expected(e), None, got.why, got.confidence, snap)
+
+
+def inside(runner: Any, snap: MapResultBody, item_box: Any, name: str | None, main: MapElement) -> MapElement:
+    """2026-12-26: "add the cheapest to the basket": the item's own control with that name (exactly, or
+    starting so), when it has one, instead of its main action; `runner.state.within` says it was used."""
+    if not name:
+        return main
+    pool = [e for e in snap.elements if resolve.pressable(e) and e.enabled and e.label
+            and item_box.x <= e.x + e.w / 2 <= item_box.x + item_box.w
+            and item_box.y <= e.y + e.h / 2 <= item_box.y + item_box.h]  # fmt: skip
+    m = resolve.match(name, pool, view=snap.view)
+    if m.winner is None or m.candidates[0].how not in ("exact", "starts"):
+        return main
+    runner.state.within = True
+    return m.winner
 
 
 def toward(e: MapElement, snap: MapResultBody, mem: Memory) -> Scroll:
