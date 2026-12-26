@@ -6,7 +6,7 @@ holdout = ["YouTube cooking videos"]
 app = "com.google.Chrome"
 tags = ["conversation", "yield"]
 needs = ["human-input-sim"]
-notes = "The harness moves the mouse 2 s in: Atlas yields at once and does nothing more."
+notes = "The harness moves the mouse 2 s in: Housefly yields at once and does nothing more."
 
 [[setup]]
 step = "browser_reset"

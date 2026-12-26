@@ -12,7 +12,7 @@ import HCStop
 /// - `note` calls `notify` (the `user_activity` sender) at most once every `notifyEveryMs` (250 ms), so the
 ///   brain pauses its loop at once and resumes after 1.5 s without one. `notify` must not block (the tap thread).
 /// - Phase A (ADR 0068 amendment 2026-12-24): input that went to one of handcuffs' own windows (`isOurs`, the
-///   client's `OwnInputFilter`: a click on Atlas's card, a key in its task bar) is not the user taking over: it is
+///   client's `OwnInputFilter`: a click on Housefly's card, a key in its task bar) is not the user taking over: it is
 ///   neither recorded nor told. `isOurs` must not block either.
 public final class ScreenOwner: @unchecked Sendable {
     public static let yieldMs: Int64 = 250

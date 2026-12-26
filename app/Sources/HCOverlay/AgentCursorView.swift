@@ -6,7 +6,7 @@ import AppKit
 /// filled in the agent colour with a 2 pt white keyline, eyes narrowed (acting). It tilts −10° about the tip
 /// while gliding. Around the hot spot, a 2 pt accent ring with a 12 % fill marks the target on arrival, then
 /// fades. It is never an accessibility element.
-/// vision-p2 (ADR 0076): beside the Tile it draws one short label ("Atlas · Clicking"): the brain's fixed
+/// vision-p2 (ADR 0076): beside the Tile it draws one short label ("Housefly · Clicking"): the brain's fixed
 /// step template through the overlay `notice`, never screen text, at most `OverlayModel.labelMax` characters, in
 /// a small rounded capsule (white text on the agent colour, legible on light and dark).
 @MainActor

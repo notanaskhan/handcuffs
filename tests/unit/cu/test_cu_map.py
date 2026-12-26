@@ -169,7 +169,7 @@ class _Overlay:
 def _runner(overlay: Any) -> Any:
     from types import SimpleNamespace
 
-    agent = SimpleNamespace(id="agent_1", name="Atlas")
+    agent = SimpleNamespace(id="agent_1", name="Housefly")
     return SimpleNamespace(session=SimpleNamespace(acts=SimpleNamespace(overlay=overlay), agent=agent))
 
 
@@ -179,14 +179,14 @@ async def test_a_slow_page_shows_the_waiting_label_then_the_step_label_again() -
     from hc.cu.map_run import waiting
 
     overlay = _Overlay()
-    overlay.state.noticed("agent_1", "Atlas · Clicking")
+    overlay.state.noticed("agent_1", "Housefly · Clicking")
 
     async def slow() -> str:
         await asyncio.sleep(0.05)
         return "answer"
 
     assert await waiting(_runner(overlay), slow(), after_s=0.01) == "answer"
-    assert overlay.shown == ["Atlas · Waiting for the page", "Atlas · Clicking"]
+    assert overlay.shown == ["Housefly · Waiting for the page", "Housefly · Clicking"]
     fast = _Overlay()
 
     async def quick() -> str:

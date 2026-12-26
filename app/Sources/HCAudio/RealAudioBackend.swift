@@ -11,7 +11,7 @@ public struct RealPCMPayload: AudioPayload, @unchecked Sendable {
 /// before the input node is touched. Audio is never written to disk or logged.
 ///
 /// ADR 0083 echo cancellation: each start first tries Apple's voice processing on the input node (it "takes
-/// out any of the audio that is played from the device" from the input: Atlas's spoken answer, a video), with
+/// out any of the audio that is played from the device" from the input: Housefly's spoken answer, a video), with
 /// other-audio ducking at its minimum and advanced ducking off, so media keeps its volume. If enabling it or
 /// starting the engine with it throws, or it gives `EchoWatch.silenceSeconds` of exact zeros, the raw
 /// microphone takes over on a fresh engine (the frame count runs on, so the utterance continues) and that

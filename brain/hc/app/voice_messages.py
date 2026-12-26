@@ -4,7 +4,7 @@
   unchanged; the brain adds its own refusals (`stt_not_on_device`, `routing_unavailable`, `no_client_voice`).
   A reason iff `refused`. `listening`, `finishing` and `max_duration` are not terminal.
 - ADR 0083: `mic.echo` is the client's microphone echo mode on `listening` (`cancelled`: voice processing
-  takes the Mac's own sound out; `raw`: it doesn't), null otherwise. The app lets speech through while Atlas
+  takes the Mac's own sound out; `raw`: it doesn't), null otherwise. The app lets speech through while it
   talks (barge-in) only when it is `cancelled`.
 - `heard{id, final, text}`: the user's own transcript, partials then one final. The only free text the brain
   sends the app: untrusted, sanitised by the app on display, cleaned again before it can become a task, and

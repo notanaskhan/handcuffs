@@ -25,19 +25,32 @@ struct HandsFreeCommandTests {
         ("play the next video now", .followUp("play the next video now")),
         ("no, Safari instead", .followUp("no, Safari instead")),
         ("instead search for dogs", .followUp("instead search for dogs")),
-        ("Atlas, open notes", .followUp("open notes")), ("hey Atlas open notes", .followUp("open notes")),
-        ("stop", .stop), ("Atlas stop", .stop), ("stop listening", .stopListening), ("uh", .ignore(words: 0)),
+        ("Housefly, open notes", .followUp("open notes")),
+        ("hey Housefly open notes", .followUp("open notes")),
+        ("stop", .stop), ("Housefly stop", .stop), ("stop listening", .stopListening),
+        ("uh", .ignore(words: 0)),
     ])
     func whileATaskRunsEverythingSaidIsAFollowUp(_ said: String, _ expected: HandsFreeCommand) {
-        #expect(HandsFreeCommand.classify(said, taskRunning: true, name: "Atlas") == expected)
+        #expect(HandsFreeCommand.classify(said, taskRunning: true, name: "Housefly") == expected)
     }
 
     @Test func theNameIsNeverRequiredAndDroppedWhenSaid() {
-        #expect(HandsFreeCommand.classify("Atlas, open notes") == .task("open notes"))
+        #expect(HandsFreeCommand.classify("Housefly, open notes") == .task("open notes"))
         #expect(HandsFreeCommand.classify("open notes") == .task("open notes"))
         #expect(
-            HandsFreeCommand.classify("tell Atlas to wait", taskRunning: true)
-                == .followUp("tell Atlas to wait"))
+            HandsFreeCommand.classify("tell Housefly to wait", taskRunning: true)
+                == .followUp("tell Housefly to wait"))
+    }
+
+    /// Renamed 2026-12-25 ("Atlas" is now "Housefly"): the old name is still dropped silently for a while, beside
+    /// the current one and a name the user chose.
+    @Test func theFormerNameAtlasIsStillDropped() {
+        #expect(HandsFreeCommand.classify("Atlas, open notes") == .task("open notes"))
+        #expect(
+            HandsFreeCommand.classify("hey atlas open notes", taskRunning: true) == .followUp("open notes"))
+        #expect(HandsFreeCommand.classify("Atlas stop", taskRunning: true) == .stop)
+        #expect(HandsFreeCommand.classify("Nova, open notes", name: "Nova") == .task("open notes"))
+        #expect(HandsFreeCommand.classify("Housefly, open notes", name: "Nova") == .task("open notes"))
     }
 
     @Test func aTaskIsTheCleanedText() {

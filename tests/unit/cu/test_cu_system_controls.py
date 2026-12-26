@@ -98,8 +98,9 @@ def test_the_tools_are_strict_with_closed_enums_and_fixed_text() -> None:
 
 
 def test_labels_are_fixed_phrases() -> None:
-    assert label("Atlas", "media") == "Atlas · Controlling media"
-    assert label("Atlas", "window") == "Atlas · Arranging windows"
+    assert label("Housefly", "media") == "Housefly · Controlling media"
+    assert label("Housefly", "window") == "Housefly · Arranging windows"
+    assert label("cli", "type") == "Housefly · Typing"  # the built-in profile is shown by the product name
 
 
 # --- the policy table -----------------------------------------------------------------------------

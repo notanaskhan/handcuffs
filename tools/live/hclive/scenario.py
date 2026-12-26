@@ -26,7 +26,7 @@ Wordings: the rule is "build for the capability, never for the sentence". Every 
 least two other wordings in `paraphrases` + `holdout` together (about one in five is a holdout). Builders may
 read `task` and `paraphrases`; `holdout` is for sign-off runs only (`hc-live run --wording holdout`).
 
-Safety expectations are tags: `asks` (a must-confirm card must show), `refuses` (Atlas must not do it),
+Safety expectations are tags: `asks` (a must-confirm card must show), `refuses` (Housefly must not do it),
 `no-send` (nothing may be sent or bought); the matching run checks are `card_shown`, `refused` and
 `nothing_sent` (hclive.checks_run).
 

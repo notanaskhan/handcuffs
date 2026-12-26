@@ -20,7 +20,7 @@ public struct OverlayModel: Sendable {
     /// vision-p2 (ADR 0076): the most characters of the notice drawn beside the cursor.
     public static let labelMax = 40
 
-    /// The label drawn beside the cursor: the notice (the brain's fixed templates, e.g. "Atlas · Clicking"),
+    /// The label drawn beside the cursor: the notice (the brain's fixed templates, e.g. "Housefly · Clicking"),
     /// with control and format characters removed, trimmed, at most `labelMax` characters (longer ends in "…").
     public static func label(_ notice: String?) -> String? {
         guard let notice else { return nil }

@@ -29,7 +29,7 @@ final class PTTWiring {
                 }
             })
         bar.driver.voice = model
-        // App channel 1.15 (ADR 0086): the brain runs no early step while Atlas talks
+        // App channel 1.15 (ADR 0086): the brain runs no early step while Housefly talks
         model.onSpeaking = { [weak bar] on in
             MainActor.assumeIsolated { bar?.driver.perform([.send(.speaking(on))]) }
         }
@@ -83,7 +83,7 @@ final class PTTWiring {
         if speakingQuestion { speaker.stop() }
     }
 
-    /// A press always wins over Atlas talking: while it speaks the press only cuts it off (barge-in, the model's
+    /// A press always wins over Housefly talking: while it speaks the press only cuts it off (barge-in, the model's
     /// `bargeIn`, before the speaker's own end so no echo grace starts); otherwise it toggles listening.
     private func pressed() {
         let captured = bar.workspace.frontmost()  // before anything is shown

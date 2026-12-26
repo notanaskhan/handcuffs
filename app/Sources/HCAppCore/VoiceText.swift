@@ -21,7 +21,7 @@ extension AppText {
     /// stop.
     public static let listeningOff = "Stopped listening."
     public static let nothingToStop = "Nothing to stop."
-    /// A press while Atlas spoke (barge-in): the speech stopped, the mic is still on; a second press turns it off.
+    /// A press while Housefly spoke (barge-in): the speech stopped, the mic is still on; a second press turns it off.
     public static let stoppedTalking = "Stopped talking — still listening."
     /// ADR 0083 voice confirmation: what the caption says after a spoken answer to a card.
     public static let cardYes = "OK — going ahead."

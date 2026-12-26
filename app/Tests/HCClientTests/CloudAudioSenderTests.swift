@@ -88,14 +88,14 @@ import Testing
     @Test func keytermsAreAppsThenFirstNamesCappedAtFifty() {
         let apps = (0..<80).map { "App \($0)" }
         let source = KeytermSource(apps: { apps }, names: { limit in Array(["Sam", "Priya"].prefix(limit)) })
-        #expect(source.current().isEmpty)  // the first call starts a refresh and never waits for it
+        #expect(source.current() == ["Housefly"])  // the first call starts a refresh and never waits for it
         source.settle()
         let terms = source.current()
-        #expect(terms.count == 50 && terms.suffix(2) == ["Sam", "Priya"])
+        #expect(terms.count == 50 && terms.first == "Housefly" && terms.suffix(2) == ["Sam", "Priya"])
         let noContacts = KeytermSource(apps: { ["Notes"] }, names: { _ in [] })
         _ = noContacts.current()
         noContacts.settle()
-        #expect(noContacts.current() == ["Notes"])
+        #expect(noContacts.current() == ["Housefly", "Notes"])
     }
 
     @Test func listenStreamTurnsTheTapOnForThatUtteranceOnly() async {
@@ -160,8 +160,8 @@ import Testing
             apps: { ["Notes"] }, names: { _ in ["Sam"] }, contactsAllowed: { allowed.backlog == 1 })
         _ = source.current()
         source.settle()
-        #expect(source.current() == ["Notes", "Sam"])
+        #expect(source.current() == ["Housefly", "Notes", "Sam"])
         allowed.backlog = 0  // revoked: no wait for the 300 s refresh
-        #expect(source.current() == ["Notes"])
+        #expect(source.current() == ["Housefly", "Notes"])
     }
 }

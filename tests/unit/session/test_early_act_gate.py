@@ -1,6 +1,6 @@
-"""ADR 0086 security pass (HIGH): partials are raw (Atlas's own voice, room audio, a lone word), so an early
+"""ADR 0086 security pass (HIGH): partials are raw (Housefly's own voice, room sound, one word), so an early
 ACTION starts only from the settle timer (never the relay's `warmed`), only on a settled partial of at least 3
-real words with no hold or stop word, and never while Atlas speaks or within 1.5 s after (app channel
+real words with no hold or stop word, and never while Housefly speaks or within 1.5 s after (app channel
 1.15)."""
 
 import asyncio
@@ -73,7 +73,7 @@ async def test_short_or_held_partials_never_act(text: str) -> None:
 async def test_never_while_atlas_speaks_or_just_after() -> None:
     plan, timers, acted, clock, _ = rigged()
     plan.spoke(True)
-    await settle(plan, timers, "open netflix please")  # Atlas's own answer heard back
+    await settle(plan, timers, "open netflix please")  # Housefly's own answer heard back
     assert acted == []
     plan.listen("start")
     plan.spoke(False)
