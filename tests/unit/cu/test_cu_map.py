@@ -229,3 +229,20 @@ async def test_effectful_menu_commands_never_show_their_shortcut() -> None:
         line = _line(el(4, "AXMenuItem", label, near="File", keys="cmd+q", menu=True, w=0, h=0))
         assert "shortcut" not in line, label
     assert "shortcut cmd+d" in _line(el(5, "AXMenuItem", "Duplicate", keys="cmd+d", menu=True))
+
+
+async def test_type_into_at_end_appends_through_the_gate_without_replacing() -> None:
+    """2026-12-26 launch test (appending failed 5/5): `at_end` is the v1.32 `append` map action, judged as
+    typing at the end; `new_line` only in a text area."""
+    typed = MapOutcome(outcome="confirmed", effect_seen="text", route_used="type",
+                       timings=MapTimings(find_ms=1, check_ms=0, act_ms=40, verify_ms=100))  # fmt: skip
+    appended = tool("type_into", element_id=3, text=" more", at_end=True)
+    run, provider = await run_with((tool("map"),), (appended,), "done", inputs=[("done", None, typed)])
+    (sent,) = run.link.of("input")
+    assert sent.body.args.map.kind == "append" and sent.body.args.text == " more"
+    assert "the field shows the text" in (provider.sent[2].results[0].text or "")
+    run, provider = await run_with(
+        (tool("map"),), (tool("type_into", element_id=3, text="x", at_end=True, new_line=True),), "stop"
+    )
+    assert run.link.of("input") == []
+    assert "new_line works in a text area" in (provider.sent[2].results[0].text or "")

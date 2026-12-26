@@ -228,9 +228,11 @@ def _motion(raw: str, t: str) -> Reflex | None:
 
 
 FILL: Final = re.compile(
-    r"(?:fill|fill in|fill out|complete)(?: (?:in|out))?(?: the| this)?(?: form)?"
+    r"(?:fill|fill in|fill out|complete)(?: (?:in|out))?(?: the| this| my)?(?:(?: [a-z-]+){0,3} form)?"
     r"(?: with)?:? "
-)
+)  # "fill in this flight form: ..." (a form named by up to three words)
+SENTENCE: Final = re.compile(r"(?<=[^\s.])[.!?]\s+")
+NOT_PART: Final = re.compile(r"(?:don'?t|do not|never|but don'?t|no need)\b", re.IGNORECASE)
 FILL_SPLIT: Final = re.compile(r"\s*[,;]\s*(?:and\s+)?|\s+and\s+")
 FILL_PARTS: Final = 12
 
@@ -241,6 +243,8 @@ def _fill(raw: str, t: str) -> Reflex | None:
     if m is None:
         return None
     rest = _original(raw, t[m.end() :])
+    # later sentences that say what not to do ("Don't search yet") are no parts (nothing is submitted anyway)
+    rest = ", ".join(x for x in SENTENCE.split(rest) if x.strip() and not NOT_PART.match(x.strip()))
     parts = tuple(p.strip() for p in FILL_SPLIT.split(rest) if p.strip())
     if not parts or len(parts) > FILL_PARTS or any(len(p.split()) < 2 for p in parts):
         return None

@@ -21,6 +21,18 @@ struct CuChangeTests {
         #expect(got == true && slept == 3 * CuChange.stepMs)
     }
 
+    /// 2026-12-26 (editing): a click or key that only moves the caret in the focused field is a change.
+    @Test func aCaretMoveAloneIsAChange() {
+        var before = Self.calm
+        before.caret = "3,0/40"
+        var after = before
+        after.caret = "40,0/40"
+        #expect(
+            CuChange.watch(before: before, read: { after }, sleepMs: { _ in }, stopped: { false }) == true)
+        #expect(
+            CuChange.watch(before: before, read: { before }, sleepMs: { _ in }, stopped: { false }) == false)
+    }
+
     @Test func nothingChangedWithinTheCapIsFalseAndUnreadableIsNil() {
         var slept = 0
         #expect(

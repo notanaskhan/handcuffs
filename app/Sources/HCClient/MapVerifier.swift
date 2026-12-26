@@ -42,6 +42,11 @@ public struct MapFacts: Equatable, Sendable {
     public var setting: Int? = nil
     /// v1.29 native: the target's own menu is showing (a pop-up or menu button, a menu bar item).
     public var menuOpen: Bool = false
+    /// 2026-12-26 (editing): the target is a text field, text area or editor: the focus landing on it, or its
+    /// caret / selection moving (`caret`: "location,length/characters", never its text), is the click's
+    /// effect (it is where the next keys go), not the side effect every click has.
+    public var editable: Bool = false
+    public var caret: String? = nil
 }
 
 public struct MapVerifier: Sendable {
@@ -93,13 +98,24 @@ public struct MapVerifier: Sendable {
             fp = MapFingerprint.of(read)
             count = read.count
         }
-        return MapFacts(
+        var facts = MapFacts(
             url: url, title: title, windows: windows,
             focused: ax.focused(app), frame: t.status == .ok ? t.frame : nil, enabled: t.enabled,
             selected: selected, expanded: t.expanded, label: t.title ?? t.description, hasText: hasText,
             fingerprint: fp, count: count, loading: loading, valueDigest: digest, textExact: exact,
             area: area,
             pending: pending, textsDigest: texts ? nearTexts(area, around: t.frame ?? target.frame) : nil)
+        caret(&facts, target.node, t)
+        return facts
+    }
+
+    /// `editable` and `caret` for a non-secure text target (`MapFacts.editable`).
+    func caret(_ facts: inout MapFacts, _ node: AXNode, _ t: MapRead) {
+        guard t.status == .ok, !t.secure, let role = t.role, MapRoles.text.contains(role) else { return }
+        facts.editable = true
+        if let range = ax.attribute(node, "AXSelectedTextRange", max: 40) {
+            facts.caret = range + "/" + (ax.attribute(node, "AXNumberOfCharacters", max: 12) ?? "")
+        }
     }
 
     static let nearTextPt = 300.0
@@ -146,7 +162,10 @@ public struct MapVerifier: Sendable {
             out.append(.control)
         }
         if b.hasText, !a.hasText || a.valueDigest != b.valueDigest || b.textExact { out.append(.text) }
-        if a.focused != b.focused, b.focused == nil || b.focused != target { out.append(.focus) }
+        if a.focused != b.focused, b.focused == nil || b.focused != target || b.editable {
+            out.append(.focus)
+        }
+        if b.editable, b.caret != nil, a.caret != b.caret { out.append(.focus) }
         if b.native {
             if a.setting != b.setting || a.menuOpen != b.menuOpen { out.append(.control) }
             let fp =

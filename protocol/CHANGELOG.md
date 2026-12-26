@@ -302,3 +302,14 @@ Major version `v` lives in every message envelope (plan.md section 3). Additive 
   native toggle button (AXCheckBox / AXToggle) is judged as a button: never an entry control, never a consent
   box.
 - Fixtures: every map element carries `subrole` (null), `map_result--native` has an AXToggle.
+
+## v1.32 (editing: append; 2026-12-26 launch test, appending failed 5/5)
+- Lockstep minor 32; golden `hello` / `hello_ok` / `hello--test-harness` carry `minor: 32`.
+- `map_act_args.kind` gains `append` (args `text`: typed after what a text field, text area or editor already
+  holds; the client focuses it, moves the caret to the end with cmd+Down and confirms it there, never selects
+  or replaces anything, types, then reads back that the character count grew by the text and the caret is at
+  the new end, and that a value short enough to read ends with the text: `confirmed` + `text`). One leading
+  `\n` starts a new line (shift+Return; an `AXTextArea` only, else `unsupported`). The gate judges it as
+  typing (`put` at `end`; the member `map.append` is a typing step in the policy table), a line break like
+  any typed line break.
+- Fixtures: valid `input--map-append`.

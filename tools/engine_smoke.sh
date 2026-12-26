@@ -7,6 +7,7 @@
 #   PAGE=forms.html tools/engine_smoke.sh     # forms: suggestions, dropdowns, checkboxes, dates, a password
 #   PAGE='profile.html?shape=b' tools/engine_smoke.sh  # one "fill ..." request; shapes a-d
 #   PAGE=controls.html tools/engine_smoke.sh  # R3: hover menu, sliders, frames, drags, vision (canvas, icons)
+#   PAGE=editing.html tools/engine_smoke.sh   # v1.32: a click into a text area, appends at the end
 set -u
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 SCRATCH="${1:-/private/tmp/claude-501/hc-engine-smoke}"
@@ -36,6 +37,10 @@ if [ "$PAGE" = "forms.html" ]; then
     "choose Window from the seat menu" "tick I agree" "tick return trip" "turn flexible dates on" \
     "turn flexible dates on" "set depart to 3 January" "set check-in to 5 January" \
     "set the return date to 7 February" "set check-out to 3 March" "type hunter2 in Password")
+  exit $?
+fi
+if [ "$PAGE" = "editing.html" ]; then
+  (cd "$ROOT" && uv run --locked python tools/engine_edit_smoke.py "$ROOT/app/.build/debug/hc-map-check" "$BROWSER")
   exit $?
 fi
 if [ "$PAGE" = "controls.html" ]; then

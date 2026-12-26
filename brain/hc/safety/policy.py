@@ -297,6 +297,7 @@ CU_KINDS: Mapping[str, Kind] = MappingProxyType({
     # live map (v1.25): the view names the member `map.<kind>` (hc.cu.map_view)
     "map.click": K.CLICK, "map.focus": K.CLICK, "map.type": K.TYPE, "map.key": K.KEY, "map.read": K.READ,
     "map.choose": K.CLICK, "map.set": K.CLICK,  # v1.28 forms
+    "map.append": K.TYPE,  # v1.32
     "map.slide": K.CLICK, "map.hover": K.READ, "map.drag": K.DRAG,  # v1.29 (as vision mouse_move / drag)
 })  # fmt: skip
 

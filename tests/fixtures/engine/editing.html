@@ -1,0 +1,36 @@
+<!doctype html>
+<!-- Editing test page (2026-12-26 launch test: appending to existing text failed 5/5): a one-line field, a
+     text area and a content-editable box that already hold text, so "add X at the end" must put the caret at
+     the end and never replace or select what is there. Served on 127.0.0.1 only; nothing is ever sent. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Quick Draft</title>
+<style>
+  body { font: 15px -apple-system, sans-serif; margin: 0; padding: 16px; }
+  .row { margin: 12px 0; display: flex; gap: 10px; align-items: flex-start; }
+  .row > label:first-child { width: 120px; }
+  textarea { width: 420px; height: 120px; font: inherit; }
+  #notes { width: 420px; min-height: 80px; border: 1px solid #889; padding: 4px; }
+  #status { color: #555; white-space: pre; font: 12px monospace; }
+</style>
+</head>
+<body>
+<h1>Quick Draft</h1>
+<div class="row"><label for="title">Title</label><input id="title" value="Weekly update" size="40"></div>
+<div class="row"><label for="body">Draft body</label>
+  <textarea id="body">Hello team. The launch is on track.</textarea></div>
+<div class="row"><span id="notes-label">Notes</span>
+  <div id="notes" contenteditable="true" role="textbox" aria-multiline="true" aria-labelledby="notes-label">First note line.</div></div>
+<p id="status"></p>
+<script>
+  const $ = id => document.getElementById(id);
+  function show() {
+    $('status').textContent = 'title=' + JSON.stringify($('title').value) + '\nbody=' +
+      JSON.stringify($('body').value) + '\nnotes=' + JSON.stringify($('notes').innerText);
+  }
+  for (const id of ['title', 'body', 'notes']) $(id).addEventListener('input', show);
+  show();
+</script>
+</body>
+</html>

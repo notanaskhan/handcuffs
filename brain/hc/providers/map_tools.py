@@ -61,10 +61,15 @@ SCHEMAS: tuple[dict[str, Any], ...] = (
                                               "expect": {"type": "string", "enum": EXPECT}},
                                              ["element_id", "expect"])},
     {"name": "type_into", "description": (
-        "Type text into one field of the latest map by its id (it replaces what the field holds), then check "
-        "that the field shows it. `submit: true` then presses Return. Never a password field."),
+        "Type text into one field, text area or document editor of the latest map by its id, then check "
+        "that it shows it. By default it replaces what the field holds; `at_end: true` adds the text after "
+        "what it holds instead (the caret goes to the end, nothing is replaced; include a leading space if "
+        "one is needed) and `new_line: true` with it starts a new line first (text areas and editors only). "
+        "Use at_end to add, append or continue text. `submit: true` then presses Return. Never a password "
+        "field."),
      "strict": True, "input_schema": _object({"element_id": {"type": "integer"}, "text": {"type": "string"},
-                                              "submit": {"type": "boolean"}}, ["element_id", "text"])},
+                                              "submit": {"type": "boolean"}, "at_end": {"type": "boolean"},
+                                              "new_line": {"type": "boolean"}}, ["element_id", "text"])},
     {"name": "choose", "description": (
         "Set one control of the latest map by its id to a value: a dropdown or listbox (opens it and presses "
         "the option with that name), a field with suggestions (types the value and presses the matching "

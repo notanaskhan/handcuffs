@@ -5,7 +5,7 @@ from typing import Any
 
 from hc.core.action import Action, Verb
 
-KINDS = ("click", "focus", "type", "key", "choose", "set", "slide", "hover", "drag")
+KINDS = ("click", "focus", "type", "key", "choose", "set", "slide", "hover", "drag", "append")
 EXPECTED = ("page", "menu", "control", "text", "search", "scroll", "any")
 VERB = {
     "click": Verb.TAP,
@@ -17,9 +17,11 @@ VERB = {
     "slide": Verb.TAP,
     "hover": Verb.SCROLL,
     "drag": Verb.TAP,
+    "append": Verb.PUT,
 }  # v1.28: choose an item (the value is the pick's item), set a state (on | off); v1.29: slide a slider to a
 # value (a press that changes a value, like `set`), hover (a pointer move, like the vision `mouse_move`), drag
-# (a press, moves and a release, like the vision `left_click_drag`)
+# (a press, moves and a release, like the vision `left_click_drag`); v1.32: append (typing after what the
+# field holds: judged as typing, a leading line break like any typed line break)
 
 # v1.28: choosing into a text field types the value (then presses the matching suggestion): it is judged as
 # typing (`put`), so every typing rule (card numbers, credentials, fenced text) applies to it

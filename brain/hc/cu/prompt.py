@@ -55,6 +55,10 @@ _SYSTEM = "\n".join([
     "- To choose an item of a list by its place or by a value (the first result, the third one, the last, "
     "the cheapest, the earliest, the best rated), call `pick` (with `open: true` to open it at once) instead "
     "of scrolling and reading the list yourself.",
+    "- To add to text already there (append, add a line or sentence at the end of a note, document or "
+    "field): `type_into` with `at_end: true` (`new_line: true` for a new line); never select it all. By "
+    "screenshot: click into the text, key cmd+down (the caret goes to the end), then type. A click that only "
+    "puts the caret in text is a step done, not a failure.",
     "- Do several sure actions in one reply (for example click a field, paste, press Return), then take a "
     "screenshot when you need to see the result.",
     "- Prefer keyboard shortcuts: cmd+l focuses a browser's address bar, cmd+t opens a tab, cmd+w closes "

@@ -96,7 +96,7 @@ def _map_agrees(step: CuStep, action: Action) -> bool:
         return False
     text = step.args.get("text")
     kind = a.get("kind")
-    if kind == "type":
+    if kind in ("type", "append"):  # v1.32 append: the text typed after what the field holds
         return type(text) is str and text == a.get("text")
     if kind == "key":
         return type(text) is str and text == a.get("combo")

@@ -322,3 +322,56 @@ async def test_a_declined_picker_press_ends_the_task_and_never_reaches_the_plann
     assert provider.sent == []  # a refusal ends the task; the planner never retries it
     assert ("click", "Sunday, January 3, 2027 $420", None) not in acts(run)
     assert run.code != 0 or "Set the date" not in " ".join(run.out + run.err)
+
+
+async def test_the_planners_choose_presses_the_shown_option_before_the_next_field() -> None:
+    """Live 2026-12-26: the planner's `choose` on From left the list showing over To; the next click landed
+    on the list. The option is now pressed at once, as its own gated step, and the planner's ids still name
+    its own map."""
+    from unit.cu.cu_support import FakeCu, play, rig
+    from unit.cu.test_cu_map import tool
+
+    b = listed("Dubai World Central (DWC)", "Dubai (DXB)")
+    provider = FakeCu((tool("map"),), (tool("choose", element_id=1, value="Dubai (DXB)"),), "done")
+    run = rig(provider, inputs=[shown_list(), done()])
+    run.link.map_elements, run.link.map_groups, run.link.map_texts = b.elements, b.groups, b.texts
+    await play(run)
+    assert acts(run) == [("choose", "From", "Dubai (DXB)"), ("click", "Dubai (DXB)", None)]
+    said = provider.sent[2].results[0]
+    assert not said.is_error and "chose the matching option" in (said.text or "")
+
+
+def flight() -> MapBuilder:
+    b = MapBuilder()
+    b.element("AXComboBox", "From", 130, 20, 150, 22, group=None, press=False)
+    b.element("AXTextField", "To", 130, 52, 150, 22, group=None, press=False)
+    b.element("AXPopUpButton", "Cabin", 130, 84, 130, 19, group=None)
+    b.element("AXPopUpButton", "Seat No preference", 130, 116, 130, 19, group=None)
+    b.element("AXCheckBox", "I agree to the terms", 20, 148, 13, 14, group=None, selected=False)
+    b.element("AXCheckBox", "Return trip", 20, 180, 13, 14, group=None, selected=False)
+    b.element("AXTextField", "Return date", 130, 212, 150, 22, group=None, press=False)
+    return b
+
+
+async def test_a_spoken_flight_form_fills_field_by_field() -> None:
+    """Live 2026-12-26: "Fill in this flight form: from Dubai DXB to London Heathrow, Business cabin, window
+    seat, and tick I agree. Don't search yet." stopped in 153 ms ("flight form" was read as a field)."""
+    said = ("Fill in this flight form: from Dubai DXB to London Heathrow, Business cabin, window seat, and "
+            "tick I agree. Don't search yet.")  # fmt: skip
+    run, provider = await go(said, flight(), inputs=[done("text"), done("text"), done(), done(), done()])
+    assert provider.sent == []
+    assert acts(run) == [("choose", "From", "Dubai DXB"), ("choose", "To", "London Heathrow"),
+                         ("choose", "Cabin", "Business"), ("choose", "Seat No preference", "window"),
+                         ("set", "I agree to the terms", "on")]  # fmt: skip
+
+
+async def test_a_part_is_cut_only_after_a_whole_field_and_its_value() -> None:
+    from hc.cu import form_fill
+
+    snap = flight().body()
+    assert form_fill.pieces("from Dubai DXB to London Heathrow", snap) == ["from Dubai DXB",
+                                                                           "to London Heathrow"]  # fmt: skip
+    assert form_fill.pieces("return date to 7 February", snap) == ["return date to 7 February"]
+    assert form_fill.split("Business cabin", snap) == form_fill.Part("cabin", "Business")
+    assert form_fill.ticked("untick the return trip box") == form_fill.Part("return trip", "no")
+    assert form_fill.ticked("cabin Business") is None
