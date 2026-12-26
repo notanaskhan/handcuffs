@@ -3307,3 +3307,15 @@ evaluator, no mutants; one security-reviewer pass (launch running-check).
   en-US; the first with an installed model wins, else the first supported. client-events.jsonl gets
   `speech_locale` (locale id, source, region_match, assets) and `speech_hints` (counts only, on change).
 - Needs live: say "Anas", "Granola", a form field label; check speech_locale on an en-GB/en-IN Mac.
+
+## 2026-12-26 — Release 3 item 4: remove the old engine (branch r3-remove-old)
+- Inventory in docs/engine/notes.md. Before this branch every app install ran the old line-grammar path
+  (model setup writes no `acting`; the default was "ax"); only a hand-edited `acting = "vision"` ran the engine.
+- An Anthropic planner now defaults to the engine (live map, reflexes, computer-use loop); `acting = "ax"` opts
+  out (ADR 0075 amendment). No AXPress on web content on the old `act` path (real pointer only). Two fixed waits
+  became signal polls (own step column stepping aside; the vision route's pixel re-check).
+- Not removed: the old planner path is still the only acting route for non-Anthropic planners and Private mode.
+  **Needs the human:** drop acting for those (then the listed deletion goes in one step), or keep it until a
+  computer-use adapter / a Private-mode capture filter exists.
+- Checks: make lint green; brain suite green; all 16 Swift test targets green (HCClientTests --no-parallel).
+- Needs live: an app install with a fresh model-setup Save now runs the engine (Screen Recording must be granted).

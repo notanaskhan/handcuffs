@@ -346,3 +346,21 @@
   `[planner] provider = "anthropic"`), so the app's own model-setup file runs the live map, reflexes and the
   computer-use loop; `acting = "ax"` opts back out. Other providers and Private mode still have only the old
   planner path (see the end of this list).
+- R3 item 4 steps 2-3: a tap on a walked web element (the old `act` path) skips the click ladder's AX rungs and
+  takes the real pointer click (no AXPress on web content anywhere now). Fixed waits replaced by signal polls:
+  our step column stepping aside before a map / vision click (10 ms polls, was a fixed 80 ms), and the vision
+  route's pixel re-check (looks every 0.1 s up to 5, was one look after 0.35 s). Kept as fixed on purpose: event
+  pacing (15 ms move / down / up, drag steps, 60 ms before a drop, 12 ms click hold), the pasteboard restore
+  (250 ms: the target app reads it asynchronously, no signal), the Space switch (300 ms: CuChange returns at the
+  first change, mid-animation), form_dates' retry after `covered` and the sweep's look gap (bounded re-looks).
+- **What stays of the old path, and why (not removed in R3):** the line-grammar planner, the full observe walk,
+  ActChecks' re-walk before each act, the ladder for native targets, read-back and AX undo. They are still the
+  only acting route for (1) non-Anthropic planners (OpenAI, Gemini, OpenRouter, Ollama, LM Studio, vLLM: there is
+  no computer-use adapter for them) and (2) Private mode (CuScreen refuses capture; no per-app capture filter).
+  Deleting them removes acting from both, which is a product call for the human. Ready to delete once decided:
+  brain `hc.lang`, `hc.prompts.planner` / budget, run_once `_turn` and helpers, turn_feed, step_end, run_cost,
+  step_check, tap_fallback, input_front, focus_put, retarget*, verify_step.settle, AX undo; client Walker* /
+  ObservationRows / ReadBack* / SecureGuard / GenCounter, Act* / ClickLadder / PointerClick / FocusFirst / Text*,
+  ObserveService's observe handler (keep its latch, ClientExit, queue); protocol observe / observation / act /
+  act_result; ~37k lines of brain tests and ~10k of Swift tests move to the engine or go. Dev tools kept:
+  hc-focus-probe (it refreshes the omnibox pins the gate uses), hc-ax-probe-check, hc-reach-check.
