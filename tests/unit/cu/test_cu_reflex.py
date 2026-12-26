@@ -264,3 +264,30 @@ async def test_the_cheapest_reads_past_the_visible_part_and_scrolls_back_to_the_
     last = shots[min(len(shots) - 1, len(run.link.map_maps) - 1)]
     flight = next(e for e in last.elements if e.label == "Flight 2")
     assert pressed_id in {e.id for e in last.elements if e.group == flight.group}  # the $15 card
+
+
+def menus() -> MapBuilder:
+    """v1.29: a native window's map with the menu bar listed (closed menus: empty frames)."""
+    b = MapBuilder()
+    b.element("AXButton", "New", 10, 10, 30, 30, group=None)
+    b.element("AXMenuBarItem", "File", 40, 0, 40, 24, group=None, menu=True)
+    b.element("AXMenuItem", "New Window", 0, 0, 0, 0, group=None, menu=True, near="File", keys="cmd+n")
+    b.element("AXMenuItem", "Duplicate", 0, 0, 0, 0, group=None, menu=True, near="File", keys="cmd+shift+s")
+    b.element("AXMenuBarItem", "Edit", 80, 0, 40, 24, group=None, menu=True)
+    b.element("AXMenuItem", "Duplicate", 0, 0, 0, 0, group=None, menu=True, near="Edit")
+    return b
+
+
+async def test_a_menu_path_presses_that_menus_command_without_the_planner() -> None:
+    b = menus()
+    run, provider = await go("click Edit > Duplicate", b)
+    assert provider.sent == [] and run.link.map_maps[0].menus is True
+    (sent,) = run.link.of("input")
+    assert sent.body.args.map.element_id == b.elements[5].id and sent.body.args.map.judged.near == "Edit"
+    run, _ = await go("choose Duplicate from the File menu", menus())
+    assert run.link.of("input")[0].body.args.map.element_id == b.elements[3].id
+
+
+async def test_a_menu_path_with_no_such_command_is_the_planners() -> None:
+    run, _ = await go("click View > Zoom", menus(), turns=("done",))
+    assert [m for m in run.link.of("input") if m.body.member == "map_act"] == []

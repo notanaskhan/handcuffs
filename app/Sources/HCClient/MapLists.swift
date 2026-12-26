@@ -34,6 +34,14 @@ extension MapReader {
     func ancestry(_ nodes: [AXNode], area: AXNode, parents: inout [AXNode: AXNode]) -> (
         of: [Int?], groups: [MapGroup], cut: [Bool]
     ) {
+        let (of, groups, cut, _) = ancestryIds(nodes, area: area, parents: &parents)
+        return (of, groups, cut)
+    }
+
+    /// `ancestry`, and each ancestor's group id by node (v1.29: a native row is an element and an ancestor).
+    func ancestryIds(_ nodes: [AXNode], area: AXNode, parents: inout [AXNode: AXNode]) -> (
+        of: [Int?], groups: [MapGroup], cut: [Bool], ids: [AXNode: Int]
+    ) {
         func parent(_ n: AXNode) -> AXNode? {
             if let p = parents[n] { return p }
             let p = ax.parent(n)
@@ -80,7 +88,7 @@ extension MapReader {
             of.append(chain.first ?? hit)
             cut.append(broken)
         }
-        return (of, groups, cut)
+        return (of, groups, cut, ids)
     }
 
     /// Whether a group chain (up to 8 levels) holds a text field, text area, search field or combo box.
@@ -99,7 +107,7 @@ extension MapReader {
     /// Text fields never are a list item's action: their ancestry is not read.
     func addLists(_ snap: inout MapSnapshot, area: AXNode, previous: MapSnapshot?) {
         let found = texts(area)
-        let wanted = snap.elements.map { !MapRoles.text.contains($0.role) }
+        let wanted = snap.elements.map { !MapRoles.text.contains($0.role) && !$0.menu }
         let nodes =
             snap.elements.indices.filter { wanted[$0] }.map { snap.elements[$0].node } + found.map(\.0)
         var parents = previous?.area == area ? previous?.parents ?? [:] : [:]

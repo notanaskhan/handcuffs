@@ -15,7 +15,7 @@ def el(i: int, role: str, label: str | None, **kw: Any) -> MapElement:
     base: dict[str, Any] = {"id": i, "role": role, "label": label, "near": None, "inferred": False, "x": 100,
                             "y": 100 + 40 * i, "w": 200, "h": 30, "enabled": True, "focused": False,
                             "selected": None, "press": True, "sensitive": False, "window": 0,
-                            "group": None}  # fmt: skip
+                            "group": None, "keys": None, "menu": False}  # fmt: skip
     return MapElement(**(base | kw))
 
 
@@ -195,3 +195,11 @@ async def test_a_slow_page_shows_the_waiting_label_then_the_step_label_again() -
     assert await waiting(_runner(fast), quick(), after_s=0.5) == "answer"
     assert fast.shown == []  # a page that came at once never shows it
     assert await waiting(_runner(None), quick()) == "answer"  # no overlay (a test rig, the CLI)
+
+
+async def test_menu_commands_show_their_menu_and_shortcut() -> None:
+    from hc.cu.map_run import _line
+
+    line = _line(el(4, "AXMenuItem", "New Window", near="File", keys="cmd+n", menu=True, w=0, h=0))
+    assert line == '#4 menu item "New Window" in menu "File" (shortcut cmd+n)'
+    assert _line(el(5, "AXButton", "New")) == '#5 button "New"'

@@ -95,7 +95,7 @@ extension MapActor {
     ) -> Verdict {
         if let v = ax.value(el.node, max: 400), MapForms.same(v, value) { return .already }
         let before = Set(options(value, for: el, snap, pid, before: []).map(\.node))
-        if let refusal = click(el, judged, snap, passed, pid, &timings) { return .failed(refusal) }
+        if let refusal = pressOrClick(el, judged, snap, passed, pid, &timings) { return .failed(refusal) }
         let v0 = nowMs()
         guard
             let option = settledOption(

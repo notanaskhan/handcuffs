@@ -33,6 +33,15 @@ public struct MapFacts: Equatable, Sendable {
     /// 2026-12-26 (forms): an in-process digest of the visible static texts near the target (`any` clicks
     /// only; texts stay local). A calendar's month arrow redraws only texts, which pass A doesn't see.
     public var textsDigest: Int? = nil
+    /// v1.29 native: the facts come from the window's native walk (no page, nothing pending); a walk cut by
+    /// time has no fingerprint, and a missing one never counts as a change.
+    public var native: Bool = false
+    /// v1.29 native: the rows the window's tables and outlines hold (`AXRows` counts, not only the visible).
+    public var rows: Int? = nil
+    /// v1.29 native: an in-process digest of the target's setting (a pop-up's item, a slider's value).
+    public var setting: Int? = nil
+    /// v1.29 native: the target's own menu is showing (a pop-up or menu button, a menu bar item).
+    public var menuOpen: Bool = false
 }
 
 public struct MapVerifier: Sendable {
@@ -48,6 +57,7 @@ public struct MapVerifier: Sendable {
 
     /// The facts now, for `target` in `snap`. `text`: the text a `type` expects to see in the field.
     func facts(_ snap: MapSnapshot, _ target: MapElement, text: String?, texts: Bool = false) -> MapFacts {
+        if snap.native { return nativeFacts(snap, target, text: text) }
         let app = ax.application(pid: snap.pid)
         let windows = (ax.children(app, max: 32) ?? []).filter { ax.read($0).role == "AXWindow" }.count
         // the window's web area now (bounded walk, ~40 reads in Chrome): a navigation replaces it
@@ -137,6 +147,14 @@ public struct MapVerifier: Sendable {
         }
         if b.hasText, !a.hasText || a.valueDigest != b.valueDigest || b.textExact { out.append(.text) }
         if a.focused != b.focused, b.focused == nil || b.focused != target { out.append(.focus) }
+        if b.native {
+            if a.setting != b.setting || (b.menuOpen && !a.menuOpen) { out.append(.control) }
+            let fp = a.fingerprint != nil && b.fingerprint != nil && a.fingerprint != b.fingerprint
+            if fp || (a.rows != nil && b.rows != nil && a.rows != b.rows) || a.frame != b.frame {
+                out.append(.layout)
+            }
+            return out
+        }
         if !gap, a.fingerprint != b.fingerprint || a.frame != b.frame || a.textsDigest != b.textsDigest {
             out.append(.layout)
         }

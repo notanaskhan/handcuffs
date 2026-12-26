@@ -76,11 +76,17 @@ class CuClient:
         return got if isinstance(got, HitResult) else None
 
     async def map(
-        self, text: str | None = None, boxes: bool = False, lists: bool = False, beyond: bool = False
+        self,
+        text: str | None = None,
+        boxes: bool = False,
+        lists: bool = False,
+        beyond: bool = False,
+        menus: bool = False,
     ) -> MapResult | None:
         """v1.25: the front app's live map (read-only, no ticket); v1.26 `lists`: with ancestry and texts;
-        v1.27 `beyond`: the named search also outside the visible part."""
+        v1.27 `beyond`: the named search also outside the visible part; v1.29 `menus`: the menu bar too."""
         message = Map(v=1, id=self._id(), agent=self._agent, ts_ns=self._clock.monotonic_ns(), type="map",
-                      body=MapBody(text=text, boxes=boxes, lists=lists, beyond=beyond))  # fmt: skip
+                      body=MapBody(text=text, boxes=boxes, lists=lists, beyond=beyond,
+                                   menus=menus))  # fmt: skip
         got = await self._ask(message, MAP_TIMEOUT_S)
         return got if isinstance(got, MapResult) else None

@@ -65,8 +65,11 @@ def _role(role: str) -> str:
 def _line(e: MapElement) -> str:
     flags = [f for f, on in (("disabled", not e.enabled), ("focused", e.focused), ("selected", e.selected),
                              ("password", e.sensitive), ("name guessed", e.inferred)) if on]  # fmt: skip
+    if e.keys:  # v1.29: a menu command's shortcut (the key grammar; never page text)
+        flags.append(f"shortcut {e.keys}")
     label = f' "{e.label}"' if e.label else ""
-    return f"#{e.id} {_role(e.role)}{label}" + (f" ({', '.join(flags)})" if flags else "")
+    where = f' in menu "{e.near}"' if e.menu and e.near and e.role == "AXMenuItem" else ""
+    return f"#{e.id} {_role(e.role)}{label}{where}" + (f" ({', '.join(flags)})" if flags else "")
 
 
 def describe(body: MapResultBody, tag: str) -> str:
@@ -180,13 +183,14 @@ async def run(runner: Any, call: dict[str, Any], toolset: str | None) -> CuResul
 
 
 async def _map(runner: Any, tool_id: str, toolset: str | None, data: dict[str, Any]) -> CuResult:
-    text, boxes = data.get("text"), data.get("boxes", False)
+    text, boxes, menus = data.get("text"), data.get("boxes", False), data.get("menus", False)
     if text is not None and (type(text) is not str or not 0 < len(text) <= 120 or not text.isprintable()):
         return CuResult(tool_id, toolset, text="Error: text is up to 120 characters.", is_error=True)
     denied = await runner._gate_read(CuAction(tool_id=tool_id, name="map"), Verb.LOOK)
     if denied is not None:
         return CuResult(tool_id, toolset, text=denied, is_error=True)
-    got = await runner.client.map(text=text, boxes=boxes is True)
+    got = await (runner.client.map(text=text, boxes=boxes is True, menus=True) if menus is True else
+                 runner.client.map(text=text, boxes=boxes is True))  # fmt: skip
     if got is None:
         return CuResult(tool_id, toolset, text="Error: the map couldn't be read; use the screenshot.",
                         is_error=True)  # fmt: skip

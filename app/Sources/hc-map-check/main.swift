@@ -38,7 +38,7 @@ if args.contains("--serve") {
 } else {
     MapProbe.run(
         latch: latch, arming: arming, armTag: armTag, ledger: ledger, pid: pid,
-        boxes: args.contains("--boxes"),
+        boxes: args.contains("--boxes"), menus: args.contains("--menus"), lists: args.contains("--lists"),
         steps: steps
     ) { print($0) }
 }

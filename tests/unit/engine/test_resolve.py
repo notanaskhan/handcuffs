@@ -28,7 +28,11 @@ from unit.engine.maps import MapBuilder
     ("scroll to the top", Reflex("scroll", direction="up", amount="to the top")),
     ("focus the email field", Reflex("focus", name="email")),
     ("type Dubai Marina into the search box", Reflex("type", name="search", text="Dubai Marina")),
-    ("choose Economy from the cabin menu", Reflex("choose", name="cabin", text="Economy")),
+    ("choose Economy from the cabin menu", Reflex("menu", parts=("cabin", "Economy"))),  # or a dropdown
+    ("click File > New", Reflex("menu", parts=("File", "New"))),
+    ("type 5 > 3", Reflex("type", text="5 > 3")),
+    ("File > Open Recent > Clear Menu", Reflex("menu", parts=("File", "Open Recent", "Clear Menu"))),
+    ("select Find and Replace in the Edit menu", Reflex("menu", parts=("Edit", "Find and Replace"))),
     ("tick I agree", Reflex("set", name="I agree", text="on")),
     ("untick the newsletter box", Reflex("set", name="newsletter", text="off")),
     ("turn flexible dates on", Reflex("set", name="flexible dates", text="on")),
@@ -44,6 +48,7 @@ def test_simple_commands_parse(said: str, want: Reflex) -> None:
 @pytest.mark.parametrize("said", [
     "click Continue and then fill in the form", "search for flights to Dubai, then book the cheapest",
     "what is the weather", "", "open Safari", "play some jazz", "type hello then press return",
+    "a > b > c > d > e",
     "book me a table for two at eight tomorrow night "
     "somewhere nice near the marina with a view",
 ])  # fmt: skip
@@ -120,3 +125,13 @@ def test_a_partial_name_below_the_fold_does_not_count() -> None:
     b.element("AXLink", "History and Traditions", 316, 960, 140, 0, group=None)
     got = match("History", b.body().elements, view=MapView(x=0, y=100, w=1200, h=860))
     assert got.winner is not None and got.winner.id == visible
+
+
+def test_a_window_control_beats_a_menu_command_of_the_same_name() -> None:
+    b = MapBuilder()
+    b.element("AXButton", "New", 0, 0, 30, 30, group=None)
+    b.element("AXMenuItem", "New", 0, 0, 0, 0, group=None, menu=True, keys="cmd+n", near="File")
+    got = match("new", b.elements, view=None)
+    assert got.winner is not None and not got.winner.menu
+    alone = match("new", b.elements[1:], view=b.view)
+    assert alone.winner is not None and alone.winner.menu  # a closed menu's command counts as shown

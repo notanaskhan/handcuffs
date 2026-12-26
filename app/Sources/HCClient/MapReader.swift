@@ -41,8 +41,9 @@ public struct MapReader: Sendable {
         var areaRead: MapRead?
     }
 
-    /// Wake (§ 10.1): the role read, then the web area polled every 20 ms up to 3 s.
-    func wake(pid: Int32) -> (MapReadiness, Page?)? {
+    /// Wake (§ 10.1): the role read, then the web area polled every 20 ms up to 3 s. v1.29: an app not known
+    /// to show web content (`expectWeb` false) whose window has no page-sized web area is native at once.
+    func wake(pid: Int32, expectWeb: Bool = true) -> (MapReadiness, Page?)? {
         let app = ax.application(pid: pid)
         guard ax.wake(app) else { return nil }
         let start = nowMs()
@@ -50,6 +51,7 @@ public struct MapReader: Sendable {
         while true {
             let page = find(app)
             last = page ?? last
+            if !expectWeb, let page, !Self.isPage(page) { return (.noWebContent, page) }
             if let page, let area = page.area, let kids = ax.children(area, max: 1), !kids.isEmpty {
                 return (.ready, page)
             }
@@ -78,6 +80,13 @@ public struct MapReader: Sendable {
                 if let f = r.frame, f.isUsable, f.area > (best?.1.frame?.area ?? -1) { best = (node, r) }
                 continue
             }
+            // v1.29: no web area lives inside a control, a text, a table or a menu (a native window's bulk)
+            if let role = r.role,
+                MapRoles.controls.contains(role) || Self.nativeOpaque.contains(role)
+                    || Self.tableRoles.contains(role) || role == "AXRow"
+            {
+                continue
+            }
             queue.append(contentsOf: ax.children(node, max: 64) ?? [])
         }
         page.area = best?.0
@@ -85,13 +94,28 @@ public struct MapReader: Sendable {
         return page
     }
 
+    /// Whether the page's web area covers enough of its window to be the page (else a native window).
+    static func isPage(_ page: Page) -> Bool {
+        guard page.area != nil else { return false }
+        guard let w = page.windowFrame, w.isUsable, let a = page.areaRead?.frame else { return true }
+        return (a.intersection(w)?.area ?? 0) >= pageShare * w.area
+    }
+
     /// One full map: wake, then pass A (+ B with `text`, + C with `boxes`). `previous` keeps ids and the version.
+    /// v1.29: `expectWeb` false (not a browser or Electron app, and the last map was not a page) maps a window
+    /// without a page-sized web area natively (`buildNative`); `menus` adds the menu bar there.
     public func build(
         pid: Int32, text: String?, boxes: Bool, lists: Bool = false, beyond: Bool = false,
-        previous: MapSnapshot?
+        previous: MapSnapshot?, menus: Bool = false, expectWeb: Bool = true
     ) -> Built {
         let start = nowMs()
-        guard let (readiness, page) = wake(pid: pid) else { return .busy }
+        let web = expectWeb || (previous.map { !$0.native && $0.readiness == .ready } ?? false)
+        guard let (readiness, page) = wake(pid: pid, expectWeb: web) else { return .busy }
+        if !web, readiness == .noWebContent, let page {
+            return buildNative(
+                pid: pid, page: page, text: text, lists: lists, menus: menus, previous: previous, start: start
+            )
+        }
         var snap = MapSnapshot(
             pid: pid, version: previous?.version ?? 0, fingerprint: 0, controlsFingerprint: 0, elements: [],
             readiness: readiness, url: page?.areaRead?.url, title: page?.title,
@@ -115,8 +139,13 @@ public struct MapReader: Sendable {
         }
         if boxes { nodes += plainBoxes(area, have: Set(nodes)) }
         snap.truncated = nodes.count > Self.limit
-        guard let read = elements(Array(nodes.prefix(Self.limit)), near: true, clipped: beyondNodes) else {
+        guard var read = elements(Array(nodes.prefix(Self.limit)), near: true, clipped: beyondNodes) else {
             return .busy
+        }
+        if menus {  // v1.29: the menu bar's commands (and their shortcuts) after the page's controls
+            snap.menus = true
+            read += menuElements(ax.application(pid: pid), text: nil, have: read).prefix(
+                max(0, Self.limit - read.count))
         }
         let assigned = Self.assignIds(read, previous: previous)
         snap.elements = assigned
@@ -135,6 +164,7 @@ public struct MapReader: Sendable {
 
     /// Pass A only, for the no-capture refresh (§ 10.2): the controls' fingerprint, or nil (busy / no page).
     public func controlsFingerprint(_ snap: MapSnapshot) -> UInt64? {
+        if snap.native { return nativeFingerprint(snap) }
         guard let area = snap.area, let nodes = controls(area, visible: snap.visible),
             let read = elements(nodes)
         else { return nil }
@@ -305,6 +335,10 @@ public struct MapReader: Sendable {
             return (text, false)
         }
         if MapRoles.text.contains(role) { return (nil, false) }
+        if MapRoles.rowLike.contains(role) {  // v1.29: a native row's name is the first text in its cells
+            let inside = MapReader.clean(childText(node) ?? rowText(node))
+            return (inside, inside != nil)
+        }
         let child = MapReader.clean(childText(node))
         return (child, child != nil)
     }

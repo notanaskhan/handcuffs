@@ -40,7 +40,7 @@ from hc.session.task_loop import Finish
 from hc.wire.map import MapResultBody
 
 RUNS: Final = frozenset(
-    {"press", "press_item", "extreme", "focus", "type", "that", "back", "choose", "set", "fill"}
+    {"press", "press_item", "extreme", "focus", "type", "that", "back", "choose", "set", "fill", "menu"}
 )
 SCROLLS: Final = 4
 TOOL: Final = "reflex"
@@ -102,7 +102,7 @@ async def _run(runner: Runner, settings: Any, task: str, reflex: Any, trace: Tra
     async def mapped() -> MapResultBody | None:
         began = time.monotonic()
         named = reflex.name if reflex.kind == "press" and reflex.name and len(reflex.name) <= 120 else None
-        got = await look(runner, text=named)
+        got = await look(runner, text=named, menus=reflex.kind == "menu")
         trace.map_ms += int((time.monotonic() - began) * 1000)
         return got
 
@@ -209,14 +209,16 @@ def _date(plan: reflex_target.Plan) -> dt.date | None:
         return None
 
 
-async def look(runner: Runner, text: str | None = None, boxes: bool = False) -> MapResultBody | None:
+async def look(runner: Runner, text: str | None = None, boxes: bool = False,
+               menus: bool = False) -> MapResultBody | None:  # fmt: skip
     """The front app's map with lists (gated as a look, like the planner's `map`), or None. `text`: a press
     by name also searches that name outside the visible part (v1.27 `beyond`), to scroll to it. `boxes`:
-    plain clickable boxes too (a calendar's day cells)."""
+    plain clickable boxes too (a calendar's day cells). `menus` (v1.29): the menu bar's commands too."""
     if await runner._gate_read(CuAction(tool_id=f"{TOOL}_map", name="map"), Verb.LOOK) is not None:
         return None
     got = await (runner.client.map(text=text, lists=True, beyond=True) if text else
                  runner.client.map(lists=True, boxes=True) if boxes else
+                 runner.client.map(lists=True, menus=True) if menus else
                  runner.client.map(lists=True))  # fmt: skip
     body: MapResultBody | None = got.body if got is not None else None
     if body is None or body.status != "ok" or body.map_version is None or body.app is None:

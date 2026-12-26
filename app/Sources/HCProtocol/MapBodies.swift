@@ -11,12 +11,18 @@ public struct MapBody: Codable, Sendable, Equatable {
     public var lists: Bool
     /// v1.27: pass B also finds named controls outside the visible part (the brain scrolls to them first).
     public var beyond: Bool
+    /// v1.29: also the app's menu bar commands (`menu` elements, with their keyboard shortcuts).
+    public var menus: Bool
 
-    public init(text: String? = nil, boxes: Bool = false, lists: Bool = false, beyond: Bool = false) {
+    public init(
+        text: String? = nil, boxes: Bool = false, lists: Bool = false, beyond: Bool = false,
+        menus: Bool = false
+    ) {
         self.text = text
         self.boxes = boxes
         self.lists = lists
         self.beyond = beyond
+        self.menus = menus
     }
 }
 
@@ -56,12 +62,20 @@ public struct MapElementBody: Codable, Sendable, Equatable {
     public var window: Int
     /// v1.26: the nearest ancestor in `groups` (nil without `lists`).
     @Nullable public var group: Int?
+    /// v1.29: a menu command's keyboard shortcut in the key grammar ("cmd+shift+n"), else nil.
+    @Nullable public var keys: String?
+    /// v1.29: an item of the app's menu bar (pressed through accessibility, never clicked; its frame may be
+    /// empty while its menu is closed).
+    public var menu: Bool
 
     public init(
         id: Int, role: String, label: String?, near: String? = nil, inferred: Bool, x: Int, y: Int, w: Int,
         h: Int, enabled: Bool,
-        focused: Bool, selected: Bool?, press: Bool, sensitive: Bool, window: Int, group: Int? = nil
+        focused: Bool, selected: Bool?, press: Bool, sensitive: Bool, window: Int, group: Int? = nil,
+        keys: String? = nil, menu: Bool = false
     ) {
+        self.keys = keys
+        self.menu = menu
         self.id = id
         self.role = role
         self.label = label
@@ -237,6 +251,8 @@ public enum MapRoute: String, Codable, Sendable {
     case click
     case clickPoint2 = "click_point2"
     case keys, type
+    /// v1.29: a native control pressed through accessibility (AXPress; never on web content).
+    case press
 }
 
 public struct MapTimings: Codable, Sendable, Equatable {

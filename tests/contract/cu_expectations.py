@@ -78,4 +78,9 @@ CU_EXPECTED: dict[str, tuple[tuple[str, str], tuple[str | int, ...]]] = {
     "map_result--text-bidi": (("pattern", "body/texts/0/label"), ("body", "texts", 0, "label")),
     # v1.27 view
     "map_result--view-negative": (("anyOf", "body/view"), ("body", "view", "w")),
+    # v1.29 native map
+    "map--menus-missing": (("required", "body"), ("body", "menus")),
+    "map_result--keys-upper": (("pattern", "body/elements/3/keys"), ("body", "elements", 3, "keys")),
+    "map_result--keys-empty-part": (("pattern", "body/elements/3/keys"), ("body", "elements", 3, "keys")),
+    "map_result--menu-missing": (("required", "body/elements/3"), ("body", "elements", 3, "menu")),
 }

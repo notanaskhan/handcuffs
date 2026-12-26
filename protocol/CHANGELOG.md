@@ -262,3 +262,16 @@ Major version `v` lives in every message envelope (plan.md section 3). Additive 
   `yyyy-mm-dd`) and `set` (args `text`: `on` | `off`; a checkbox, radio or switch is pressed only when its
   state differs, then verified). The gate judges `choose` as a pick of that item, `set` as a press.
 - Fixtures: valid `input--map-choose`, `input--map-set`.
+
+## v1.29 (native map: Mac apps, menus, AX press; docs/engine/plan.md § 5 R3.1)
+- Lockstep minor 29; golden `hello` / `hello_ok` / `hello--test-harness` carry `minor: 29`.
+- `map.menus` (required bool): also list the app's menu bar commands (the system's own first menu never).
+- `map_element.keys` (string `^[a-z0-9]+(\+[a-z0-9]+)*$`, ≤ 40, or null): a menu command's keyboard shortcut in
+  the key grammar (`cmd+shift+n`); `map_element.menu` (required bool): an item of the app's menu bar, pressed
+  through accessibility, whose frame is empty while its menu is closed.
+- `map_outcome.route_used` gains `press`: a native control (outside any web area) pressed with AXPress.
+- A window without a page-sized web area (not a Chromium browser or an Electron app) answers `ok` with its
+  native controls instead of `no_web_content`.
+- Fixtures: valid `map--menus`, `map_result--native`, `input_result--map-press`; invalid `map--menus-missing`,
+  `map_result--keys-upper`, `map_result--keys-empty-part`, `map_result--menu-missing`; every `map` fixture
+  carries `menus`, every map element `keys` and `menu`.

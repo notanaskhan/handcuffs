@@ -31,7 +31,7 @@ import HCStop
                 let t0 = now()
                 let body = MapBody(
                     text: json["text"] as? String, boxes: boxes, lists: json["lists"] as? Bool ?? true,
-                    beyond: json["beyond"] as? Bool ?? false)
+                    beyond: json["beyond"] as? Bool ?? false, menus: json["menus"] as? Bool ?? false)
                 let result = map.store.queue(pid).sync {
                     map.map("msg_mapprobe0003", body, app: app, agent: "agt_probe")
                 }

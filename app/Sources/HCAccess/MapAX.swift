@@ -90,8 +90,18 @@ public protocol MapAX: Sendable {
     func attribute(_ node: AXNode, _ name: String, max: Int) -> String?
     /// Whether the web area says it is still loading (`AXElementBusy` true or `AXLoaded` false).
     func busy(_ area: AXNode) -> Bool
+    /// v1.29 native map: the app's menu bar (`AXMenuBar`), or nil.
+    func menuBar(_ app: AXNode) -> AXNode?
+    /// v1.29 native map: how many values an array attribute holds (`AXRows`), without reading them; nil when
+    /// unsupported.
+    func count(_ node: AXNode, _ name: String) -> Int?
+    /// v1.29 native map: an element-array attribute (`AXVisibleRows`), at most `max`; nil when unsupported.
+    func nodes(_ node: AXNode, _ name: String, max: Int) -> [AXNode]?
 }
 
 extension MapAX {
     public func attribute(_ node: AXNode, _ name: String, max: Int) -> String? { nil }
+    public func menuBar(_ app: AXNode) -> AXNode? { nil }
+    public func count(_ node: AXNode, _ name: String) -> Int? { nil }
+    public func nodes(_ node: AXNode, _ name: String, max: Int) -> [AXNode]? { nil }
 }

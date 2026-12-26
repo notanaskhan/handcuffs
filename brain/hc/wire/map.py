@@ -23,7 +23,7 @@ MapKind = Literal["click", "focus", "type", "key", "choose", "set"]
 Expected = Literal["page", "menu", "control", "text", "search", "scroll", "any"]
 Outcome = Literal["confirmed", "no_effect", "uncertain", "blocked"]
 Effect = Literal["address", "title", "window", "dialog", "control", "text", "focus", "layout", "none"]
-Route = Literal["click", "click_point2", "keys", "type"]
+Route = Literal["click", "click_point2", "keys", "type", "press"]  # v1.29 press: a native AXPress
 ElementId = Annotated[int, Field(ge=1, le=65535)]
 MapVersion = Annotated[int, Field(ge=0, le=2147483647)]
 # no control, C1, bidi or zero-width characters (no fake lines or reordered text inside a fence)
@@ -34,6 +34,7 @@ Size = Annotated[int, Field(ge=0, le=100000)]
 Ms = Annotated[int, Field(ge=0, le=600000)]
 
 
+Keys = Annotated[str, StringConstraints(min_length=1, max_length=40, pattern=r"^[a-z0-9]+(\+[a-z0-9]+)*$")]
 SearchText = Annotated[str, StringConstraints(min_length=1, max_length=120, pattern=r"^[^\x00-\x1f\x7f]+$")]
 
 
@@ -42,6 +43,7 @@ class MapBody(Wire):
     boxes: bool  # pass C: plain clickable boxes (slower; with Chromium's enhanced flag on)
     lists: bool  # v1.26: also the ancestry (`groups`) and the visible texts (`texts`) for Lists (§ 10.3)
     beyond: bool  # v1.27: pass B also finds named controls outside the visible part (to scroll to them)
+    menus: bool  # v1.29: also the app's menu bar commands (elements with `menu`, and their shortcuts)
 
 
 GroupId = Annotated[int, Field(ge=1, le=65535)]
@@ -100,6 +102,8 @@ class MapElement(Wire):
     sensitive: bool
     window: Annotated[int, Field(ge=0, le=63)]
     group: GroupId | None  # v1.26: the nearest ancestor in `groups` (null without `lists`)
+    keys: Keys | None  # v1.29: a menu command's keyboard shortcut ("cmd+shift+n")
+    menu: bool  # v1.29: an item of the app's menu bar (pressed through accessibility; its frame may be empty)
 
 
 class MapResultBody(Wire):

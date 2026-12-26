@@ -30,6 +30,8 @@ struct MapActor {
     /// The element at a global point, with the CuHit geometry fallback for container answers.
     let hitAt: @Sendable (Int32, Double, Double) -> AXNode?
     let nowMs: @Sendable () -> Int
+    /// v1.29: AXPress on a native control (RealAXPressBackend); tests use a fake. Never on web content.
+    var axPress: @Sendable (AXNode) -> PressCode = { _ in .actionUnsupported }
     var world: CuWorld { input.world }
 
     func run(_ passed: CuChecks.Passed, _ args: MapActArgs) -> Done {
@@ -41,8 +43,13 @@ struct MapActor {
                 outcome: MapOutcome(outcome: .blocked, effectSeen: .none, routeUsed: route, timings: timings))
         }
         guard let pid = passed.pid else { return blocked(.wrongApp) }
-        let route: MapRoute = args.kind == .type ? .type : args.kind == .key ? .keys : .click
+        var route: MapRoute = args.kind == .type ? .type : args.kind == .key ? .keys : .click
         guard let (snap, el) = locate(pid, args) else { return blocked(.stale, route: route) }
+        // v1.29: a menu command is never clicked (its menu is closed); a native control that lists AXPress is
+        // pressed through accessibility (§ 10.5 keeps real clicks for web content)
+        let native = args.kind == .click && pressesNatively(el)
+        if native { route = .press }
+        if args.kind != .click, el.menu { return blocked(.unsupported, route: route) }
         // security review H2: the live element's role, secure flag and label (computed as the map computes
         // it) must be the judged ones, here and again right before the first event
         let judged = args.judged
@@ -63,7 +70,9 @@ struct MapActor {
         let t1 = nowMs()
         let acted: InputReason?
         switch args.kind {
-        case .click: acted = click(el, judged, snap, passed, pid, &timings)
+        case .click:
+            acted =
+                native ? nativePress(el, judged, passed, pid) : click(el, judged, snap, passed, pid, &timings)
         case .focus: acted = focus(el, judged, snap, passed, pid, &timings)
         case .type:
             acted = focus(el, judged, snap, passed, pid, &timings) ?? type(text, el, judged, passed, pid)
@@ -86,6 +95,38 @@ struct MapActor {
         return Done(
             status: .done, reason: nil,
             outcome: MapOutcome(outcome: outcome, effectSeen: effect, routeUsed: route, timings: timings))
+    }
+
+    /// A menu command always; a native control (outside any web area) of a kind whose AXPress is reliable
+    /// when it lists AXPress. Rows, cells and fields get a real click.
+    func pressesNatively(_ el: MapElement) -> Bool {
+        if el.menu { return true }
+        guard el.native, MapRoles.nativePress.contains(el.role) else { return false }
+        return ax.actions(el.node)?.contains("AXPress") == true
+    }
+
+    /// A native control's AXPress (`pressesNatively`), else the real click.
+    func pressOrClick(
+        _ el: MapElement, _ judged: MapJudged, _ snap: MapSnapshot, _ passed: CuChecks.Passed, _ pid: Int32,
+        _ timings: inout MapTimings
+    ) -> InputReason? {
+        if pressesNatively(el) { return nativePress(el, judged, passed, pid) }
+        return click(el, judged, snap, passed, pid, &timings)
+    }
+
+    /// v1.29: one AXPress on the judged native control, behind the same checks as a click's first event (the
+    /// user's input, the latch, Live and the fence; still the judged element; still the front app). One call
+    /// that may have pressed, never retried: `cannotComplete` may still have pressed, so the verifier judges.
+    func nativePress(_ el: MapElement, _ judged: MapJudged, _ passed: CuChecks.Passed, _ pid: Int32)
+        -> InputReason?
+    {
+        if let refusal = input.held(passed) { return refusal }
+        guard same(el.node, judged), world.frontApp()?.pid == pid else { return .stale }
+        switch axPress(el.node) {
+        case .success, .cannotComplete: return nil
+        case .invalidElement: return .stale
+        case .actionUnsupported, .notImplemented, .other: return .unsupported
+        }
     }
 
     /// An action that couldn't finish: a refusal is `blocked`, anything else `noEffect` (nothing was done).
@@ -119,7 +160,8 @@ struct MapActor {
         {
             return (young, same)
         }
-        let fresh = store.build(pid: pid, text: old.text, boxes: old.boxes) ?? store.current(pid)
+        let fresh =
+            store.build(pid: pid, text: old.text, boxes: old.boxes, menus: old.menus) ?? store.current(pid)
         guard let snap = fresh, !snap.stale else { return nil }
         // the same version keeps ids for look-alike elements: the node itself must be the judged one
         if snap.version == args.mapVersion, let same = snap.element(args.elementId), same.node == judged.node

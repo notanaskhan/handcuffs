@@ -49,7 +49,8 @@ extension MapActor {
     ) -> Done {
         var timings = timings
         let t1 = nowMs()
-        let route: MapRoute = kind == .choose && MapRoles.text.contains(el.role) ? .type : .click
+        let route: MapRoute =
+            kind == .choose && MapRoles.text.contains(el.role) ? .type : pressesNatively(el) ? .press : .click
         guard let text, !text.isEmpty, text.count <= 200, !text.contains(where: \.isNewline) else {
             return Self.ended(.unsupported, route, timings)
         }
@@ -108,7 +109,7 @@ extension MapActor {
         else { return .failed(.unsupported) }
         if now == want { return .already }
         if el.role == "AXRadioButton", !want { return .failed(.unsupported) }  // a radio is unset by another
-        if let refusal = click(el, judged, snap, passed, pid, &timings) { return .failed(refusal) }
+        if let refusal = pressOrClick(el, judged, snap, passed, pid, &timings) { return .failed(refusal) }
         let v0 = nowMs()
         let seen = waitFor(Self.verifyFormMs, passed) { state(el.node) == want }
         var verdict = Verdict(verifyMs: nowMs() - v0)
