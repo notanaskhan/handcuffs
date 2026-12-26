@@ -422,3 +422,27 @@
     ("Dubai DXB") is retried with its first word in a field that says it has a list, and an option holding
     every word said matches. Live: both launch wordings fill all five fields right (3.9-6.8 s); forms.html
     13/13 still right.
+- 2026-12-26, launch-test fixes (branch fix-planner, no protocol change). **Planner `pick`**: a map tool
+  (`which`: first..fifth, last, nth + `n`, cheapest, priciest, earliest, latest, shortest, longest,
+  best_rated, worst_rated; `open: true` presses at once) runs the reflex's Lists + sweep for the planner
+  (hc.cu.map_pick), one prompt line says to use it instead of scrolling and reading. **Simple compounds**
+  (hc.engine.chain, hc.cu.reflex_chain): "add the cheapest to the basket", "go to <host>, open the first
+  and click X" run part by part with no planner call; "add <item> to <place>" presses the item's own
+  "add to <place>" when it has one; a part that hands over gives the planner a note of the parts done.
+  **Corrections after planner picks**: a planner map press of a link (or of what `pick` chose) that opened
+  a page and a planner click in a browser (page from the screen context, effect unknown) are remembered;
+  "no, the second one" backs (up to 3, each only after the last landed elsewhere) until that page (site +
+  title, a window title may carry a suffix) is in front, else hands over with a note. **Sweep**: an item
+  clipped at the view's edge (shorter than the list's tallest) is never pressed; it is scrolled back to
+  first (live: the cheapest book in a row cut by the top edge mapped with only its "Add to basket").
+  **Already satisfied**: a closing sentence with no step ends Done (result `done`, never nothing_planned).
+  Live (separate Chrome, real map + actor via hc-map-check, scripted planner, books.toscrape.com and
+  DuckDuckGo HTML): cheapest over the whole page = the £13.99 book (15-20 items over 4 screens) every
+  run; "add the cheapest to the basket" 1.0-2.7 s, first action 120-150 ms, 0 planner calls; "go to
+  books.toscrape.com, find the cheapest..., open it and add it..." opened it in 2.9-4.5 s (the product
+  page has no Add to basket: handed over with the note); planner `pick cheapest open` 1.9-2.5 s, first
+  action 63-92 ms; "no, the second one" after a planner click 1.4 s (back 850 ms) and "no, the third one"
+  after a pick 1.1 s, both on the right result. Many runs ended `covered` while another app's window
+  (a Calendar stage, a SecurityAgent dialog) was over the test window: correct refusals. Gate finding (not
+  changed, the human's call): a link titled "... Trilogy, #1" reads as money (Po symbol beside a digit),
+  so opening that book asks `always_confirm.spend`.
