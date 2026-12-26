@@ -206,6 +206,12 @@ async def test_a_consent_accept_held_by_the_gate_is_not_posted() -> None:
     assert "Accept" not in pressed(run)  # always_confirm.grant holds it; nothing is posted
 
 
+async def test_a_held_or_declined_banner_press_ends_the_task() -> None:
+    b = _banner_page("Accept")
+    run, provider = await go("click Continue", b, inputs=[("done", None, outcome())], turns=("stop",))
+    assert pressed(run) == [] and provider.sent == []  # never on to Continue, never to the planner
+
+
 async def test_an_effectful_accept_in_a_privacy_modal_is_never_pressed() -> None:
     b = _banner_page("Accept and send", text="Your privacy matters. Share this with your team?")
     run, _ = await go("click Continue", b, turns=("stop",))

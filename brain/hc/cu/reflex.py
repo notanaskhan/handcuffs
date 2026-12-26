@@ -276,7 +276,8 @@ def _banner(snap: MapResultBody) -> consent.Banner | None:
 async def _dismiss(runner: Runner, snap: MapResultBody, banner: consent.Banner, plan: reflex_target.Plan,
                    trace: Trace) -> bool | Finish:  # fmt: skip
     """True when the banner was answered; a Finish when that press must end the task (security review H1:
-    an unconfirmed or effectful press is never followed by more steps)."""
+    an unconfirmed or effectful press is never followed by more steps; seam review M(f): nor a press the
+    gate denied or held or the user declined)."""
     choice = banner.choice(box(plan.element))
     trace.banner = choice[1] if choice is not None else None
     element = reflex_target.by_id(snap, choice[0]) if choice is not None else None
@@ -286,6 +287,9 @@ async def _dismiss(runner: Runner, snap: MapResultBody, banner: consent.Banner, 
     if got.text == unchanged.UNSURE:
         trace.end = "unsure_effectful"
         return Finish(Verb.FAIL, unchanged.UNSURE)
+    if got.is_error and runner.last_sent is None:  # seam review M(f): denied, held or declined: it ends here
+        trace.end = "refused"
+        return Finish(Verb.FAIL, got.text)
     if unchanged.effectful(runner.last_decision):
         trace.end = "unsure_effectful"
         return Finish(Verb.FAIL, STOPPED_BANNER)
