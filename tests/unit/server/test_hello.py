@@ -14,7 +14,7 @@ HELLO: dict[str, Any] = {
     "body": {
         "capabilities": ["ax"],
         "client_version": "0.0.0",
-        "minor": 30,
+        "minor": 31,
         "permissions": {
             "accessibility": "granted",
             "input_monitoring": "denied",

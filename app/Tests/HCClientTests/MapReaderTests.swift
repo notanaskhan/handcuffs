@@ -151,6 +151,20 @@ import Testing
         #expect(store.element(42, version: first.version, id: 2)?.label == "Continue")
     }
 
+    /// Seam review M(c), v1.31: the wire element carries the subrole (AXToggle: a toggle button), cleaned.
+    @Test func wireElementsCarryTheSubrole() {
+        func body(_ subrole: String?) -> MapElementBody {
+            MapElement(
+                id: 1, role: "AXCheckBox", subrole: subrole, label: "Bold", labelIsInferred: false,
+                frame: AXRect(x: 0, y: 0, width: 10, height: 10), enabled: true, focused: false,
+                selected: nil,
+                expanded: nil, canPress: true, isSensitive: false, window: 0, node: node(1)
+            ).body
+        }
+        #expect(body("AXToggle").subrole == "AXToggle")
+        #expect(body(nil).subrole == nil && body("toggle").subrole == nil && body("AX").subrole == nil)
+    }
+
     /// Seam review M(b): a background refresh never reads a window that turned private: the map is dropped
     /// and the watch stops.
     @Test func refreshDropsTheMapWhenTheWindowIsPrivate() throws {

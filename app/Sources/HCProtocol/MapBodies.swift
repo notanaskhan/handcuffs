@@ -53,6 +53,8 @@ public enum MapRefusal: String, Codable, Sendable {
 public struct MapElementBody: Codable, Sendable, Equatable {
     public var id: Int
     public var role: String
+    /// v1.31: the raw AX subrole when it is a valid role string (AXToggle: a toggle button), else nil.
+    @Nullable public var subrole: String?
     @Nullable public var label: String?
     /// The nearest named ancestor's label (≤ 120, no control characters).
     @Nullable public var near: String?
@@ -81,8 +83,9 @@ public struct MapElementBody: Codable, Sendable, Equatable {
         id: Int, role: String, label: String?, near: String? = nil, inferred: Bool, x: Int, y: Int, w: Int,
         h: Int, enabled: Bool,
         focused: Bool, selected: Bool?, press: Bool, sensitive: Bool, window: Int, group: Int? = nil,
-        keys: String? = nil, menu: Bool = false, inFrame: Bool = false
+        keys: String? = nil, menu: Bool = false, inFrame: Bool = false, subrole: String? = nil
     ) {
+        self.subrole = subrole
         self.keys = keys
         self.menu = menu
         self.id = id

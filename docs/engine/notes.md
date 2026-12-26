@@ -364,3 +364,31 @@
   ObserveService's observe handler (keep its latch, ClientExit, queue); protocol observe / observation / act /
   act_result; ~37k lines of brain tests and ~10k of Swift tests move to the engine or go. Dev tools kept:
   hc-focus-probe (it refreshes the omnibox pins the gate uses), hc-ax-probe-check, hc-reach-check.
+- 2026-12-26, pre-launch seam review fixes (branch prelaunch-fixes, protocol v1.31).
+  - **HIGH 1, spoken secrets** (§ 9): `hc.core.withheld` is the one pure scrub, applied to partial and final
+    text before every model call: the early opening (`prewarm.begin` / `begin_clause` / `claim` and
+    `early_plan` skip the prewarm entirely and drop a running one when a partial or final holds a secret), the
+    loop's opening and follow-ups (with a note telling the model never to type a withheld value), every
+    computer-use turn (`prompt.withhold` right before `step` / `step_stream`: recovery, results, re-plans),
+    the fast pick, the vision point and every text-model request (`stream_turn`: old planner, decisions,
+    asked read); `redact.scrub_text` withholds them from log lines too. Patterns: a Luhn-valid 13-19 digit
+    run starting 2-6 (spaces / dashes; also a stretch of whole groups, so "card + CVV" is caught) -> `[card
+    number withheld]`; 4-8 digits (3 after CVV / CVC / security code) after a code word, up to three linking
+    words between -> `[code withheld]` (zip / area / promo / order / tracking ... code is no code word); the
+    words after "password / passcode is" (or "type / enter / with my password X", or a bare next word holding
+    a digit or symbol) -> `[password withheld]`. Spoken digit words are not read (the recognizer writes
+    digits). The local form-fill / reflex path keeps the real value; the gate still denies typing it
+    (`deny.credential` / `deny.payment_step` now answer "I won't type card numbers, codes or passwords; please
+    enter it yourself.").
+  - M(a) a calendar-picker press the gate denied / held or the user declined, or an UNSURE one, ends the task
+    (form_dates.Ended), never the planner. M(f) the same for a consent-banner press.
+  - M(b) `MapStore.refresh` drops the app's maps and stops watching when its window turned private; the
+    speech-hint labels skip a private front window. M(e) page-label hints are one word or a two-word name and
+    never carry a send / pay / delete / transfer word.
+  - M(c) v1.31 `map_element.subrole` -> `TargetInfo.subrole`: an AXCheckBox / AXToggle (aria-pressed button,
+    native toggle button) is judged as a button, never an entry control or a consent box.
+  - M(d) a reflex or vision press that handed over uncertain / with no visible effect is named (fenced as
+    screen data) in the planner's first turn, like the early clause note.
+  - M(g) a plain opt-in checkbox / switch with no grant word asks when its label or near text has a sharing /
+    subscribe / marketing word or a price (`grant.opt_in_box`; unticking never asks; a terms box keeps ticking
+    on its own when only a checkout total sits beside it).

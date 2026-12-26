@@ -12,7 +12,8 @@ from hc.wire.map import MapElement
 from unit.safety.ticket_support import AGENT, TURN
 
 APP = AppRef(bundle_id="com.google.Chrome", pid=4242, name="Chrome")
-ELEMENT = MapElement(id=7, role="AXTextField", label="Search", near=None, inferred=False, x=0, y=0, w=10,
+ELEMENT = MapElement(id=7, role="AXTextField", subrole=None, label="Search", near=None, inferred=False, x=0,
+                     y=0, w=10,
                      h=10, enabled=True, focused=False, selected=None, press=False, sensitive=False,
                      window=0, group=None, keys=None, menu=False, in_frame=False)  # fmt: skip
 
@@ -115,3 +116,19 @@ def test_v128_choosing_into_a_field_is_judged_as_typing() -> None:
     assert action.verb is Verb.PUT and action.args["text"] == "Dubai" and "item" not in action.args
     assert view.policy_facts()["member"] == "map.type" and view.focus is not None
     assert got is not None and got["args"]["map"]["kind"] == "choose" and got["args"]["text"] == "Dubai"
+
+
+def test_a_toggle_buttons_subrole_reaches_the_gate() -> None:
+    """Seam review M(c), v1.31: an aria-pressed button maps as AXCheckBox / AXToggle; the gate reads it as a
+    button (never an entry control, never a consent box)."""
+    from hc.cu.map_view import target_info
+    from hc.safety.entry import entry_control
+    from hc.safety.grant import consent_box
+
+    toggle = MapElement(**{**ELEMENT.model_dump(), "role": "AXCheckBox", "subrole": "AXToggle",
+                           "label": "I agree to the terms", "press": True})  # fmt: skip
+    info = target_info(toggle)
+    assert info.subrole == "AXToggle" and not entry_control(info)
+    assert not consent_box(info, APP)
+    box = MapElement(**{**toggle.model_dump(), "subrole": None})
+    assert entry_control(target_info(box)) and consent_box(target_info(box), APP)

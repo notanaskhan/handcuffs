@@ -91,6 +91,9 @@ class MapView(Wire):
 class MapElement(Wire):
     id: ElementId
     role: Role
+    subrole: (
+        Subrole | None
+    )  # v1.31: the raw AX subrole (AXToggle: a toggle button, not a checkbox), else null
     label: Annotated[Label | None, Field(repr=False)]
     near: Annotated[
         Label | None, Field(repr=False)

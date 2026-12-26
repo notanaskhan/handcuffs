@@ -294,3 +294,11 @@ Major version `v` lives in every message envelope (plan.md section 3). Additive 
 - Fixtures: valid `input--map-slide`, `input--map-hover`, `input--map-drag`, `map--plain`,
   `map_result--frame`; every `map` carries `plain` / `also`, every map element `in_frame`, every `map_act`
   `drop`, every `screen_result` `display`.
+
+## v1.31 (pre-launch seam review M(c): map element subrole)
+- Lockstep minor 31; golden `hello` / `hello_ok` / `hello--test-harness` carry `minor: 31`.
+- `map_element` gains `subrole` (nullable; the raw AX subrole when it is "AX" + 1-60 letters, the same pattern
+  as `map_group.subrole`). The brain carries it into the gate's `TargetInfo`, so an aria-pressed button or a
+  native toggle button (AXCheckBox / AXToggle) is judged as a button: never an entry control, never a consent
+  box.
+- Fixtures: every map element carries `subrole` (null), `map_result--native` has an AXToggle.

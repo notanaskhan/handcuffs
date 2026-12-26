@@ -4356,6 +4356,7 @@
       "required": [
         "id",
         "role",
+        "subrole",
         "label",
         "near",
         "inferred",
@@ -4382,6 +4383,17 @@
         },
         "role": {
           "$ref": "#/$defs/role"
+        },
+        "subrole": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^AX[A-Za-z]{1,60}(?!\\n)$"
+            },
+            {
+              "type": "null"
+            }
+          ]
         },
         "label": {
           "anyOf": [

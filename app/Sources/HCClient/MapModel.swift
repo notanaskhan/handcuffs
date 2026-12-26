@@ -46,7 +46,16 @@ public struct MapElement: Equatable, Sendable {
             w: clamp(frame.width, 0, 100_000), h: clamp(frame.height, 0, 100_000), enabled: enabled,
             focused: focused, selected: selected, press: canPress, sensitive: isSensitive,
             window: Swift.min(63, Swift.max(0, window)), group: group, keys: keys, menu: menu,
-            inFrame: inFrame)
+            inFrame: inFrame, subrole: mapSubrole(subrole))
+    }
+}
+
+/// A subrole the wire carries: "AX" and 1-60 ASCII letters, else nil (the schema's pattern).
+func mapSubrole(_ subrole: String?) -> String? {
+    subrole.flatMap { s in
+        s.hasPrefix("AX") && s.count > 2 && s.count <= 62
+            && s.dropFirst(2).allSatisfy { $0.isASCII && $0.isLetter }
+            ? s : nil
     }
 }
 
@@ -63,12 +72,9 @@ public struct MapGroup: Equatable, Sendable {
     public var frame: AXRect
 
     var body: MapGroupBody {
-        let sub = subrole.flatMap { s in
-            s.hasPrefix("AX") && s.count <= 62 && s.dropFirst(2).allSatisfy { $0.isASCII && $0.isLetter }
-                && s.count > 2 ? s : nil
-        }
-        return MapGroupBody(
-            id: id, parent: parent, role: role, subrole: sub, x: mapClamp(frame.x, -100_000, 100_000),
+        MapGroupBody(
+            id: id, parent: parent, role: role, subrole: mapSubrole(subrole),
+            x: mapClamp(frame.x, -100_000, 100_000),
             y: mapClamp(frame.y, -100_000, 100_000), w: mapClamp(frame.width, 0, 100_000),
             h: mapClamp(frame.height, 0, 100_000))
     }

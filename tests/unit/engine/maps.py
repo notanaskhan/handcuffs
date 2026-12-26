@@ -25,7 +25,8 @@ class MapBuilder:
                 press: bool = True, enabled: bool = True, sensitive: bool = False,
                 **kw: Any) -> int:  # fmt: skip
         eid = len(self.elements) + 1
-        self.elements.append(MapElement(id=eid, role=role, label=label, near=kw.get("near"), inferred=False,
+        self.elements.append(MapElement(id=eid, role=role, subrole=kw.get("subrole"), label=label,
+                                        near=kw.get("near"), inferred=False,
                                         x=x, y=y, w=w, h=h,
                                         enabled=enabled, focused=False, selected=kw.get("selected"),
                                         press=press, sensitive=sensitive, window=0, group=group,

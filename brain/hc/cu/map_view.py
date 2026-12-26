@@ -37,12 +37,14 @@ def target_info(element: MapElement) -> TargetInfo:
     """The element's facts as the gate's TargetInfo. `near` is the nearest named ancestor's label, as on the
     vision path (the money and send rules read a price beside a final button there). A label the client
     inferred from a child's text doesn't make the target named: it counts as near text. The container is
-    unknown (None: treated as modal, so it only over-asks); the element is in web content."""
+    unknown (None: treated as modal, so it only over-asks); the element is in web content. v1.31: the subrole
+    is the element's own (AXToggle: a toggle button, judged as a button, never as an entry control or a
+    consent box; seam review M(c))."""
     label, near = (None, element.label) if element.inferred else (element.label, element.near)
     if element.inferred and element.near:
         near = f"{element.label} {element.near}" if element.label else element.near
     return TargetInfo(role=element.role, label=label, value=None, near=near, secure=element.sensitive,
-                      context=None, subrole=None, in_web=True)  # fmt: skip
+                      context=None, subrole=element.subrole, in_web=True)  # fmt: skip
 
 
 def _judged(e: MapElement) -> dict[str, Any]:
@@ -93,7 +95,7 @@ def build(kind: str, element: MapElement, *, version: int, expected: str, text: 
         landed = target_info(drop)
         near = " ".join(p for p in (landed.near, element.label) if p) or None
         info = TargetInfo(role=landed.role, label=landed.label, value=None, near=near,
-                          secure=landed.secure or element.sensitive, context=None, subrole=None,
+                          secure=landed.secure or element.sensitive, context=None, subrole=landed.subrole,
                           in_web=True)  # fmt: skip
     focus = info if kind in ("type", "key") else None
     typed = verb is Verb.PUT and kind == "choose"  # typed into a field: judged and listed as typing
