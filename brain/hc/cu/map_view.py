@@ -76,8 +76,8 @@ def build(kind: str, element: MapElement, *, version: int, expected: str, text: 
         args["item"] = text or ""
     elif kind == "set":
         args["state"] = text or ""
-    elif kind == "slide":  # v1.29: the value the user named ("30%", "200", "max")
-        args["value"] = text or ""
+    elif kind == "slide":  # v1.29: the value the user named ("30%", "200", "max"); also the item the money
+        args["value"] = args["item"] = text or ""  # and send rules read (security review: a $500 tip asks)
     action = Action(id=ActionId.new(), agent=agent, app=app, verb=verb, args=args, target=REF, turn=turn,
                     line_no=line_no)  # fmt: skip
     said = text if kind in ("type", "key", "choose", "set", "slide") else None

@@ -260,3 +260,13 @@
   group: both `unlabelled`). Per vision call (estimate from the crop size): the client's zoom of a 1150 x 632 pt
   page is a 1024 x 563 JPEG, ~770 image tokens + ~300 prompt tokens in, ~25 out: ~0.24 cents on Sonnet 5.6
   ($2 / $10 per M); the model's latency live is still to measure.
+- 2026-12-26, r3-vision security review fixes. Vision runs only when nothing on the map has the name (several
+  candidates or a disabled one never go to the model's guess) and never for words that name a send, payment,
+  spend, submit or delete or show money (an unlabelled canvas point gives the gate nothing to read: the
+  planner's turn); the hit test runs again right before the gated click and must still agree; pixels alone
+  never confirm an effectful click, nor a region that changed by itself between two crops before the click.
+  A drag releases only while the judged drop target (or the dragged element itself: a sortable's live
+  preview) still answers at the drop point; a halt or a failed check moves back to the start first and
+  releases there; a slider thumb drag checks its release point the same way. A slider's value is also the
+  gate's `item` ("$500" on a tip slider asks). Live re-check: the three drags, the slider, the hover menu and
+  the canvas click still right (drags 620-690 ms).

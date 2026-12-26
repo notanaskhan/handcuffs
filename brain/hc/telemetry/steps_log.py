@@ -62,6 +62,7 @@ REFLEX_ENDS = frozenset({"done", "no_map", "no_target", "handed_over", "not_done
                          "scroll_failed", "too_many_tries", "stopped", "refused", "back_failed", "fill",
                          "option", "calendar", "no_item", "vision_no_shot", "vision_no_crop",
                          "vision_failed", "vision_none", "vision_disagrees", "vision_not_done",
+                         "vision_effectful",
                          "vision_no_effect"})  # fmt: skip
 BANNERS = frozenset({"reject", "close", "accept"})
 REFLEX_MS = frozenset({"map", "choose", "scrolls", "total", "first_action", "vision"})

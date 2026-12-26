@@ -195,3 +195,19 @@ async def test_a_slow_page_shows_the_waiting_label_then_the_step_label_again() -
     assert await waiting(_runner(fast), quick(), after_s=0.5) == "answer"
     assert fast.shown == []  # a page that came at once never shows it
     assert await waiting(_runner(None), quick()) == "answer"  # no overlay (a test rig, the CLI)
+
+
+async def test_a_slider_set_to_money_is_held_for_the_users_ok() -> None:
+    # security review MEDIUM (v1.29): the slider's value is the item the money rules read
+    provider = FakeCu((tool("map"),), (tool("choose", element_id=7, value="$500"),), "stop")
+    run = rig(provider)
+    run.link.map_elements = [*PAGE, el(7, "AXSlider", "Tip")]
+    await play(run)
+    assert run.link.of("input") == []
+    assert "user's OK" in (provider.sent[2].results[0].text or "")
+    plain = FakeCu((tool("map"),), (tool("choose", element_id=7, value="30%"),), "done")
+    ok = rig(plain, inputs=[("done", None, outcome(effect="control"))])
+    ok.link.map_elements = [*PAGE, el(7, "AXSlider", "Volume")]
+    await play(ok)
+    (sent,) = ok.link.of("input")
+    assert sent.body.args.map.kind == "slide" and sent.body.args.text == "30%"

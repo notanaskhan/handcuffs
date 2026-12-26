@@ -71,7 +71,7 @@ async def test_an_unlabelled_canvas_target_is_found_by_vision_and_clicked_throug
     ((_, text, image),) = provider.asked
     assert "TRANSCRIPT" in text and image.media_type == "image/jpeg"
     zooms = [m for m in run.link.of("screen") if m.body.purpose == "zoom"]
-    assert len(zooms) == 1 and (zooms[0].body.region.x0, zooms[0].body.region.y0) == (0, 80)
+    assert len(zooms) == 2 and (zooms[0].body.region.x0, zooms[0].body.region.y0) == (0, 80)  # + still check
     clicks = [m for m in run.link.of("input") if m.body.member == "left_click"]
     assert len(clicks) == 1 and (clicks[0].body.args.point.x, clicks[0].body.args.point.y) == (640, 441)
     assert [(h.body.point.x, h.body.point.y) for h in run.link.of("hit_test")] == [(640, 441), (640, 441)]
@@ -178,3 +178,31 @@ async def test_the_reflex_record_keeps_closed_values(tmp_path: Any) -> None:
     (rec,) = [x for x in lines if x.get("kind") == "reflex"]
     assert rec["end"] == "done" and rec["outcome"] == "confirmed" and "vision_ms" in rec
     assert not any("Launch" in json.dumps(x) for x in lines)  # never the words or a label
+
+
+@pytest.mark.parametrize("said", ["click the Buy now button", "click the Delete icon", "click Send",
+                                  "click the $25 button"])  # fmt: skip
+async def test_effectful_words_never_run_from_vision(said: str) -> None:
+    # security review HIGH 2: an unlabelled point gives the gate nothing to read
+    provider = VisionCu(POINT, "I'll look.")
+    canvas = facts("AXImage", None)
+    run = await go(said, page(), provider, hits=[canvas, canvas], inputs=[("done", None, None, True)])
+    assert provider.asked == [] and run.link.of("input") == [] and len(provider.sent) == 1
+
+
+async def test_several_named_candidates_are_never_left_to_vision() -> None:
+    # security review HIGH 3: two "Launch" buttons with no clear winner: the planner's, not the model's guess
+    b = page()
+    b.element("AXButton", "Launch", 100, 600, 80, 30, group=None)
+    b.element("AXButton", "Launch", 700, 600, 80, 30, group=None)
+    provider = VisionCu(POINT, "Which one?")
+    run = await go("click Launch", b, provider)
+    assert provider.asked == [] and run.link.of("input") == []
+
+
+async def test_the_second_hit_must_agree_too() -> None:
+    # security review MEDIUM: the facts the gate judges are re-checked before the click
+    provider = VisionCu(POINT, "Not there.")
+    run = await go("click the Launch button", page(), provider,
+                   hits=[facts("AXImage", None), facts("AXButton", "Delete account")])  # fmt: skip
+    assert run.link.of("input") == [] and len(provider.sent) == 1

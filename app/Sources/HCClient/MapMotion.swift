@@ -102,26 +102,37 @@ extension MapActor {
             let t = Double(step) / Double(Self.dragSteps)
             path.append(InputPoint(x: start.x + dx * t, y: start.y + dy * t))
         }
+        var last = start
         for at in path {
             world.sleepMs(Self.dragStepMs)
-            if let refusal = input.held(passed) {
+            if let refusal = input.held(passed) {  // review MEDIUM: back to the start, then released there
+                backTo(start, from: last, pid)
                 _ = release(start)
                 return refusal
             }
             guard input.posted(input.ledger.motion(.drag, at: at, pid: pid)) else {
+                backTo(start, from: last, pid)
                 _ = release(start)
                 return .failed
             }
+            last = at
         }
         world.sleepMs(Self.dragSettleMs)
-        // right before the release: nobody else's input, the drop target still the judged one, the drop point
-        // still on the judged app and clear of our windows; else back to the start and released there
+        // right before the release: nobody else's input, the drop target still the judged one AND still what
+        // answers at the drop point (review HIGH 1: a page may move a delete zone under the pointer mid-drag;
+        // the dragged element itself there is a sortable's live preview), the drop point still on the judged
+        // app and clear of our windows; else back to the start and released there
         let owner = world.appAt(end)
         if let refusal = input.held(passed) {
+            backTo(start, from: end, pid)
             _ = release(start)
             return refusal
         }
-        guard owner?.pid == pid, world.ownCover(end) == OwnWindows.Cover.none, same(target, dropJudged) else {
+        let under = hitAt(pid, end.x, end.y)
+        let landed = accepts(under, target, ax.parent(target)) || accepts(under, node, parent)
+        guard owner?.pid == pid, world.ownCover(end) == OwnWindows.Cover.none, same(target, dropJudged),
+            landed
+        else {
             backTo(start, from: end, pid)
             _ = release(start)
             return .stale

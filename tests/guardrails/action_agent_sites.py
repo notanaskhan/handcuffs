@@ -49,6 +49,8 @@ AGENT_SITES: dict[tuple[str, str], str] = {
     ("brain/hc/cu/client.py", "CuClient.map"): "v1.25: the read-only `map` request carries the session's own "
     "agent",
     ("brain/hc/cu/map_run.py", "_act"): "v1.25: a map action's Action takes the session's own agent",
+    ("brain/hc/cu/vision_point.py", "_click"): "R3 (§ 10.7): the vision click's Action takes the session's "
+    "own agent, like Runner._post",
     ("brain/hc/cu/reflex_target.py", "_ask"): "engine § 10.4: the fast-model pick request names the "
     "session's own agent; it only returns a listed id, the press then goes through the gate",
     ("brain/hc/cu/reflex.py", "attempt"): "engine § 10.4: the reflex's steps-log line names the session's "

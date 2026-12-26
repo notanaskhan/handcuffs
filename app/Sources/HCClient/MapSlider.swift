@@ -37,6 +37,7 @@ extension MapActor {
     /// "min", "max", "30%" / "30 percent" (of the range), else a number in the slider's own units; clamped.
     static func wanted(_ text: String, _ r: Range) -> Double? {
         let t = MapForms.fold(text).replacingOccurrences(of: ",", with: "")
+            .trimmingCharacters(in: CharacterSet(charactersIn: "$€£¥ "))  // "$500" on a price or tip slider
         if ["min", "minimum", "lowest", "0%"].contains(t) { return r.min }
         if ["max", "maximum", "highest", "100%"].contains(t) { return r.max }
         var number = t
@@ -195,14 +196,23 @@ extension MapActor {
         }
         let down = leftDown(from, passed, pid)
         guard input.posted(down) else { return input.failure(down) }
+        var last = from
         for step in 1...8 {
             world.sleepMs(Self.dragStepMs)
             let t = Double(step) / 8
             let at = InputPoint(x: from.x + (to.x - from.x) * t, y: from.y + (to.y - from.y) * t)
             if input.held(passed) != nil || !input.posted(input.ledger.motion(.drag, at: at, pid: pid)) {
+                backTo(from, from: last, pid)
                 leftUp(from, passed, pid)
                 return input.held(passed) ?? .failed
             }
+            last = at
+        }
+        // review MEDIUM: the slider (or its thumb) still answers where the button comes up
+        guard same(el.node, judged), accepts(hitAt(pid, to.x, to.y), el.node, parent) else {
+            backTo(from, from: to, pid)
+            leftUp(from, passed, pid)
+            return .stale
         }
         let up = leftUp(to, passed, pid)
         return input.posted(up) ? nil : input.failure(up)

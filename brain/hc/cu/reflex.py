@@ -176,7 +176,9 @@ async def _run(runner: Runner, settings: Any, task: str, reflex: Any, trace: Tra
             continue
         if plan is None:
             trace.end = "no_target"
-            if reflex.kind == "press" and reflex.name and snap is not None:  # § 10.7: the map has no target
+            unmapped = bool(reflex.name) and snap is not None and reflex.kind == "press"
+            unmapped = unmapped and snap is not None and vision_point.unmapped(reflex, snap)
+            if unmapped and reflex.name and snap is not None:  # § 10.7: nothing on the map has the name
                 return await vision_point.attempt(runner, settings, task, reflex.name, snap, trace)
             return None
         snap = plan.snap or snap  # a sweep that waited for its scroll mapped again

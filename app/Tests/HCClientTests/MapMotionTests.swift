@@ -106,6 +106,51 @@ import Testing
         #expect(rig.cu.ledger.held.isEmpty)
     }
 
+    // review HIGH 1: the judged drop target must still be what answers at the drop point before the release
+    @Test func aZoneMovedUnderTheDropPointMidDragIsNeverDroppedOn() throws {
+        let rig = Self.rig()
+        Self.build(rig, "Alpha", also: "Delta")
+        let ax = rig.ax
+        let drags = Locked(0)
+        rig.cu.sink.afterMotion = { m in
+            guard m.kind == .drag else { return }
+            drags.set(drags.get() + 1)
+            if drags.get() == 5 {
+                ax.add(
+                    50, role: "AXGroup", description: "Delete forever",
+                    frame: AXRect(x: 560, y: 380, width: 200, height: 80))
+                ax.hit = { x, y in AXRect(x: 560, y: 380, width: 200, height: 80).contains(x, y) ? 50 : nil }
+            }
+        }
+        let done = try rig.act(
+            "drag", "Alpha", role: "AXStaticText", expected: "any",
+            drop: (rig.id("Delta"), "AXStaticText", "Delta"))
+        #expect(done.status == .refused && done.reason == .stale)
+        #expect(rig.cu.sink.events.last.map { !$0.down && $0.location == InputPoint(x: 640, y: 310) } == true)
+        #expect(rig.cu.sink.motions.last?.location == InputPoint(x: 640, y: 310))  // moved back first
+        #expect(rig.cu.ledger.held.isEmpty)
+    }
+
+    // review MEDIUM: a halt mid-drag moves back to the start before the release there
+    @Test func theUsersInputMidDragGoesBackBeforeTheRelease() throws {
+        let rig = Self.rig()
+        Self.build(rig, "Alpha", also: "Delta")
+        let cu = rig.cu
+        let drags = Locked(0)
+        rig.cu.sink.afterMotion = { m in
+            guard m.kind == .drag else { return }
+            drags.set(drags.get() + 1)
+            if drags.get() == 6 { cu.userActive = true }
+        }
+        let done = try rig.act(
+            "drag", "Alpha", role: "AXStaticText", expected: "any",
+            drop: (rig.id("Delta"), "AXStaticText", "Delta"))
+        #expect(done.reason == .userActive)
+        #expect(rig.cu.sink.motions.last?.location == InputPoint(x: 640, y: 310))
+        #expect(rig.cu.sink.events.last.map { !$0.down && $0.location == InputPoint(x: 640, y: 310) } == true)
+        #expect(rig.cu.ledger.held.isEmpty)
+    }
+
     @Test func aDragWithoutADropOrOntoAnotherAppIsRefused() throws {
         let rig = Self.rig()
         Self.build(rig, "Alpha", also: "Bin")
@@ -174,6 +219,20 @@ import Testing
         #expect(rig.cu.ledger.held.isEmpty)
         let bad = try rig.act("slide", "Volume", role: "AXSlider", expected: "control", text: "loud")
         #expect(bad.status == .failed && bad.reason == .unsupported)
+    }
+
+    // review MEDIUM: the slider must still answer where its thumb's button comes up
+    @Test func aThumbDragWhoseReleasePointIsCoveredGoesBack() throws {
+        let rig = MapRig()
+        Self.slider(rig, keys: false)
+        let ax = rig.ax
+        rig.cu.sink.afterMotion = { m in
+            if m.kind == .drag { ax.hit = { _, _ in nil } }  // an overlay took the track mid-drag
+        }
+        let done = try rig.act("slide", "Volume", role: "AXSlider", expected: "control", text: "20")
+        #expect(done.reason == .stale)
+        #expect(rig.cu.sink.events.last.map { !$0.down && $0.location?.x == 458 } == true)
+        #expect(rig.cu.ledger.held.isEmpty)
     }
 
     @Test func elementsInsideAnEmbeddedFrameAreMarked() throws {
