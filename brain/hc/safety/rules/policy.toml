@@ -198,7 +198,7 @@ rest = "allow"
 na = ["file_read", "file_change", "file_trash", "calendar_read", "calendar_change", "reminders_read", "reminders_change", "contacts_read"]
 [situation.grant_control.notes]
 spotlight = "cmd+space with the focus on this control: the gate reads any space chord as pressing the focus (fail closed)"
-click = "human 2026-12-26: a named checkbox or switch whose only grant words are accept / agree / consent / acknowledge, with a terms or consent cue and no pay, send or data-sharing word (marketing, partners, newsletter, subscribe, ...), is ticked without asking (hc.safety.grant.consent_box); never in a system prompt process"
+click = "human 2026-12-26: a named checkbox or switch whose only grant words are accept / agree / consent / acknowledge, with a terms or consent cue and no pay, send or data-sharing word (marketing, partners, newsletter, subscribe, ...), is ticked without asking (hc.safety.grant.consent_box); never in a system prompt process. Seam review M(g): a plain opt-in checkbox or switch with no grant word asks when its label or near text holds a data-sharing / subscribe / marketing word (the same list) or shows a price (strong money: an add-on priced beside it), e.g. Share my data with partners, Sign me up for offers; unticking never asks (hc.safety.grant.opt_in_box)"
 
 [situation.captcha]
 id = "deny.captcha"

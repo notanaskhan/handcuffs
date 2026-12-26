@@ -37,7 +37,7 @@ from hc.core.action import Action, Verb
 from hc.core.fold import skeleton
 from hc.core.match import FIELD_CAP, normalise
 from hc.safety.intent import EDITABLE_ROLES, LINE_BREAKS, TargetInfo, is_named, lookup, normalise_combo
-from hc.safety.label_words import unfamiliar
+from hc.safety.label_words import strong_money, unfamiliar
 from hc.safety.name_floor import BIDI_CONTROLS, COMBO_MAX, split_words
 from hc.safety.pay_words import pay_word
 from hc.safety.send_words import send_word
@@ -292,6 +292,8 @@ def _check(action: Action, resolver: Any) -> list[str]:
         return _put(action, target, app)
     if action.verb is Verb.TAP and consent_box(target, app):
         return []  # human 2026-12-26: a terms / consent checkbox is ticked without asking
+    if action.verb is Verb.TAP and opt_in_box(target, app, action.args.get("state")):
+        return ["grant:opt_in", "grant:field:label"]  # seam review M(g): sharing, marketing or a price: ask
     item = action.args.get("item", "") if action.verb is Verb.PICK else ""
     item = str(item) if isinstance(item, (str, int)) and not isinstance(item, bool) else ""
     return _press(target, item, unreadable=action.verb is Verb.TAP, app=app)
@@ -366,6 +368,24 @@ def consent_box(target: TargetInfo, app: object) -> bool:
     if not grants or not grants <= CONSENT_GRANTS or words.isdisjoint(CONSENT_CUE_WORDS):
         return False
     return words.isdisjoint(SHARING_WORDS) and not pay_word(fields) and not send_word(fields)
+
+
+def opt_in_box(target: TargetInfo, app: object, state: object = None) -> bool:
+    """Seam review M(g): ticking a plain opt-in checkbox or switch with no grant word ("Share my data with
+    partners", "Sign me up for offers", an add-on with its price in near text) asks: its label or near text
+    holds a data-sharing / subscribe / marketing word (SHARING_WORDS) or a strong money signal. Unticking
+    (`set off`) never asks. A terms box (`consent_box`, read first) keeps ticking on its own: it never has a
+    sharing word, so only a price in its near text (a checkout's total) is let through there. Fails toward
+    asking (an oversized field asks too)."""
+    if target.role not in CONSENT_BOX_ROLES or state == "off":
+        return False
+    fields = [f for f in (target.label, target.near) if f]
+    if not fields:
+        return False
+    if any(len(f) > FIELD_CAP for f in fields):
+        return True
+    text = normalise(" ".join(fields))
+    return not set(_tokens(text)).isdisjoint(SHARING_WORDS) or strong_money(fields, text)
 
 
 def check(action: Action, resolver: Any) -> tuple[str, ...]:

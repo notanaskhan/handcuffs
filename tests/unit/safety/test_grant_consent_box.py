@@ -42,3 +42,41 @@ def test_a_consent_box_that_shares_pays_sends_or_grants_more_still_asks(label: s
 def test_the_same_words_on_a_button_still_ask(label: str) -> None:
     _, rules, _ = stage(tap(), Resolver(e1=button(label, role="AXButton")))
     assert GRANT in rules
+
+
+OPT_INS = [  # seam review M(g): no grant word, but data sharing, marketing or a price
+    ("Share my data with partners", None),
+    ("Sign me up for offers", None),
+    ("Email me updates and promotions", None),
+    ("Send me the newsletter", None),
+    ("Add travel insurance", "Travel insurance +$12.99"),
+    ("Priority boarding", "Add for £8"),
+]
+PLAIN = [  # ordinary boxes still tick without asking
+    ("Remember me", None),
+    ("Flexible dates", None),
+    ("Direct flights only", "Stops"),
+    ("I agree to the Terms and Conditions", "Order total $420"),  # a terms box on a checkout page
+]
+
+
+@pytest.mark.parametrize(("label", "near"), OPT_INS)
+@pytest.mark.parametrize("role", ["AXCheckBox", "AXSwitch"])
+def test_a_plain_opt_in_box_asks(label: str, near: str | None, role: str) -> None:
+    _, rules, reasons = stage(tap(), Resolver(e1=button(label, role=role, near=near)))
+    assert GRANT in rules and "grant:opt_in" in reasons
+
+
+@pytest.mark.parametrize(("label", "near"), PLAIN)
+def test_an_ordinary_box_never_asks(label: str, near: str | None) -> None:
+    _, rules, _ = stage(tap(), Resolver(e1=button(label, role="AXCheckBox", near=near)))
+    assert GRANT not in rules
+
+
+def test_unticking_an_opt_in_never_asks() -> None:
+    from hc.core.action import Verb
+    from unit.safety.grant_support import act
+
+    off = act(Verb.TAP, "e1", state="off")
+    _, rules, _ = stage(off, Resolver(e1=button("Share my data with partners", role="AXCheckBox")))
+    assert GRANT not in rules
