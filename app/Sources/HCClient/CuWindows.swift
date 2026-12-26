@@ -20,6 +20,10 @@ public struct CuWindows: Sendable {
     public var minimize: @Sendable (Int32) -> Bool
     /// Hides the app (reversible: its Dock icon or ⌘Tab shows it again).
     public var hide: @Sendable (Int32) -> Bool
+    /// fix-actions: how many of the app's windows read minimized (AXMinimized), or nil when unreadable.
+    public var minimizedCount: @Sendable (Int32) -> Int?
+    /// fix-actions: presses the focused window's own minimize button (AXPress, the act path's press seam).
+    public var pressMinimize: @Sendable (Int32) -> Bool
 
     public init(
         runningPid: @escaping @Sendable (String) -> Int32?, regularApps: @escaping @Sendable () -> [CuApp],
@@ -28,7 +32,9 @@ public struct CuWindows: Sendable {
         setFrame: @escaping @Sendable (Int32, CuRect) -> Bool,
         setFullScreen: @escaping @Sendable (Int32, Bool) -> Bool,
         minimize: @escaping @Sendable (Int32) -> Bool,
-        hide: @escaping @Sendable (Int32) -> Bool
+        hide: @escaping @Sendable (Int32) -> Bool,
+        minimizedCount: @escaping @Sendable (Int32) -> Int? = { _ in nil },
+        pressMinimize: @escaping @Sendable (Int32) -> Bool = { _ in false }
     ) {
         self.runningPid = runningPid
         self.regularApps = regularApps
@@ -38,6 +44,8 @@ public struct CuWindows: Sendable {
         self.setFullScreen = setFullScreen
         self.minimize = minimize
         self.hide = hide
+        self.minimizedCount = minimizedCount
+        self.pressMinimize = pressMinimize
     }
 
     /// No windows and no effects (every write refuses).

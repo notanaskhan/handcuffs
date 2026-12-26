@@ -45,6 +45,8 @@ public enum AXLink: Sendable, Equatable {
     /// `kAXFocusedWindowAttribute` of the app element. (The focused element is `AXBackend.focusedElement`, the
     /// one reader of `kAXFocusedUIElementAttribute`, fix-focus-flag.)
     case focusedWindow
+    /// fix-actions: `kAXMinimizeButtonAttribute` of a window (the window tool's second minimize route).
+    case minimizeButton
 }
 
 /// F057: the walk's read-only seam plus the press. Separate from `AXBackend` so the walk can never press.

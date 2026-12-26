@@ -22,10 +22,25 @@ enum CuWindowAX {
     static let timeout: Float = 0.25
     static let fullScreen = "AXFullScreen"
 
-    static var live: CuWindows {
+    /// `pressMinimize` is the act path's press seam (CuWiring): this file makes no perform call.
+    static func live(pressMinimize: @escaping @Sendable (Int32) -> Bool) -> CuWindows {
         CuWindows(
             runningPid: runningPid, regularApps: regularApps, window: state, displays: displays,
-            setFrame: setFrame, setFullScreen: setFullScreen, minimize: minimize, hide: hide)
+            setFrame: setFrame, setFullScreen: setFullScreen, minimize: minimize, hide: hide,
+            minimizedCount: minimizedCount, pressMinimize: pressMinimize)
+    }
+
+    /// fix-actions: how many of the app's windows (kAXWindowsAttribute, at most 64) read AXMinimized true.
+    static func minimizedCount(_ pid: Int32) -> Int? {
+        let app = AXUIElementCreateApplication(pid)
+        guard AXUIElementSetMessagingTimeout(app, timeout) == .success,
+            let list = copy(app, kAXWindowsAttribute), CFGetTypeID(list) == CFArrayGetTypeID()
+        else { return nil }
+        let windows = (list as! [AnyObject]).prefix(64)
+        return windows.reduce(0) { count, item in
+            guard CFGetTypeID(item) == AXUIElementGetTypeID() else { return count }
+            return count + ((copy(item as! AXUIElement, kAXMinimizedAttribute) as? Bool) == true ? 1 : 0)
+        }
     }
 
     static func runningPid(_ bundleID: String) -> Int32? {
@@ -63,9 +78,12 @@ enum CuWindowAX {
         else {
             return false
         }
+        // fix-actions: size, position, then size again (a size that doesn't fit where the window is gets clamped
+        // by the system before the move: "side by side" left a window at its old width)
+        let resize = { write(window, kAXSizeAttribute as CFString, extent) }
+        _ = resize()
         let moved = write(window, kAXPositionAttribute as CFString, position)
-        let sized = write(window, kAXSizeAttribute as CFString, extent)
-        return moved && sized
+        return moved && resize()
     }
 
     static func setFullScreen(_ pid: Int32, _ on: Bool) -> Bool {

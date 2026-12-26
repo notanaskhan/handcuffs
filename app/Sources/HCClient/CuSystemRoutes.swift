@@ -34,11 +34,10 @@ extension CuInput {
         if world.privateWindow(pid) { return .failure(.privateWindow) }
         if let refusal = waitForTypingPause(passed) { return .failure(refusal) }
         let windows = world.windows
-        let done: Bool
-        switch move {
-        case .fullScreen: done = windows.setFullScreen(pid, true)
-        case .exitFullScreen: done = windows.setFullScreen(pid, false)
-        case .minimize: done = windows.minimize(pid)
+        switch move {  // fix-actions: every move checks its effect (CuWindowVerify)
+        case .fullScreen: return fullScreenVerified(passed, pid: pid, on: true)
+        case .exitFullScreen: return fullScreenVerified(passed, pid: pid, on: false)
+        case .minimize: return minimizeVerified(passed, pid: pid)
         case .tileLeft, .tileRight, .otherDisplay:
             guard let state = windows.window(pid), state.fullScreen != true else { return .failure(.failed) }
             let displays = windows.displays()
@@ -47,11 +46,9 @@ extension CuInput {
                 ? CuWindowLayout.other(state.frame, displays)
                 : CuWindowLayout.tile(left: move == .tileLeft, state.frame, displays)
             guard let frame else { return .failure(.failed) }
-            if let refusal = held(passed) { return .failure(refusal) }
-            done = windows.setFrame(pid, frame)
+            return frameVerified(passed, pid: pid, frame)
         case .minimizeAll: return .failure(.unsupported)
         }
-        return done ? .success(()) : .failure(.failed)
     }
 
     /// The gate judged the front app: it must still be in front. Then every regular app but ours and the

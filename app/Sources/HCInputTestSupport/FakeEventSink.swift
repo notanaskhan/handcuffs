@@ -83,6 +83,15 @@ public final class FakeEventSink: EventSink, @unchecked Sendable {
         lock.withLock { mediaList.append(key) }
     }
 
+    private var modifierUps: [Modifier] = []
+
+    /// fix-actions: the chord modifiers released at the HID tap, in order.
+    public var releasedModifiers: [Modifier] { lock.withLock { modifierUps } }
+
+    public func postModifierUp(_ modifier: Modifier) throws {
+        lock.withLock { modifierUps.append(modifier) }
+    }
+
     /// Every call to `post`, including ones that threw.
     public var attempts: Int { lock.withLock { attemptCount } }
 

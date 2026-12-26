@@ -34,3 +34,24 @@ extension HCInputTests {
         #expect(InputMarker.value == 0x6863_6375_6666_7331)
     }
 }
+
+/// fix-actions: a chord modifier whose key-up was lost is released by the ledger, only when it chorded it.
+extension HCInputTests {
+    @Test func onlyAChordedModifierIsReleased() {
+        let rig = LedgerRig()
+        #expect(rig.ledger.releaseChordModifier(55) == .invalid)  // never chorded: the user's own Command
+        #expect(rig.ledger.chord(.spotlight, pid: pidA) == .posted)
+        #expect(rig.ledger.releaseChordModifier(56) == .invalid)  // Shift: never one of our chords
+        #expect(rig.ledger.releaseChordModifier(55) == .posted)
+        #expect(rig.sink.releasedModifiers == [.command])
+        #expect(rig.ledger.held.isEmpty && rig.sink.events.isEmpty)
+    }
+
+    @Test func noModifierReleaseAfterAStop() {
+        let rig = LedgerRig()
+        #expect(rig.ledger.chord(.spaceLeft, pid: pidA) == .posted)
+        rig.ledger.releaseAll()
+        #expect(rig.ledger.releaseChordModifier(59) == .sealed)
+        #expect(rig.sink.releasedModifiers.isEmpty)
+    }
+}

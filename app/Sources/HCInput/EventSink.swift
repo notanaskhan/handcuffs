@@ -11,6 +11,8 @@ public protocol EventSink: Sendable {
     func postChord(_ chord: SystemChord) throws
     /// sys-controls: one whole system media or volume key at the HID tap. Only `HeldLedger.media` calls it.
     func postMedia(_ key: MediaKey) throws
+    /// fix-actions: one marked modifier key-up at the HID tap. Only `HeldLedger.releaseChordModifier` calls it.
+    func postModifierUp(_ modifier: Modifier) throws
 }
 
 extension EventSink {
@@ -20,6 +22,8 @@ extension EventSink {
     public func postChord(_ chord: SystemChord) throws { throw EventSinkError.couldNotCreate }
     /// A sink that can't post a media key refuses (nothing is posted).
     public func postMedia(_ key: MediaKey) throws { throw EventSinkError.couldNotCreate }
+    /// A sink that can't post at the HID tap refuses (nothing is posted).
+    public func postModifierUp(_ modifier: Modifier) throws { throw EventSinkError.couldNotCreate }
 }
 
 public enum EventSinkError: Error, Equatable, Sendable {

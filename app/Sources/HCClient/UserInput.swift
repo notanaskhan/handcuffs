@@ -8,6 +8,32 @@ import CoreGraphics
 public enum UserInput {
     static let capsLock: CGKeyCode = 57
 
+    /// fix-actions: what is down, modifiers apart (Hands decides whether a lone modifier is stuck).
+    public static func state() -> HandsState {
+        var state = HandsState(pressed: false)
+        for code in 0..<CGKeyCode(128) where code != capsLock {
+            guard CGEventSource.keyState(.hidSystemState, key: code) else { continue }
+            if Hands.modifierCodes.contains(UInt16(code)) {
+                state.modifiers.append(UInt16(code))
+            } else {
+                state.pressed = true
+            }
+        }
+        for button in [CGMouseButton.left, .right, .center]
+        where CGEventSource.buttonState(.hidSystemState, button: button) {
+            state.pressed = true
+        }
+        return state
+    }
+
+    /// fix-actions: milliseconds since the last hardware input event of any kind (the act path's stand-in for
+    /// the stop tap's record). `CGEventSource.secondsSinceLastEventType(_:eventType:)` with kCGAnyInputEventType.
+    public static func msSinceInput() -> Int64? {
+        guard let any = CGEventType(rawValue: ~0) else { return nil }
+        let seconds = CGEventSource.secondsSinceLastEventType(.hidSystemState, eventType: any)
+        return seconds.isFinite && seconds >= 0 ? Int64(seconds * 1000) : nil
+    }
+
     public static func isDown() -> Bool {
         for code in 0..<CGKeyCode(128) where code != capsLock {
             if CGEventSource.keyState(.hidSystemState, key: code) { return true }

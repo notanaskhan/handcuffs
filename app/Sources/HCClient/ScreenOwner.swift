@@ -57,6 +57,12 @@ public final class ScreenOwner: @unchecked Sendable {
         return lock.withLock { lastInput.map { at - $0 < Self.yieldMs * 1_000_000 } ?? false }
     }
 
+    /// fix-actions (Hands): milliseconds since the user's own last input, or nil when none was seen.
+    public func msSinceInput() -> Int64? {
+        let at = now()
+        return lock.withLock { lastInput.map { max(0, (at - $0) / 1_000_000) } }
+    }
+
     public func typingPaused() -> Bool {
         let at = now()
         return lock.withLock { lastKey.map { at - $0 >= Self.typingPauseMs * 1_000_000 } ?? true }

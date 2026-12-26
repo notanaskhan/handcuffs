@@ -47,15 +47,17 @@ public final class HeldLedger: @unchecked Sendable {
         var pid: Int32
     }
 
-    private let sink: EventSink
+    let sink: EventSink
     private let processStart: @Sendable (Int32) -> ProcessStart
     private let clock: @Sendable () -> TimeInterval
-    private let isStopped: @Sendable () -> Bool
+    let isStopped: @Sendable () -> Bool
     private let journal: LedgerJournal
-    private let lock = NSLock()
+    let lock = NSLock()
     private var entries: [HeldEntry] = []
     private var stuck: Set<Slot> = []
     private var sealed = false
+    var isSealed: Bool { sealed }  // fix-actions: read under the lock (HeldLedger+Chords)
+    var chorded: Set<Modifier> = []  // fix-actions: the modifiers of chords posted (HeldLedger+Chords)
 
     public init(
         sink: EventSink, processStart: @escaping @Sendable (Int32) -> ProcessStart,
@@ -225,13 +227,10 @@ public final class HeldLedger: @unchecked Sendable {
         }
     }
 
-    /// One whole system chord (⌘Space, ⌃←, ⌃→; ADR 0076) or media key (ADR 0078) at the HID tap, nothing recorded
-    /// (down and up in one sink call); refused after a stop or with a modifier stuck on `pid`, like a down.
-    public func chord(_ chord: SystemChord, pid: Int32) -> PostResult {
-        whole(pid) { try sink.postChord(chord) }
-    }
+    /// One whole media key (ADR 0078) at the HID tap, nothing recorded (down and up in one sink call); refused
+    /// after a stop or with a modifier stuck on `pid`, like a down. Chords: HeldLedger+Chords.
     public func media(_ key: MediaKey, pid: Int32) -> PostResult { whole(pid) { try sink.postMedia(key) } }
-    private func whole(_ pid: Int32, _ post: () throws -> Void) -> PostResult {
+    func whole(_ pid: Int32, _ post: () throws -> Void) -> PostResult {
         lock.withLock {
             guard !sealed, !isStopped() else { return .sealed }
             if hasStuckModifier(pid) { return .stuck }

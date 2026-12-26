@@ -72,6 +72,7 @@ enum CuWiring {
         let reader = CuWindowReader(ax: presser, clock: { ProcessInfo.processInfo.systemUptime })
         let privates = PrivateWindowCache()
         let screen = parts.screen
+        let ledger = parts.ledger
         let nowNs: @Sendable () -> Int64 = { Int64(clamping: DispatchTime.now().uptimeNanoseconds) }
         var world = CuWorld(
             nowNs: { Int64(clamping: DispatchTime.now().uptimeNanoseconds) },
@@ -107,7 +108,8 @@ enum CuWiring {
                 return (try? editor.focusedElement(of: root)).flatMap { $0 }.map(read)
             },
             isOwn: { pid, bundle in own.contains(pid: pid, bundleID: bundle ?? "") },
-            userInputDown: { UserInput.isDown() }, secureInputOn: { RealSecureInput.isOn() },
+            userInputDown: { Self.handsDown(screen: screen, ledger: ledger) },
+            secureInputOn: { RealSecureInput.isOn() },
             sleepMs: { Thread.sleep(forTimeInterval: Double($0) / 1000) },
             pointer: { pointer.location() }, warp: { pointer.warp(to: $0) }, layout: RealKeyLayoutSource(),
             launcher: AppLauncher(
@@ -136,7 +138,8 @@ enum CuWiring {
                 reader.read(pid: app.pid).map {
                     CuWindowContext(title: $0.title, url: $0.address, controls: $0.controls)
                 }
-            }, windows: CuWindowAX.live, frontWindowFrame: { FileWiring.frontWindowFrame($0) },
+            }, windows: CuWindowAX.live(pressMinimize: { Self.pressMinimize(presser, $0) }),
+            frontWindowFrame: { FileWiring.frontWindowFrame($0) },
             visibleApps: { FileWiring.visibleApps() })
         let selfPID = ProcessInfo.processInfo.processIdentifier
         world.ownCover = { point in
@@ -175,6 +178,25 @@ enum CuWiring {
     }
 
     /// Role, subrole, label (title > description > help), the frame, and the ancestry facts (vision-p2).
+    /// fix-actions (Hands): a key or button the user holds; a modifier stuck with no input is left out, and
+    /// released when it is one of our own chord modifiers.
+    static func handsDown(screen: ScreenOwner, ledger: HeldLedger) -> Bool {
+        let state = UserInput.state()
+        let since = screen.msSinceInput()
+        for code in Hands.stuck(state, sinceInputMs: since) { ledger.releaseChordModifier(code) }
+        return Hands.busy(state, sinceInputMs: since)
+    }
+
+    /// fix-actions: the focused window's own minimize button, pressed through the act path's press seam.
+    static func pressMinimize(_ ax: RealAXPressBackend, _ pid: Int32) -> Bool {
+        let app = ax.application(pid: pid)
+        try? ax.setTimeout(app, seconds: Double(CuWindowAX.timeout))
+        guard let window = (try? ax.linked(app, .focusedWindow)).flatMap({ $0 }),
+            let button = (try? ax.linked(window, .minimizeButton)).flatMap({ $0 })
+        else { return false }
+        return ax.press(button, .press) == .success
+    }
+
     static func elementFacts(_ node: AXNode, _ ax: RealAXPressBackend) -> CuElement {
         try? ax.setTimeout(node, seconds: readTimeout)
         func text(_ attr: AXAttr) -> String? {

@@ -111,6 +111,7 @@ public struct RealAXPressBackend: AXPressBackend, Sendable {
             case .parent: kAXParentAttribute
             case .window: kAXWindowAttribute
             case .focusedWindow: kAXFocusedWindowAttribute
+            case .minimizeButton: kAXMinimizeButtonAttribute
             }
         var value: CFTypeRef?
         let error = AXUIElementCopyAttributeValue(try Self.element(node), name as CFString, &value)

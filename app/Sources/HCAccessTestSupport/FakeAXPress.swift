@@ -32,7 +32,7 @@ extension FakeAXBackend: AXPressBackend {
             let found =
                 switch link {
                 case .focusedWindow: focusedWindow
-                case .parent, .window: nil as Int?
+                case .parent, .window, .minimizeButton: nil as Int?
                 }
             return found.map(self.node)
         }
@@ -44,7 +44,7 @@ extension FakeAXBackend: AXPressBackend {
         switch link {
         case .parent: return parent(of: index).map(self.node)
         case .window: return root(of: index).map(self.node)
-        case .focusedWindow: return nil
+        case .focusedWindow, .minimizeButton: return nil
         }
     }
 

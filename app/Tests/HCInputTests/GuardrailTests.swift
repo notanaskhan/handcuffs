@@ -161,9 +161,12 @@ extension HCInputTests {
         // allowlist (`SystemChord`), and every chord is posted whole (down and up in one call).
         // sys-controls (ADR 0078): a fourth, for the system media and volume keys only (`postMedia`: one
         // NX_SUBTYPE_AUX_CONTROL_BUTTONS system-defined event pair from the closed `MediaKey` set, posted whole).
+        // fix-actions: a fifth, one marked key-up for a chord modifier whose up was lost (`postModifierUp`, only
+        // from HeldLedger.releaseChordModifier, only for a modifier the ledger chorded).
         for token in ["post(tap:", ".cghidEventTap"] {
-            #expect(code.components(separatedBy: token).count == 5, "exactly four \(token)")
+            #expect(code.components(separatedBy: token).count == 6, "exactly five \(token)")
         }
+        #expect(code.contains("publicfuncpostModifierUp(_modifier:Modifier)throws"))
         #expect(code.contains("publicfuncpostMedia(_key:MediaKey)throws"))
         #expect(code.contains("foreventinmedia{Self.mark(event)event.post(tap:.cghidEventTap)}"))
         #expect(code.components(separatedBy: "NSEvent.otherEvent(").count == 2)
@@ -172,7 +175,7 @@ extension HCInputTests {
         #expect(code.contains("publicfuncpostChord(_chord:SystemChord)throws"))
         // vision-p2: the event-source marker, set in exactly one place, on every posted event.
         #expect(code.components(separatedBy: "setIntegerValueField(.eventSourceUserData").count == 2)
-        #expect(code.components(separatedBy: "Self.mark(").count == 5)
+        #expect(code.components(separatedBy: "Self.mark(").count == 6)
     }
 
     @Test func inputImportsFoundationAndOnlyTheRealSinkImportsCoreGraphics() throws {

@@ -68,7 +68,12 @@ import Testing
     @Test func theRealWiringPassesTheRealProbe() throws {
         let source = try String(
             contentsOf: Self.sources.appending(path: "HCClient/ActWiring.swift"), encoding: .utf8)
-        #expect(source.contains("userInputDown: { UserInput.isDown() }"))
+        #expect(
+            source.contains(
+                "userInputDown: { Hands.busy(UserInput.state(), sinceInputMs: UserInput.msSinceInput()) }"))
+        let cu = try String(
+            contentsOf: Self.sources.appending(path: "HCClient/CuWiring.swift"), encoding: .utf8)
+        #expect(cu.contains("userInputDown: { Self.handsDown(screen: screen, ledger: ledger) }"))
         let probe = try String(
             contentsOf: Self.sources.appending(path: "HCClient/UserInput.swift"), encoding: .utf8)
         #expect(probe.contains("CGEventSource.keyState(.hidSystemState"))

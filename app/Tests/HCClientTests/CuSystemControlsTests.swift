@@ -30,6 +30,13 @@ final class FakeWindows: @unchecked Sendable {
     var minimized: [Int32] = []
     var hidden: [Int32] = []
     var onEffect: () -> Void = {}
+    /// fix-actions: what each route really does (the window tool now checks the effect)
+    var minimizedNow = 0
+    var minimizeWorks = true
+    var buttonWorks = true
+    var pressedButton = 0
+    var frameSticks = true
+    var fullScreenSticks = true
 
     var world: CuWindows {
         CuWindows(
@@ -38,19 +45,28 @@ final class FakeWindows: @unchecked Sendable {
             setFrame: { [self] pid, rect in
                 onEffect()
                 frames.append((pid, rect))
+                if frameSticks { state?.frame = rect }
                 return true
             },
             setFullScreen: { [self] pid, on in
                 fullScreens.append((pid, on))
+                if fullScreenSticks { state?.fullScreen = on }
                 return true
             },
             minimize: { [self] pid in
                 minimized.append(pid)
-                return true
+                if minimizeWorks { minimizedNow += 1 }
+                return true  // the AX write's own answer: success even when nothing happened
             },
             hide: { [self] pid in
                 onEffect()
                 hidden.append(pid)
+                return true
+            },
+            minimizedCount: { [self] _ in minimizedNow },
+            pressMinimize: { [self] _ in
+                pressedButton += 1
+                if buttonWorks { minimizedNow += 1 }
                 return true
             })
     }
@@ -124,6 +140,60 @@ struct CuSystemControlsTests {
         #expect(windows.fullScreens.map(\.1) == [true, false] && windows.minimized == [50])
         let moved = try #require(windows.frames.first?.1)
         #expect(moved.x >= 1512 && moved.x + moved.w <= 1512 + 1920 && moved.w == 800 && moved.h == 600)
+    }
+
+    // fix-actions (launch test 2026-12-26): "minimize Notes" said done while AXMinimized stayed false.
+    @Test func minimizeFallsBackToTheButtonThenCommandM() throws {
+        let (rig, windows) = rig()
+        windows.minimizeWorks = false
+        #expect((try? rig.run(try window(rig, "minimize")).get()) != nil)
+        #expect(windows.minimized == [50] && windows.pressedButton == 1 && windows.minimizedNow == 1)
+        #expect(rig.sink.events.isEmpty)  // the button did it: no ⌘M
+
+        let (keyed, still) = self.rig()
+        still.minimizeWorks = false
+        still.buttonWorks = false
+        keyed.sink.afterPost = { [still] event in
+            if case .key = event.input, event.down { still.minimizedNow += 1 }  // the app obeys ⌘M
+        }
+        #expect((try? keyed.run(try window(keyed, "minimize")).get()) != nil)
+        #expect(still.pressedButton == 1)
+        let downs = keyed.sink.events.filter(\.down).map(\.input)
+        #expect(downs.first == .modifier(.command) && downs.count == 2 && keyed.ledger.held.isEmpty)
+    }
+
+    @Test func aMinimizeThatNeverHappensIsReportedFailed() throws {
+        let (rig, windows) = rig()
+        windows.minimizeWorks = false
+        windows.buttonWorks = false
+        #expect(rig.run(try window(rig, "minimize")).failureValue == .failed)
+        #expect(windows.minimizedNow == 0 && windows.pressedButton == 1)
+        #expect(rig.ledger.held.isEmpty)
+    }
+
+    @Test func aTileTheAppDoesNotTakeIsTriedTwiceThenFailed() throws {
+        let (rig, windows) = rig()
+        windows.frameSticks = false
+        #expect(rig.run(try window(rig, "tile_left")).failureValue == .failed)
+        #expect(windows.frames.count == 2)
+        #expect(windows.state?.frame == CuRect(x: 100, y: 100, w: 800, h: 600))
+    }
+
+    @Test func aTileWithinTheToleranceIsDone() {
+        let want = CuRect(x: 0, y: 25, w: 756, h: 957)
+        #expect(CuInput.matches(CuRect(x: 2, y: 25, w: 750, h: 950), want))
+        #expect(!CuInput.matches(CuRect(x: 57, y: 25, w: 900, h: 957), want))  // the launch test's overlap
+    }
+
+    @Test func fullScreenThatDoesNotStickTriesTheShortcutThenFails() throws {
+        let (rig, windows) = rig()
+        windows.fullScreenSticks = false
+        #expect(rig.run(try window(rig, "full_screen")).failureValue == .failed)
+        #expect(windows.fullScreens.map(\.1) == [true])
+        #expect(
+            rig.sink.events.filter(\.down).map(\.input).prefix(2) == [
+                .modifier(.command), .modifier(.control),
+            ])
     }
 
     @Test func aWindowStepOnAnAppThatIsNotRunningIsRefused() throws {

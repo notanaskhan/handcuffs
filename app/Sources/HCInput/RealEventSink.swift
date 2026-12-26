@@ -109,6 +109,18 @@ public struct RealEventSink: EventSink {
         }
     }
 
+    /// fix-actions: one marked key-up for a chord modifier whose up was lost (HeldLedger+Chords), at the HID tap
+    /// where the chord was posted.
+    public func postModifierUp(_ modifier: Modifier) throws {
+        guard
+            let event = CGEvent(
+                keyboardEventSource: nil, virtualKey: CGKeyCode(modifier.keycode), keyDown: false)
+        else { throw EventSinkError.couldNotCreate }
+        event.flags = []
+        Self.mark(event)
+        event.post(tap: .cghidEventTap)
+    }
+
     /// sys-controls (ADR 0078): one system media or volume key (only the six `MediaKey` cases) at the HID tap, where
     /// the system's media and volume handling reads it: an aux-control system-defined key down, then key up, both
     /// built before the first is posted. Docs (checked 2026-12-24):
