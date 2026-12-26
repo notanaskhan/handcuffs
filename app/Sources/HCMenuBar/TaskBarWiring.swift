@@ -66,6 +66,7 @@ final class TaskBarWiring: NSObject, NSWindowDelegate {
 
     func snapshot(_ snapshot: SessionHost.Snapshot) {
         model.snapshot(snapshot)
+        driver.perform(model.flushQueued())  // fix-actions: a task typed while starting goes once ready
         driver.perform(model.yieldKey(isKey: renderer.panel.isKeyWindow))  // F120: Live acting → not key
         render()
     }

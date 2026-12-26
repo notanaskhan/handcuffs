@@ -131,7 +131,9 @@ public final class PTTModel: @unchecked Sendable {
         self.mic = mic
         self.scheduler = scheduler
         self.perform = perform
-        bar.voiceActive = { [weak self] in self.map { $0.phase != .idle || $0.handsFree } ?? false }
+        // fix-actions: between utterances in listening mode a typed task goes (it was refused "Already listening."
+        // for as long as listening stayed on); an open utterance still refuses it (R11a)
+        bar.voiceActive = { [weak self] in self.map { $0.phase != .idle } ?? false }
         bar.onClose = { [weak self] in self?.barClosed() ?? [] }
     }
 

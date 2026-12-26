@@ -84,6 +84,12 @@ public final class TaskBarModel {
     var onClose: (() -> [Effect])?
     /// F185: the last replacement (the replaced pending task, the new id), so a refused send can undo it.
     private var replacedBy: (SubmitRule.Pending, String)?
+    /// fix-actions: the app the last task went to (a bar opened over handcuffs or a denied app falls back to it).
+    public private(set) var lastSent: TaskApp?
+    /// fix-actions: a task submitted while the brain was starting, sent once it is ready (the first click no
+    /// longer just says "Starting…" and drops it).
+    public private(set) var queued: String?
+    private var picked = false
 
     public init(workspace: TaskWorkspace, ids: TaskIDSource, selfIDs: Set<String>) {
         self.workspace = workspace
@@ -97,8 +103,9 @@ public final class TaskBarModel {
     public func open(captured: TaskApp?) -> [Effect] {
         guard !isOpen else { return keyAllowed ? [.focus] : [] }
         isOpen = true
+        picked = false
         notice = keyAllowed ? nil : AppText.liveActingBar
-        target = TaskTarget.capture(captured, selfIDs: selfIDs)
+        target = TaskTarget.capture(captured, selfIDs: selfIDs) ?? usableLast
         targets = TaskTarget.choices(workspace.running(), selfIDs: selfIDs)
         if let target, !targets.contains(target) { targets.insert(target, at: 0) }
         return keyAllowed ? [.show] : [.showPassive]
@@ -108,7 +115,7 @@ public final class TaskBarModel {
     /// while listening). An open bar keeps its target (it is never recaptured while open).
     func prepareVoice(captured: TaskApp?) {
         guard !isOpen else { return }
-        target = TaskTarget.capture(captured, selfIDs: selfIDs)
+        target = TaskTarget.capture(captured, selfIDs: selfIDs) ?? usableLast
         targets = TaskTarget.choices(workspace.running(), selfIDs: selfIDs)
         if let target, !targets.contains(target) { targets.insert(target, at: 0) }
     }
@@ -154,6 +161,7 @@ public final class TaskBarModel {
 
     public func chooseTarget(_ index: Int) {
         target = targets.indices.contains(index) ? targets[index] : nil
+        picked = true  // the user's own choice: never swapped for another app at submit
     }
 
     /// Refills the field; never submits.
@@ -184,6 +192,25 @@ public final class TaskBarModel {
         return submit(text: field, follows: follows)
     }
 
+    /// fix-actions: the last task's app while it may still be a target (else nil).
+    var usableLast: TaskApp? {
+        lastSent.flatMap { TaskTarget.refusal($0, selfIDs: selfIDs, workspace: workspace) == nil ? $0 : nil }
+    }
+
+    /// fix-actions: the brain is ready again: a task queued while it was starting goes out now.
+    public func flushQueued() -> [Effect] {
+        guard let text = queued else { return [] }
+        switch phase {
+        case .ready, .working:
+            queued = nil
+            return submit(text: text)
+        case .starting: return []
+        default:
+            queued = nil
+            return []
+        }
+    }
+
     /// Whether the current target may get a task now (the full rule, as at submit).
     var targetUsable: Bool { TaskTarget.refusal(target, selfIDs: selfIDs, workspace: workspace) == nil }
 
@@ -192,7 +219,16 @@ public final class TaskBarModel {
         let decided = decision
         if case .refuse(let line) = decided {
             notice = line
+            if phase == .starting, follows == nil, case .ok(let cleaned) = TaskInput.check(raw) {
+                queued = cleaned  // fix-actions: sent by `flushQueued` once the brain is ready
+                notice = AppText.queuedUntilReady
+            }
             return []
+        }
+        // fix-actions: opened over handcuffs or a denied app: the front app now, else the last task's app
+        if target == nil, !picked {
+            target = TaskTarget.capture(workspace.frontmost(), selfIDs: selfIDs) ?? usableLast
+            if let target, !targets.contains(target) { targets.insert(target, at: 0) }
         }
         let text: String
         switch TaskInput.check(raw) {
@@ -242,6 +278,7 @@ public final class TaskBarModel {
             replacedBy = nil
         }
         pending = SubmitRule.Pending(id: id)
+        lastSent = target
         lines = []
         notice = nil
         field = ""

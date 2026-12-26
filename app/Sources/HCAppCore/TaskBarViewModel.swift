@@ -36,12 +36,12 @@ public struct TaskBarViewModel: Sendable, Equatable {
         modeLine = model.mode == .live ? AppText.liveLine : AppText.rehearsalLine
         submitTitle = model.decision == .replace ? AppText.stopAndSend : AppText.submit
         switch model.decision {
-        case .send:
-            submitEnabled = model.target != nil
-            reason = model.target == nil ? AppText.noTarget : nil
+        case .send:  // fix-actions: with no target the last task's app is used, while it still may be one
+            submitEnabled = model.target != nil || model.usableLast != nil
+            reason = model.target == nil && model.usableLast == nil ? AppText.noTarget : nil
         case .replace:  // F185: disclosed on the button and in the reason line
-            submitEnabled = model.target != nil
-            reason = model.target == nil ? AppText.noTarget : AppText.replaceHint
+            submitEnabled = model.target != nil || model.usableLast != nil
+            reason = model.target == nil && model.usableLast == nil ? AppText.noTarget : AppText.replaceHint
         case .refuse(let line):
             submitEnabled = false
             reason = line
