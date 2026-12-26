@@ -317,3 +317,28 @@
   releases there; a slider thumb drag checks its release point the same way. A slider's value is also the
   gate's `item` ("$500" on a tip slider asks). Live re-check: the three drags, the slider, the hover menu and
   the canvas click still right (drags 620-690 ms).
+- 2026-12-26, Release 3 item 4 (branch r3-remove-old): inventory of the old way of reading and clicking.
+  - **Old planner path** (`acting = "ax"`): `run_once._turn` -> `observe` (client full tree walk: HCAccess
+    Walker*, ObservationRows, ObserveService) -> ElementTable -> `hc.prompts.planner` -> line grammar
+    (`hc.lang`: tap / put / pick on element refs) -> `act` (ActChecks re-walks the whole tree before every act,
+    then ActExecutor: ClickLadder AXPress / ancestor AXPress / row select / AXShowMenu / pointer, FocusFirst,
+    TextType / TextSet / TextInsert / TextRestore, ReadBack ladder at 0 / 8 / 55 ms) -> step_check fingerprint
+    re-plans, tap_fallback, input_front, retarget, verify_step settle, AX undo (`hc run` only). Brain ~950 LOC
+    AX-only by imports plus ~4k LOC of AX branches inside shared session files; client ~5k LOC (HCAccess walk
+    and read-back ~1.4k, HCClient Act* / Text* / ClickLadder / PointerClick / ObserveService ~3.6k); tests
+    ~37k lines brain (lang, prompts, most of unit/session, 36 e2e files, redteam via `parse_line`) and ~10k
+    lines Swift (HCAccessTests, Act* / Text* / Probe* in HCClientTests); protocol `observe`, `observation`,
+    `act`, `act_result` + 114 fixtures.
+  - **Still reachable before this branch, and from where:** every task whose routing has no `acting` line,
+    which is every app install (RoutingRender writes provider + model only; the default was "ax"); every
+    non-Anthropic provider (vision is refused for them); Private mode (run_once forces AX: CuScreen refuses
+    capture in Private mode, no per-app filter yet); `hc run` and `hc observe` by default; all e2e tests and
+    `make bench` (FakeProvider line scripts). Only a hand-edited `acting = "vision"` (the human's Mac) ran the
+    engine, and the app's next model-setup Save drops it.
+  - **AXPress on web content:** only the old `act tap` (ClickLadder rungs 1, 2, 4 have no web check). The map
+    path AX-presses only native controls and menu-bar items; the vision path never presses.
+  - **Not old engine, kept:** HCBridge (the brain <-> client socket, not a browser bridge; the browser bridge
+    lives only on branch `browser-bridge`), Fingerprint / HitAncestry / WalkFrame / AXRoles (the vision hit
+    test), RealAXPressBackend (the cu path's AX reader, the map's native press), LiveHandler arm + ArmTag +
+    ActPath.heartbeat's sleep-gap check (every path's Live arming), ObserveService's Private latch, ClientExit
+    and queue (apps, task cancel, AX flag lease).
