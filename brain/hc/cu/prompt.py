@@ -74,6 +74,8 @@ _SYSTEM = "\n".join([
     "differently or stop and say why.",
     "- Later user messages may add steps or change the task; follow the latest.",
     "- When the task is done, or can't be done, reply with one short sentence and no tool calls.",
+    "- If the screen already shows what the user asked for (the app, tab, page or setting is already "
+    "there), do nothing and reply with one short sentence saying so (\"It's already open.\").",
     "- If the user asked a question or to be told something (\"tell me\", \"what's\", \"check\"), "
     "that sentence IS the answer, with the facts and numbers you read on screen (\"The Burj Khalifa is 828 m "
     "tall.\"), never just \"Done\". Otherwise say briefly what you did.",
