@@ -4860,7 +4860,8 @@
             "set",
             "slide",
             "hover",
-            "drag"
+            "drag",
+            "append"
           ]
         },
         "expected": {

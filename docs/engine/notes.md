@@ -392,3 +392,33 @@
   - M(g) a plain opt-in checkbox / switch with no grant word asks when its label or near text has a sharing /
     subscribe / marketing word or a price (`grant.opt_in_box`; unticking never asks; a terms box keeps ticking
     on its own when only a checkout total sits beside it).
+- 2026-12-26, editing and compound fills (branch fix-editing, protocol v1.32), from the launch test (appending
+  failed 5/5, a flight-form fill gave up twice).
+  - **Root cause, appending:** a click into a note body or a text area changes only the caret. The vision
+    loop's "did anything change" snapshot (`CuSnapshot`, ADR 0082) hashed roles, labels, frames and counts,
+    so `changed: false` -> `state.unchanged` -> no progress, "the screen did not change" to the model, and
+    the task ended `no_progress` / `could_not` ("I pressed the key but nothing changed" after cmd+Down). The
+    map verifier likewise dropped the focus landing on the clicked element itself, so `press` into a field
+    was `noEffect`. Fix: the snapshot also carries the focused element's selected range and character count
+    (never text; nil for a secure field), and the map verifier counts the focus landing on, or the caret
+    moving in, a text target as `focus` (a button's focus still isn't). Live: a click into a text area went
+    `noEffect` -> `confirmed` (focus) in ~110 ms, Chrome and TextEdit.
+  - **v1.32 `append`** (`type_into` with `at_end`, `new_line`): focus, cmd+Down until the caret reads at the
+    end (3 tries, else `failed`: never typed mid-text), shift+Return for one leading "\n" (text areas only),
+    type with no select-all, then read back: the count grew by the text and the caret is at the new end (and
+    a value under 4000 characters ends with it). Gate: `put` at `end`, member `map.append` = typing; a line
+    break is judged like any typed line break (may ask outside editors: unchanged rule). Live
+    (`PAGE=editing.html tools/engine_smoke.sh`, separate Chrome; a self-made TextEdit doc closed unsaved):
+    one-line field, text area, content-editable box and TextEdit body 5/5 + 3/3 `confirmed`, 87-380 ms.
+  - **Root cause, forms:** the planner's `choose` on From left its suggestion list showing (security review:
+    the brain presses options) and got "press the option yourself"; it went on to `choose` To instead. The
+    list lay over To and Chromium's stale hit test let the click through: it landed on the list ("Dubai
+    (DXB)" chosen into From), focus never reached To, `failed`. Reproduced live on forms.html. Fix: the
+    planner's `choose` now presses the matching shown option itself (hc.cu.form_options, its own gated step;
+    the planner's map ids are kept). The 153 ms give-up was the fill parser: "fill in this flight form:"
+    made "flight form" a field. Fill now takes "<words> form", drops "Don't ..." sentences, cuts "from Dubai
+    DXB to London Heathrow" at the next exact field name once a value came before it, takes the value said
+    first ("Business cabin", "window seat") and "tick / untick X". A multi-word value that lists nothing
+    ("Dubai DXB") is retried with its first word in a field that says it has a list, and an option holding
+    every word said matches. Live: both launch wordings fill all five fields right (3.9-6.8 s); forms.html
+    13/13 still right.

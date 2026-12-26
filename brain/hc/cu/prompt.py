@@ -52,6 +52,10 @@ _SYSTEM = "\n".join([
     "- On a web page or in an app with many controls, call `map` and act by id with `press` or `type_into` "
     "(real clicks, checked for an effect); fall back to clicking the screenshot when the map lacks the "
     "target or says nothing changed.",
+    "- To add to text already there (append, add a line or sentence at the end of a note, document or "
+    "field): `type_into` with `at_end: true` (`new_line: true` for a new line); never select it all. By "
+    "screenshot: click into the text, key cmd+down (the caret goes to the end), then type. A click that only "
+    "puts the caret in text is a step done, not a failure.",
     "- Do several sure actions in one reply (for example click a field, paste, press Return), then take a "
     "screenshot when you need to see the result.",
     "- Prefer keyboard shortcuts: cmd+l focuses a browser's address bar, cmd+t opens a tab, cmd+w closes "

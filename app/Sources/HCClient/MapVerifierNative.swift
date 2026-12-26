@@ -36,6 +36,7 @@ extension MapVerifier {
             )
             return windowFacts(facts, snap, window: window, windowRead: windowRead)
         }
+        caret(&facts, target.node, t)
         if t.status == .ok, !t.secure, let role = t.role {
             if let text, MapRoles.text.contains(role), let v = ax.value(target.node, max: 4000) {
                 facts.hasText = v.localizedCaseInsensitiveContains(text)

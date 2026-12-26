@@ -27,7 +27,17 @@ enum MapForms {
         let words = l.split(whereSeparator: { !$0.isLetter && !$0.isNumber }).map(String.init)
         if words.contains(v) || (v.count >= 4 && l.contains(v)) { return 1 }
         let joined = " " + words.joined(separator: " ") + " "
-        return joined.contains(" " + v + " ") ? 1 : 0
+        if joined.contains(" " + v + " ") { return 1 }
+        // every word said is a word of the name ("Dubai DXB" -> "Dubai (DXB)")
+        let said = v.split(whereSeparator: { !$0.isLetter && !$0.isNumber }).map(String.init)
+        return said.count > 1 && said.allSatisfy(words.contains) ? 1 : 0
+    }
+
+    /// The value's first word when it has more than one (a list's query), else nil.
+    static func firstWord(_ value: String) -> String? {
+        let words = value.split(whereSeparator: \.isWhitespace)
+        guard words.count > 1, let first = words.first, first.count >= 2 else { return nil }
+        return String(first)
     }
 
     /// Whether `text` holds `part` (folded), e.g. a control now showing the chosen option.

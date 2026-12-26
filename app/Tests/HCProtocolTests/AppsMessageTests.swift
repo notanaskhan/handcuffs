@@ -61,7 +61,7 @@ import Testing
     }
 
     @Test func minorIsTwelve() {
-        #expect(ProtocolVersion.minor == 31)  // v1.31 (map element subrole) moved it on
+        #expect(ProtocolVersion.minor == 32)  // v1.32 (map append) moved it on
     }
 
     @Test func worstCaseMessageUnderFrameCap() throws {

@@ -45,7 +45,7 @@ struct MapActor {
         guard let pid = passed.pid else { return blocked(.wrongApp) }
         var route: MapRoute =
             switch args.kind {
-            case .type: .type
+            case .type, .append: .type
             case .key, .slide: .keys
             case .drag: .drag
             default: .click
@@ -61,7 +61,7 @@ struct MapActor {
         let judged = args.judged
         guard same(el.node, judged) else { return blocked(.stale, route: route) }
         if !el.enabled { return blocked(.disabled, route: route) }
-        if args.kind == .type, el.isSensitive || world.secureInputOn() {
+        if args.kind == .type || args.kind == .append, el.isSensitive || world.secureInputOn() {
             return blocked(.secureField, route: route)
         }
         guard world.frontApp()?.pid == pid else { return blocked(.stale, route: route) }
@@ -73,6 +73,9 @@ struct MapActor {
         if args.kind == .slide {  // v1.30 sliders: their own verification (the value)
             if el.isSensitive { return blocked(.secureField, route: route) }
             return slid(passed.body.args.text, el, judged, snap, passed, pid, timings)
+        }
+        if args.kind == .append {  // v1.32: its own caret check and read-back (MapAppend)
+            return append(passed.body.args.text, el, judged, snap, passed, pid, timings)
         }
         if args.kind == .drag, args.drop == nil { return blocked(.unsupported, route: route) }
         let text = args.kind == .type ? passed.body.args.text : nil
@@ -94,7 +97,7 @@ struct MapActor {
                 ?? keyOn(el, judged, passed.body.args.text, passed, pid)
         case .hover: acted = hover(el, judged, snap, passed, pid, &timings)  // v1.30
         case .drag: acted = drag(el, judged, snap, passed, pid, args, &timings)
-        case .choose, .set, .slide: acted = .unsupported  // handled by `form` / `slid` above
+        case .choose, .set, .slide, .append: acted = .unsupported  // handled by `form` / `slid` / `append`
         }
         timings.actMs = max(0, nowMs() - t1 - timings.checkMs)
         if let acted { return Self.ended(acted, route, timings) }
@@ -286,17 +289,19 @@ struct MapActor {
         return false
     }
 
-    /// Select all, then the text as Unicode key events of at most 16 UTF-16 units, never splitting a character;
-    /// modifiers clear on each event (the ledger's flags for this pid). A line break is never typed (Return is
-    /// a `key` step, judged by the gate).
+    /// Select all (unless `replace` is false: v1.32 `append` types at the caret), then the text as Unicode
+    /// key events of at most 16 UTF-16 units, never splitting a character; modifiers clear on each event (the
+    /// ledger's flags for this pid). A line break is never typed (Return is a `key` step, judged by the gate).
     func type(
         _ text: String?, _ el: MapElement, _ judged: MapJudged, _ passed: CuChecks.Passed, _ pid: Int32,
-        oneByOne: Bool = false
+        oneByOne: Bool = false, replace: Bool = true
     ) -> InputReason? {
         guard let text, !text.isEmpty, !text.contains(where: \.isNewline) else { return .unsupported }
         if world.secureInputOn() { return .secureField }
         if let refusal = still(el, judged, pid) { return refusal }
-        if MapRoles.text.contains(el.role), let refusal = selectAll(el, passed, pid) { return refusal }
+        if replace, MapRoles.text.contains(el.role), let refusal = selectAll(el, passed, pid) {
+            return refusal
+        }
         // a field with suggestions gets one character per event (§ 10.5 typing 5: its list follows each key)
         let chunks = oneByOne ? text.map { Array(String($0).utf16) } : Self.chunks(text)
         for chunk in chunks {

@@ -26,8 +26,20 @@ enum CuChangeWiring {
             count += inner.count
         }
         return CuSnapshot(
-            front: front, title: outer.title, focus: focus?.hashValue, count: count, digest: hasher.finalize()
-        )
+            front: front, title: outer.title, focus: focus?.hashValue, count: count,
+            digest: hasher.finalize(),
+            caret: caret(pid: pid))
+    }
+
+    /// The focused element's selected range and character count (`CuSnapshot.caret`); never a secure one.
+    static func caret(pid: Int32) -> String? {
+        let ax = CuIdentityWiring.front
+        guard let node = ax.focused(ax.application(pid: pid)) else { return nil }
+        let r = ax.read(node)
+        guard r.status == .ok, !r.secure,
+            let range = ax.attribute(node, "AXSelectedTextRange", max: 40)
+        else { return nil }
+        return range + "/" + (ax.attribute(node, "AXNumberOfCharacters", max: 12) ?? "")
     }
 
     /// Hashes the first `CuChange.nodes` elements under `root`; nil when over budget or nothing was read.
