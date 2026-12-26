@@ -34,6 +34,11 @@ def label_read(target: Any) -> bool:
     return role in LABEL_READ_ROLES or subrole in LABEL_READ_SUBROLES
 
 
+def toggle_button(target: Any) -> bool:
+    """A toggle button (AXCheckBox / AXToggle: an aria-pressed or native toggle button) is a button."""
+    return getattr(target, "subrole", None) in BUTTON_SUBROLES
+
+
 def entry_control(target: Any) -> bool:
     """Whether a click on this element only fills in or selects (see above); False when unsure."""
     role, subrole = getattr(target, "role", None), getattr(target, "subrole", None)

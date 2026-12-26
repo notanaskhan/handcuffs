@@ -35,6 +35,7 @@ PLUMBING = {
     "safety/intent.py",
     "wire/cu.py",
     "cu/view.py",
+    "cu/map_view.py",  # v1.31 (seam review M(c)): map element subrole -> TargetInfo, carried only
 }  # vision-core: hit facts -> TargetInfo (carried, never decided on)
 FACTS = {"subrole", "in_web", "window_default_button", "in_search", "in_toolbar", "autocomplete"}  # ADR 0072
 FIX = "Fix: decide on subrole/in_web only in hc/safety/search_return.py (F186, contract § 5)."

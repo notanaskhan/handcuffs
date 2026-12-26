@@ -15,7 +15,7 @@ from hc.core.clock import FakeClock
 from hc.core.ids import AgentId, TurnId
 from hc.core.redact import scrub_text
 from hc.core.refs import AppRef
-from hc.cu import calls
+from hc.cu import denied
 from hc.cu.client import CuClient
 from hc.cu.prewarm import Prewarm
 from hc.engine import pick, vision
@@ -212,7 +212,7 @@ def test_a_typed_secret_denial_tells_the_user_to_enter_it(rule: str) -> None:
     action = Action(id=ActionId.new(), agent=AGENT, app=NOTES, verb=Verb.TAP, target="e1", turn=TURN,
                     line_no=1)  # fmt: skip
     decision = GateDecision("dec_1", action.id, AGENT, NOTES, Mode.LIVE, Outcome.DENY, None, (rule,), (), 0.0)
-    assert calls._denied(Dispatched(decision=decision, event="denied")) == withheld.REFUSAL
+    assert denied.text(Dispatched(decision=decision, event="denied")) == withheld.REFUSAL
 
 
 @pytest.mark.asyncio

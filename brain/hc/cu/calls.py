@@ -11,7 +11,6 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from hc.act.dispatcher import Dispatched
-from hc.core import withheld
 from hc.core.action import Action, Verb
 from hc.core.browsers import is_browser
 from hc.core.ids import ActionId
@@ -31,6 +30,8 @@ from hc.cu import (
 )
 from hc.cu.actions import NO_POINT, TOOLSET, CuAction, parse
 from hc.cu.client import CuClient
+from hc.cu.denied import SECURE
+from hc.cu.denied import text as _denied
 from hc.cu.errors import CuParseError
 from hc.cu.map_view import NO_SHOT
 from hc.cu.parts import carries_fence as _carries_fence
@@ -50,7 +51,7 @@ REASONS = {
     "covered": "Error: another app's window is on top at that point; nothing was clicked. Take a screenshot.",
     "user_active": "Paused: the user is using the Mac.",
     "busy": "Paused: the user is using the Mac.",
-    "secure_field": "Not allowed: that is a password or secure field; the user must do it.",
+    "secure_field": SECURE,
     "private_mode": "Not allowed: Private mode.",
     "denied_app": "Not allowed: that app is off limits; tell the user.",
     "unsupported": "Error: that action isn't supported here.",
@@ -59,10 +60,7 @@ REASONS = {
     "touched. Stop and tell the user.",
     **files_run.REASONS,  # file-tools (ADR 0079)
 }
-NO_ELEMENT = ("Not allowed: nothing readable is at that point or has the keyboard focus, so it can't be "
-              "checked. Click into a window or a field first, or use another way.")  # fmt: skip
 NO_BROWSER = "Error: no browser is in front; give open_url the name of an installed browser as its app."
-WONT_TYPE = frozenset({"deny.credential", "deny.payment_step"})  # typed secrets, card fields (withheld)
 OPENS = frozenset({"launch", "open_url", "window"})  # nothing to hit-test: hard-deny resolves the app
 USER_ACTIVE = frozenset({"user_active", "busy"})
 OWN_SWITCH = ("The front app changed after the app you just opened came forward; nothing was done. Look at "
@@ -96,9 +94,9 @@ class State:
     gate_ms: int = 0  # ADR 0077: time in Session.submit for posting steps (a card's wait not included)
     unchanged: str | None = None  # ADR 0082: the last posted step's member when it changed nothing
     map: Any = None  # v1.25: the latest live map (MapResultBody) the model was shown
-    pressed: tuple[str, str, str] | None = None  # seam review M(d): a reflex / vision press handed over
-    # unconfirmed: (what: page text "<role> <label>" or the user's name for it; how: map | point;
-    # the outcome: uncertain | no_effect), for the planner's first turn
+    pressed: tuple[str, str, str] | None = (
+        None  # seam review M(d): (what, map | point, outcome) for the planner
+    )
 
 
 def _err(tool_id: str, toolset: str | None, text: str) -> CuResult:
@@ -388,20 +386,3 @@ def _with_point(cu: CuAction, point: tuple[int, int]) -> CuAction:
     from dataclasses import replace
 
     return replace(cu, point=point)
-
-
-def _denied(done: Dispatched, *, unread: bool = False) -> str | None:
-    """Fixed text for a denial. `unread`: the hit-test found no element (the policy's no_element row)."""
-    if done.event != "denied":
-        return None
-    rules = done.decision.rule_ids if done.decision is not None else ()
-    rule = rules[0] if rules else "gate.denied"
-    if unread and rule == "deny.secure_field":
-        return NO_ELEMENT
-    if rule in WONT_TYPE:  # plan.md § 9: a card, code or password is the user's to enter
-        return withheld.REFUSAL
-    if rule.startswith("deny.secure") or "credential" in rule:
-        return REASONS["secure_field"]
-    if rule == "deny.stopped" or rule.endswith("stopped"):
-        return "Stopped by the user."
-    return f"Not allowed here ({rule}). Do it another way, or stop and tell the user."

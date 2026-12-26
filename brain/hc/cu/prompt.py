@@ -6,6 +6,7 @@ browser, the focused element, up to 25 visible labelled controls at their shot p
 CONTEXT_MAX characters before fencing so one busy window can't flood the prompt."""
 
 import dataclasses
+from typing import Any
 
 from hc.core import withheld
 from hc.core.printable import safe_text
@@ -133,3 +134,23 @@ def withhold(content: CuContent) -> CuContent:
     if text == content.text and results == content.results:
         return content
     return dataclasses.replace(content, text=text, results=results)
+
+
+def said_note(note: str | None) -> str | None:
+    """The user's added words with spoken secrets withheld and, when any were, the note saying so."""
+    if not note or not withheld.has(note):
+        return note
+    return f"{withheld.scrub(note)}\n\n{withheld.NOTE}"
+
+
+def pressed_note(state: Any, tag: str) -> str | None:
+    """Seam review M(d): a reflex or vision press already ran and handed over unconfirmed (`State.pressed`):
+    say so once, what was pressed fenced as screen data, so the planner looks before pressing it again."""
+    got, state.pressed = state.pressed, None
+    if got is None:
+        return None
+    what, how, outcome = got
+    seen = "the outcome was uncertain" if outcome == "uncertain" else "it had no visible effect"
+    where = "on the page" if how == "map" else "at the point found for it in a screenshot"
+    return (f"Before this screenshot I already pressed this once {where}; {seen}. Look at the screenshot "
+            "before pressing it again:\n" + fence("screen", what[:160], tag=tag))  # fmt: skip

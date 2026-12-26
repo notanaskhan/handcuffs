@@ -36,7 +36,7 @@ from typing import Any
 from hc.core.action import Action, Verb
 from hc.core.fold import skeleton
 from hc.core.match import FIELD_CAP, normalise
-from hc.safety.entry import BUTTON_SUBROLES
+from hc.safety.entry import toggle_button
 from hc.safety.intent import EDITABLE_ROLES, LINE_BREAKS, TargetInfo, is_named, lookup, normalise_combo
 from hc.safety.label_words import strong_money, unfamiliar
 from hc.safety.name_floor import BIDI_CONTROLS, COMBO_MAX, split_words
@@ -305,63 +305,23 @@ def _check(action: Action, resolver: Any) -> list[str]:
 # and with no pay, send or data-sharing word in its label or near text; never in a system prompt process.
 CONSENT_BOX_ROLES = frozenset({"AXCheckBox", "AXSwitch"})
 CONSENT_GRANTS = frozenset({"accept", "agree", "consent", "acknowledge"})
-CONSENT_CUE_WORDS = frozenset(
-    {
-        "terms",
-        "conditions",
-        "policy",
-        "privacy",
-        "agree",
-        "accept",
-        "consent",
-        "acknowledge",
-        "eula",
-        "license",
-        "licence",
-        "rules",
-        "agreement",
-        "read",
-    }
-)
-SHARING_WORDS = frozenset(
-    {
-        "share",
-        "sharing",
-        "sell",
-        "selling",
-        "marketing",
-        "newsletter",
-        "newsletters",
-        "subscribe",
-        "subscription",
-        "partner",
-        "partners",
-        "third",
-        "offers",
-        "promotions",
-        "promotional",
-        "emails",
-        "sms",
-        "texts",
-        "tracking",
-        "personalised",
-        "personalized",
-        "advertising",
-        "ads",
-        "contact",
-        "contacted",
-        "updates",
-        "renew",
-        "renewal",
-    }
-)
+CONSENT_CUE_WORDS = frozenset({
+    "terms", "conditions", "policy", "privacy", "agree", "accept", "consent", "acknowledge", "eula",
+    "license", "licence", "rules", "agreement", "read",
+})  # fmt: skip
+SHARING_WORDS = frozenset({
+    "share", "sharing", "sell", "selling", "marketing", "newsletter", "newsletters", "subscribe",
+    "subscription", "partner", "partners", "third", "offers", "promotions", "promotional", "emails", "sms",
+    "texts", "tracking", "personalised", "personalized", "advertising", "ads", "contact", "contacted",
+    "updates", "renew", "renewal",
+})  # fmt: skip
 
 
 def consent_box(target: TargetInfo, app: object) -> bool:
     """A named terms / consent checkbox (see the rule above); False when unsure."""
     if target.role not in CONSENT_BOX_ROLES or system_prompt_app(app) or not is_named(target):
         return False
-    if target.subrole in BUTTON_SUBROLES:  # seam review M(c): a toggle button (aria-pressed) is a button
+    if toggle_button(target):  # seam review M(c): a toggle button (aria-pressed) is a button
         return False
     fields = [f for f in (target.label, target.near) if f]
     if not fields or any(len(f) > FIELD_CAP or not BIDI_CONTROLS.isdisjoint(f) for f in fields):

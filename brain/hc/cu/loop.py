@@ -29,7 +29,6 @@
 import time
 from typing import Any
 
-from hc.core import withheld
 from hc.core.action import Verb
 from hc.core.ids import TurnId
 from hc.cu import (
@@ -50,8 +49,7 @@ from hc.cu import settled as batch_kinds
 from hc.cu.actions import TOOLSET
 from hc.cu.calls import HALT, Runner, State, capture, image_of
 from hc.cu.client import CuClient
-from hc.cu.prompt import SYSTEM, context_block, opening, withhold
-from hc.observe.fence import fence
+from hc.cu.prompt import SYSTEM, context_block, opening, pressed_note, said_note, withhold
 from hc.observe.table import ElementTable
 from hc.providers.base import ProviderError
 from hc.providers.computer_use import CuContent, CuResult
@@ -134,7 +132,7 @@ class CuTask:
             first = opening(task, ctx, session.tag)
             if said_early is not None:
                 first = f"{first}\n\n{said_early}"
-            if (pressed := self._pressed(session)) is not None:
+            if (pressed := pressed_note(self.state, session.tag)) is not None:  # seam review M(d)
                 first = f"{first}\n\n{pressed}"
             if self.roles.escalated:
                 first = f"{escalate.RECOVERY_NOTE}\n\n{first}"
@@ -251,20 +249,6 @@ class CuTask:
         self.partial_ms = got.partial_ms()
         return str(got.note())
 
-    def _pressed(self, session: Any) -> str | None:
-        """Seam review M(d): a reflex or vision press already ran and handed over unconfirmed: say so (once),
-        what was pressed fenced as screen data, so the planner looks before pressing it again."""
-        got, self.state.pressed = self.state.pressed, None
-        if got is None:
-            return None
-        what, how, outcome = got
-        seen = "the outcome was uncertain" if outcome == "uncertain" else "it had no visible effect"
-        where = "on the page" if how == "map" else "at the point found for it in a screenshot"
-        return (
-            f"Before this screenshot I already pressed this once {where}; {seen}. Look at the screenshot "
-            "before pressing it again:\n" + fence("screen", what[:160], tag=session.tag)
-        )
-
     @staticmethod
     def _more(session: Any, settings: Any) -> bool:
         """task-stream: follow-ups are queued and this task loops (Live): it doesn't end yet."""
@@ -279,10 +263,7 @@ class CuTask:
             return None
         said = queued.take()
         heard.add(session, *said)  # ADR 0081: follow-ups are the user's words too (GateContext.asked)
-        note = follow.note(said)
-        if note and withheld.has(note):  # plan.md § 9: withheld before the call (withhold), and said so
-            return f"{withheld.scrub(note)}\n\n{withheld.NOTE}"
-        return note
+        return said_note(follow.note(said))  # plan.md § 9: secrets withheld, and the model told so
 
     @staticmethod
     def _said(settings: Any, end: Finish) -> Finish:
