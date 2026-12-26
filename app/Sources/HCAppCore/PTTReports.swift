@@ -84,7 +84,7 @@ extension PTTModel {
 
     func transcript(_ heard: AppChannelCodec.Heard) -> [TaskBarModel.Effect] {
         guard let id = activeID, heard.id == id, !cancelled, !submitted else { return [] }
-        // v0.2: Atlas's own spoken answer (and its echo just after) is never a command (PTTSpeak); ADR 0083: with
+        // v0.2: Housefly's own spoken answer (and its echo just after) is never a command (PTTSpeak); ADR 0083: with
         // echo cancellation the user's words cut in (PTTBargeIn)
         let said: String
         switch echoGate(heard) {
@@ -113,7 +113,7 @@ extension PTTModel {
         case .stopListening:
             return handsFree ? listeningOff() : []  // security LOW: never drop an `end` it may return
         case .stop:
-            if onlyStoppedSpeech(id) { return [] }  // ADR 0083: "stop" over Atlas's voice stops the voice
+            if onlyStoppedSpeech(id) { return [] }  // ADR 0083: "stop" over Housefly's voice stops the voice
             // The menu's own Stop, only while a task is pending; it ends the tree (and this mic with it).
             guard bar.pending != nil else {
                 hint(AppText.nothingToStop)
@@ -133,7 +133,7 @@ extension PTTModel {
             // (60 s) decides whether it still does
             follows = bar.lastEnded
         }
-        guard addressedToAtlas(text, running) else { return [] }  // the § 6 seam: not for Atlas, said nothing
+        guard addressedToHousefly(text, running) else { return [] }  // the § 6 seam: not for it, said nothing
         bar.recaptureVoiceTarget()
         switch TaskInput.check(text) {
         case .empty:

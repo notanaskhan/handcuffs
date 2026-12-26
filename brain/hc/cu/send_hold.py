@@ -5,7 +5,7 @@ A send the user's own words asked for just runs (hc.safety.asked; the gate's
 On the vision path its final action is held HOLD_S seconds first and announced, so the user can still stop it:
 1. the gate's ready input is taken back out of the outbox (a ticket lives 2 s, shorter than the hold), so
    nothing can be posted during the countdown;
-2. the announcement: the cursor label "Atlas · Sending in 3s, say cancel" (fixed text) and one JSON record
+2. the announcement: the cursor label "Housefly · Sending in 3s, say cancel" (fixed text) and one JSON record
    `{"event": "send_hold", "agent", "app", "ms"}` for the app (the progress feed ignores it today; app channel
    proposal: a progress kind `sending` shown as a toast, wired by the app later);
 3. a stop or double-Esc, or anything the user says meanwhile (a queued follow-up: "cancel", "wait", "no,
@@ -29,8 +29,7 @@ import weakref
 from typing import Any, Final
 
 from hc.act.dispatcher import Dispatched
-from hc.core.printable import safe_text
-from hc.cu import recipient
+from hc.cu import labels, recipient
 from hc.safety.asked import NOTE_RULE
 from hc.safety.confirm_rules import SEND_RULE
 from hc.safety.gate import NOTE
@@ -112,8 +111,7 @@ async def countdown(runner: Any, done: Dispatched, app: str, *, hit: Any = None,
     acts.emit(record(agent, app, int(hold * 1000)))
     overlay = getattr(acts, "overlay", None)
     if overlay is not None:
-        name = safe_text(" ".join(str(session.agent.name).split()), 16) or "Agent"
-        overlay.state.noticed(agent, f"{name} · {LABEL}")
+        overlay.state.noticed(agent, f"{labels.shown_name(session.agent.name)} · {LABEL}")
     end = time.monotonic() + hold
     while True:
         if session.stopped or runner.state.stopped:

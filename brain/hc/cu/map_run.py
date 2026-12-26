@@ -27,7 +27,7 @@ __all__ = ["NAMES", "describe", "guarded", "run", "trace"]
 
 TEXT_MAX = 4000
 WAIT_S = 14.0  # the client's verify waits up to 10 s for a page
-WAITING_S = 1.0  # § 10.6: a page still not there after this shows "Atlas · Waiting for the page"
+WAITING_S = 1.0  # § 10.6: a page still not there after this shows "Housefly · Waiting for the page"
 NO_MAP = "Error: call map first (ids belong to the latest map)."
 NO_ID = "Error: that id isn't in the latest map; call map again."
 NO_DROP = "Error: onto_id must be another element of the latest map; call map again."

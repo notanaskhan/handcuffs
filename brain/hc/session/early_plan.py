@@ -15,11 +15,11 @@ words drops it; a later start for the same words (the pause) keeps it. At most M
 act-on-partial-speech (ADR 0086): `bind(..., act=)` hands the tree's early actor (hc.session.early_session) to
 each opening, so a reply made only of opening steps (open an app, a tab or a page, a Space, full screen) runs
 while the user is still speaking, every step through the gate; nothing else ever runs early.
-Security pass (2026-12-25): partials here are raw (the app's own filters, which drop Atlas's voice, room audio
-and stop words, run later), so the early ACTION (never the read-only opening) starts only from the settle
+Security pass (2026-12-25): partials here are raw (the app's own filters, which drop Housefly's voice, room
+audio, stop words, run later), so the early ACTION (never the read-only opening) starts only from the settle
 timer, never from the relay's `warmed`, only on a partial `act_ok` accepts (settled, at least ACT_WORDS real
-words, no hold or stop word), and never while Atlas is speaking or within QUIET_AFTER_S after (app channel
-1.15 `speaking{on}`); Atlas starting to speak, an Esc or a new press cancel an early run between steps.
+words, no hold or stop word), and never while Housefly is speaking or within QUIET_AFTER_S after (app channel
+1.15 `speaking{on}`); Housefly starting to speak, an Esc or a new press cancel an early run between steps.
 
 Release 2 item 2 (hc.cu.early_clause): while the user is still talking, a partial whose head is a closed
 opening clause ("open YouTube and search for ...": hc.engine.opening) starts that clause alone once the clause
@@ -45,7 +45,7 @@ CONTINUATIONS = frozenset({
     "from", "my", "your", "that", "if", "because", "also", "plus", "like",
 })  # fmt: skip
 ACT_WORDS = 3  # security pass HIGH: one word ("Netflix") from the room never opens anything
-QUIET_AFTER_S = 1.5  # after Atlas's own voice ends (its tail can still be in the partial)
+QUIET_AFTER_S = 1.5  # after Housefly's own voice ends (its tail can still be in the partial)
 HOLDS = frozenset({"stop", "cancel", "wait", "pause", "nevermind", "don", "dont", "not", "no", "quit", "undo",
                    "listening"})  # fmt: skip
 UNFINISHED_MARKS = (",", "-", "\u2013", "\u2014", "\u2026", ":", ";")  # en dash, em dash, ellipsis
@@ -92,8 +92,8 @@ class EarlyPlan:
         self._clause: str | None = None  # Release 2: the closed opening clause at the partial's head (key)
         self._clause_timer: Any = None
         self.starts = 0  # early starts this utterance (at most MAX_EARLY)
-        self.speaking = False  # app channel 1.15: Atlas's own voice is on
-        self._quiet_ns = 0  # no early action before this (QUIET_AFTER_S after Atlas's voice ended)
+        self.speaking = False  # app channel 1.15: Housefly's own voice is on
+        self._quiet_ns = 0  # no early action before this (QUIET_AFTER_S after Housefly's voice ended)
 
     def bind(self, send: Any, inbox: Any, act: Any = None) -> None:
         self._io, self._act = (send, inbox), act
@@ -110,7 +110,7 @@ class EarlyPlan:
             self.prewarm.drop()
 
     def spoke(self, on: bool) -> None:
-        """App channel 1.15: Atlas's voice started (any early run stops between steps) or ended."""
+        """App channel 1.15: Housefly's voice started (any early run stops between steps) or ended."""
         self.speaking = on
         if on:
             self.prewarm.cancel_acts()
@@ -156,7 +156,7 @@ class EarlyPlan:
             self._begin(self._route, acting=True)
 
     def _guarded(self, route: Any, text: str, ok: Callable[[str], bool] = act_ok) -> Any:
-        """The actor, re-checked when the reply is in (Atlas may have started speaking meanwhile)."""
+        """The actor, re-checked when the reply is in (Housefly may have started speaking meanwhile)."""
         actor, decisions = self._act, getattr(route, "decisions", None)
         if actor is None or not self.may_act(text, ok):
             return None

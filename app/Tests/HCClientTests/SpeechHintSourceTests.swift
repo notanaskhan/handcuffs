@@ -48,7 +48,7 @@ import Testing
             Self.element(3, "guessed", inferred: true), Self.element(4, nil), Self.element(5, "Granola"),
         ])
         let source = SpeechHintSource(terms: { terms.parts() }, labels: { SpeechHintSource.labels(map) })
-        #expect(source.current() == ["Anas", "First name", "Granola", "Safari"])
+        #expect(source.current() == ["Anas", "First name", "Granola", "Housefly", "Safari"])  // + the name
         #expect(SpeechHintSource.labels(nil).isEmpty)
     }
 
@@ -63,7 +63,7 @@ import Testing
         _ = terms.parts()
         terms.settle()
         let source = SpeechHintSource(terms: { terms.parts() }, labels: { [] })
-        #expect(source.current() == ["Notes"])
+        #expect(source.current() == ["Housefly", "Notes"])
         #expect(reads.count == 0)  // the store is never asked (it would be the only path to a prompt)
     }
 
@@ -76,14 +76,14 @@ import Testing
             onCounts: { counts.add($0) })
         _ = source.current()
         _ = source.current()
-        #expect(counts.all == [SpeechHints.Counts(apps: 1, names: 1, labels: 1)])
+        #expect(counts.all == [SpeechHints.Counts(apps: 2, names: 1, labels: 1)])
         labels.add("Send")
         _ = source.current()
         #expect(counts.all.count == 2)
         let line = ClientEventLog.speechHintsLine(counts.all[1], tsNs: 7)
         #expect(
             line
-                == "{\"apps\":1,\"event\":\"speech_hints\",\"labels\":2,\"names\":1,\"total\":4,\"ts_ns\":7,\"v\":1}\n"
+                == "{\"apps\":2,\"event\":\"speech_hints\",\"labels\":2,\"names\":1,\"total\":5,\"ts_ns\":7,\"v\":1}\n"
         )
         for word in ["Granola", "Anas", "Compose", "Send"] { #expect(!line.contains(word)) }
     }

@@ -4,7 +4,7 @@ import Foundation
 /// v0.2 spoken answers: AVSpeechSynthesizer with the system's default voice for the current language. `done`
 /// runs on the main queue once, when *its own* utterance finished or was cancelled (security pass HIGH: a new
 /// answer replaces the old one's `done` without running it, and a late callback for an old utterance is
-/// ignored, so the "speaking" guard never drops while Atlas is still talking).
+/// ignored, so the "speaking" guard never drops while Housefly is still talking).
 /// https://developer.apple.com/documentation/avfaudio/avspeechsynthesizer ·
 /// https://developer.apple.com/documentation/avfaudio/avspeechsynthesizer/stopspeaking(at:) (`.immediate`
 /// cancels speech and empties the queue; checked 2026-12-24, ADR 0083)

@@ -22,7 +22,7 @@ public enum VoiceConfirm {
 
     /// A card voice may answer, as the voice side sees it: its id, its kind, the spoken question and re-ask,
     /// and the caption that says the answer words. The spoken lines never contain an answer phrase (security
-    /// pass B1): Atlas's own voice can't answer its own question.
+    /// pass B1): Housefly's own voice can't answer its own question.
     public struct Ask: Sendable, Equatable {
         public let card: String
         public let kind: Kind

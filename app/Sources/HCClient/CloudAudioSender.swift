@@ -143,9 +143,9 @@ public final class CloudAudioSender: @unchecked Sendable {
     }
 }
 
-/// ADR 0088: cloud speech keyterms: installed app names, then (only with Contacts granted) up to
-/// `maxNames` first names; at most 50. Refreshed in the background at most every `refreshSeconds`;
-/// `current()` never blocks (the cached list, empty until the first refresh).
+/// ADR 0088: cloud speech keyterms: the assistant's name (`SpeechHints.assistantName`), installed app names,
+/// then (only with Contacts granted) up to `maxNames` first names; at most 50. Refreshed in the background at most every `refreshSeconds`;
+/// `current()` never blocks (the cached list: only the name until the first refresh).
 public final class KeytermSource: @unchecked Sendable {
     public static let maxNames = 15
     public static let refreshSeconds: UInt64 = 300
@@ -175,7 +175,8 @@ public final class KeytermSource: @unchecked Sendable {
     public func current() -> [String] {
         let (apps, people) = parts()
         let combined = CloudAudioSender.clean(
-            Array(apps.prefix(AudioBeginBody.maxKeyterms - people.count)) + people)
+            Array(([SpeechHints.assistantName] + apps).prefix(AudioBeginBody.maxKeyterms - people.count))
+                + people)
         return Array(combined.prefix(AudioBeginBody.maxKeyterms))
     }
 

@@ -116,7 +116,7 @@ public struct OnboardingView: View {
         }
     }
 
-    /// The intro's one visual: the step panel as Atlas shows it while working.
+    /// The intro's one visual: the step panel as Housefly shows it while working.
     static var sample: StepBoard {
         StepBoard(
             agent: AgentName.current, tile: .acting, caption: nil, task: "Play lo-fi music on YouTube",

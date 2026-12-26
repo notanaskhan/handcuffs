@@ -13,6 +13,9 @@ public struct SpeechHints: Sendable, Equatable {
     public static let maxLabels = 35
     public static let maxLength = 40
     public static let maxWords = 4
+    /// The assistant's own name (renamed 2026-12-25 from "Atlas"), always a hint first among the app names (on
+    /// device) and the cloud keyterms, so "Housefly, …" is heard right. The old name needs no hint: it is a word.
+    public static let assistantName = "Housefly"
 
     public var words: [String]
     public var counts: Counts

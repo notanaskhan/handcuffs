@@ -25,7 +25,8 @@ public final class SpeechHintSource: @unchecked Sendable {
 
     public func current() -> [String] {
         let (apps, names) = terms()
-        let hints = SpeechHints.build(apps: apps, names: names, labels: labels())
+        let hints = SpeechHints.build(
+            apps: [SpeechHints.assistantName] + apps, names: names, labels: labels())
         let changed: Bool = lock.withLock {
             guard lastCounts != hints.counts else { return false }
             lastCounts = hints.counts

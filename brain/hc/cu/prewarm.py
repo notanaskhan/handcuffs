@@ -12,7 +12,7 @@ hit-test -> gate -> ticket -> client when the task runs (hc.cu.calls), exactly a
 opening is fenced with its own tag; the task refuses typed text carrying that tag too (State.fence_tags).
 
 vision-speed (ADR 0077): live, the final came ~50 ms after the speech pause, so a start at `finishing` gave
-almost no head start, and most finals missed the key (the app drops a leading "Atlas," and the recognizer's
+almost no head start, and most finals missed the key (the app drops a leading "Housefly," and the recognizer's
 inner punctuation moves). Now the tree also starts when the partial has settled (hc.session.early_plan), the
 key ignores all punctuation, fillers and a leading "[hey|ok] <name>", a second `begin` for the same key keeps
 the opening already running, and an opening older than MAX_AGE_S is not used (the screen may have moved).
@@ -46,7 +46,8 @@ from hc.providers.computer_use import CuContent, CuTurn
 CLAIM_TIMEOUT_S = 30.0
 MAX_AGE_S = 15.0
 SETTLE_S = 10.0  # ADR 0086: how long a claim waits for an early opening that is still acting
-NAME = "atlas"  # the agent's name, as the app's hands-free classifier drops it (HandsFreeCommand)
+NAME = "housefly"  # the agent's name, as the app's hands-free classifier drops it (HandsFreeCommand)
+FORMER_NAMES = ("atlas",)  # transition (renamed 2026-12-25): the old name is still dropped, silently
 _WORD = re.compile(r"[^\W_]+")
 FILLERS = frozenset({"um", "uh", "uhm", "umm", "erm", "er", "ah", "oh", "hmm", "hm", "mm", "mhm", "mmm",
                      "huh"})  # fmt: skip
@@ -58,15 +59,16 @@ def words(text: str, name: str = NAME) -> list[str]:
     if not isinstance(text, str):
         return []
     got = [w for w in _WORD.findall(text.casefold()) if w not in FILLERS]
-    target = name.casefold()
-    if len(got) > 1 and got[0] in _GREETINGS and got[1] == target:
+    targets = {name.casefold(), *FORMER_NAMES}
+    if len(got) > 1 and got[0] in _GREETINGS and got[1] in targets:
         return got[2:]
-    return got[1:] if got and got[0] == target else got
+    return got[1:] if got and got[0] in targets else got
 
 
 def task_text(text: str, name: str = NAME) -> str:
     """The early text as the task will read: a leading "[hey|ok|okay] <name>," dropped (like the app)."""
-    lead = re.compile(rf"^\s*(?:(?:hey|ok|okay)[\s,]+)?{re.escape(name)}\b[\s,.:]*", re.IGNORECASE)
+    names = "|".join(re.escape(n) for n in (name, *FORMER_NAMES))
+    lead = re.compile(rf"^\s*(?:(?:hey|ok|okay)[\s,]+)?(?:{names})\b[\s,.:]*", re.IGNORECASE)
     rest = lead.sub("", text, count=1)
     return rest if rest.strip() else text
 
@@ -200,7 +202,7 @@ class Prewarm:
         self.hits += int(self._note is not None)
 
     def cancel_acts(self) -> None:
-        """Atlas started speaking: an early run takes no further step (its opening stays usable)."""
+        """Housefly started speaking: an early run takes no further step (its opening stays usable)."""
         self._phase.cancel()
 
     def drop(self) -> None:

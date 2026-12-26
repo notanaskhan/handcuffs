@@ -8,9 +8,9 @@
 /// No wake word, ever (human 2026-12-24, docs/general-agent.md § 3/§ 6; ADR 0068 amendment 2026-12-24): the name is
 /// never required. With no task running a spoken request is a new task; while one runs, everything said joins it
 /// as a follow-up (`.followUp`: a correction, an addition, "instead …", "no, …" or a new step; the model decides
-/// which), never a replacement. A leading name ("Atlas, …", "hey Atlas …") is optional and dropped. "stop" and
-/// "stop listening" work the same in every state. Whether speech is meant for Atlas at all is PTTModel's
-/// `addressedToAtlas` seam (Phase A: everything is).
+/// which), never a replacement. A leading name ("Housefly, …", "hey Housefly …") is optional and dropped. "stop" and
+/// "stop listening" work the same in every state. Whether speech is meant for Housefly at all is PTTModel's
+/// `addressedToHousefly` seam (Phase A: everything is).
 public enum HandsFreeCommand: Equatable, Sendable {
     /// Submit it as the next task (cleaned).
     case task(String)
@@ -36,10 +36,15 @@ public enum HandsFreeCommand: Equatable, Sendable {
     /// A task needs at least this many real words (a single word is too easily noise or the speakers).
     public static let minWords = 2
 
-    /// Leading words that may come before the name ("hey Atlas", "ok Atlas").
+    /// Leading words that may come before the name ("hey Housefly", "ok Housefly").
     static let namePrefixes: Set<String> = ["hey", "ok", "okay"]
+    /// Transition (renamed 2026-12-25: "Atlas" is now "Housefly"): a leading old name is still dropped, silently,
+    /// beside the current one. Remove once people have stopped saying it.
+    static let formerNames: Set<String> = ["atlas"]
 
-    public static func classify(_ transcript: String, taskRunning: Bool = false, name: String = "Atlas")
+    public static func classify(
+        _ transcript: String, taskRunning: Bool = false, name: String = AgentName.defaultName
+    )
         -> HandsFreeCommand
     {
         let cleaned = TaskInput.clean(transcript)
@@ -54,24 +59,35 @@ public enum HandsFreeCommand: Equatable, Sendable {
         return taskRunning ? .followUp(text) : .task(text)
     }
 
+    /// The names a leading address may use: the current one and, for the transition, the former ones.
+    static func names(_ name: String) -> Set<String> {
+        formerNames.union([name.lowercased(), AgentName.defaultName.lowercased()])
+    }
+
+    /// The leading name in the words (after an optional "hey" / "ok" / "okay") and how many words it takes.
+    static func leadingName(_ words: [String], name: String) -> (name: String, count: Int)? {
+        let targets = names(name)
+        if words.count > 1, namePrefixes.contains(words[0]), targets.contains(words[1]) {
+            return (words[1], 2)
+        }
+        if let first = words.first, targets.contains(first) { return (first, 1) }
+        return nil
+    }
+
     /// Removes a leading "[hey|ok|okay] <name>" from the words; true when it was there.
     static func stripName(_ words: inout [String], name: String) -> Bool {
-        let target = name.lowercased()
-        var index = 0
-        if words.count > 1, namePrefixes.contains(words[0]), words[1] == target {
-            index = 2
-        } else if words.first == target {
-            index = 1
-        }
-        guard index > 0 else { return false }
-        words.removeFirst(index)
+        guard let lead = leadingName(words, name: name) else { return false }
+        words.removeFirst(lead.count)
         return true
     }
 
-    /// The task text without its leading name and the punctuation right after it ("Atlas, open Notes" → "open Notes").
+    /// The task text without its leading name and the punctuation right after it ("Housefly, open Notes" →
+    /// "open Notes").
     static func dropName(_ text: String, name: String) -> String {
         let lower = text.lowercased()
-        guard let range = lower.range(of: name.lowercased()) else { return text }
+        guard let lead = leadingName(normalisedWords(text), name: name),
+            let range = lower.range(of: lead.name)
+        else { return text }
         let after = text[range.upperBound...].drop { $0 == "," || $0 == ":" || $0.isWhitespace || $0 == "." }
         return after.isEmpty ? text : String(after)
     }

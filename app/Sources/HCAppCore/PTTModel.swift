@@ -21,10 +21,10 @@ import Foundation
 ///   Private mode refusing, or `maxQuickEnds` utterances in a row that end at once with no words. Never on a
 ///   task's end, whatever it was (human 2026-12-25, PTTResume.swift): a failed, refused or errored task, a
 ///   closed bar, a target app that quit, a tree that ended without a Stop (it resumes on the next one), a speech
-///   failure (retried, bounded by `maxQuickEnds`) or Atlas's voice never reporting its end. No time limit and no wake word (ADR 0068 amendment 2026-12-24): while a task runs
+///   failure (retried, bounded by `maxQuickEnds`) or Housefly's voice never reporting its end. No time limit and no wake word (ADR 0068 amendment 2026-12-24): while a task runs
 ///   everything said joins it as a follow-up; after it ends, the next request carries it (the brain's carry
 ///   window decides). Esc (the client's) cancels only the utterance in progress; listening goes on. A press
-///   within `repeatGap` of the mode's start is the same press; a press while Atlas speaks only stops the speech.
+///   within `repeatGap` of the mode's start is the same press; a press while Housefly speaks only stops the speech.
 /// - The client's reports for the active id drive the indicator (`MicIndicator`); anything for another id is
 ///   ignored. The final transcript is submitted through `TaskBarModel.submitVoice` (the bar's one submit path)
 ///   and arrives before `finished`. One final per id; none after a cancel. A transcript is user intent only: the
@@ -50,22 +50,22 @@ public final class PTTModel: @unchecked Sendable {
     private var asking = false
     var cancelled = false  // the active id was cancelled: its final is dropped
     var submitted = false  // the active id's final went to the bar
-    /// v0.2 spoken answers (PTTSpeak.swift): Atlas is speaking; every transcript is dropped meanwhile.
+    /// v0.2 spoken answers (PTTSpeak.swift): Housefly is speaking; every transcript is dropped meanwhile.
     public internal(set) var speaking = false {
         didSet {
             if !speaking { disarmSpeechGuard() }
             if speaking != oldValue { onSpeaking?(speaking) }
         }
     }
-    /// App channel 1.15 (ADR 0086): told each time Atlas's voice starts or ends (the wiring sends `speaking{on}`
-    /// so the brain acts on no partial speech while Atlas talks).
+    /// App channel 1.15 (ADR 0086): told each time Housefly's voice starts or ends (the wiring sends `speaking{on}`
+    /// so the brain acts on no partial speech while Housefly talks).
     public var onSpeaking: ((Bool) -> Void)?
     /// Security pass MEDIUM: transcripts are still dropped until this time after speech ends (speaker latency,
     /// room echo) while the mic has no echo cancellation.
     var quietUntil: Double = 0
     /// ADR 0083 spoken barge-in (PTTBargeIn.swift).
     var echo = EchoGuard()
-    /// ADR 0083: stops Atlas's speech now (the wiring's AnswerSpeaker); called when the user's voice cuts in.
+    /// ADR 0083: stops Housefly's speech now (the wiring's AnswerSpeaker); called when the user's voice cuts in.
     public var stopSpeech: (() -> Void)?
     /// ADR 0083 voice confirmation (PTTCard.swift): the card voice may answer, if one is up; answering it (true:
     /// a reply was sent); speaking the re-ask. Set by the wiring; nil seams mean no voice answers.
@@ -117,10 +117,10 @@ public final class PTTModel: @unchecked Sendable {
     /// (a client that ends every utterance at once would otherwise loop).
     public static let maxQuickEnds = 3
     public static let quickEndSeconds = 1.0
-    /// The "is this meant for Atlas" seam (general-agent.md § 6): a task or follow-up for which it says false is
-    /// dropped silently. Phase A: all speech is for Atlas (the classifier comes later; it gets the cleaned text
+    /// The "is this meant for Housefly" seam (general-agent.md § 6): a task or follow-up for which it says false is
+    /// dropped silently. Phase A: all speech is for Housefly (the classifier comes later; it gets the cleaned text
     /// and whether a task is running).
-    public var addressedToAtlas: (_ text: String, _ taskRunning: Bool) -> Bool = { _, _ in true }
+    public var addressedToHousefly: (_ text: String, _ taskRunning: Bool) -> Bool = { _, _ in true }
 
     public init(
         bar: TaskBarModel, ids: UtteranceIDSource, mic: MicAccess, scheduler: Scheduler,
@@ -154,9 +154,9 @@ public final class PTTModel: @unchecked Sendable {
     // --- the key ----------------------------------------------------------------------------------------------
 
     /// One press of the voice key: turns hands-free listening on when idle, off when on (a second press); while
-    /// Atlas speaks it only stops the speech.
+    /// Housefly speaks it only stops the speech.
     public func press(captured: TaskApp?) -> [TaskBarModel.Effect] {
-        if speaking { return bargeIn() }  // a press while Atlas talks only cuts it off (PTTSpeak)
+        if speaking { return bargeIn() }  // a press while Housefly talks only cuts it off (PTTSpeak)
         if handsFree {
             guard let modeStartedAt, now() - modeStartedAt >= Self.repeatGap else { return [] }
             return listeningOff()
@@ -225,7 +225,7 @@ public final class PTTModel: @unchecked Sendable {
     /// frontmost app, else the last utterance's app is used; the submit checks the target again.
     func next() -> [TaskBarModel.Effect] {
         let quick = startedAt.map { now() - $0 < Self.quickEndSeconds } ?? true
-        // an utterance this app cancelled itself (Atlas started talking, a card's question ended) is no sign of
+        // an utterance this app cancelled itself (Housefly started talking, a card's question ended) is no sign of
         // a client that ends everything at once: it neither counts nor resets the run
         if !cancelled { quickEnds = quick && !heardWords && !submitted ? quickEnds + 1 : 0 }
         if quickEnds >= Self.maxQuickEnds {

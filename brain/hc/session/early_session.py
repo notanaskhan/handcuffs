@@ -6,8 +6,9 @@ and no cancel, and only when the early screenshot names a front app. It builds a
 app as a task does (hc.cli.app_turn: `build_session` with the tree's switch, Live state and act sender, the
 next task's epoch, the route's decisions job; its own app catalog bound to the router), replaced and halted
 as a task scope would when the run's `Cancel` fires (an Esc, a new press, other words, a mismatched final,
-Atlas speaking). It runs the batch through hc.cu.early_act (the gate judges every step; only a plain allow is
-posted) and closes the session. Its progress lines go nowhere: the task that claims the opening reports them.
+Housefly speaking). It runs the batch through hc.cu.early_act (the gate judges every step; only a plain
+allow is posted) and closes the session. Its progress lines go nowhere: the task that claims the opening
+reports them.
 """
 
 import contextlib

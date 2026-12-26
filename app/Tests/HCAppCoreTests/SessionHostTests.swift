@@ -15,7 +15,7 @@ import Testing
         #expect(rig.phase == .starting)
         rig.launcher.channel.state(.ready, seq: 1)
         #expect(rig.phase == .ready && rig.mode == .rehearsal)
-        // Graphite: the built-in agent is shown as Atlas
+        // Graphite: the built-in agent is shown as Housefly
         #expect(rig.snapshot.agentName == AgentName.current)
     }
 

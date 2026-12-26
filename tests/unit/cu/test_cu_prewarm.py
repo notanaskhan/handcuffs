@@ -7,7 +7,7 @@ import pytest
 
 from hc.core.clock import FakeClock
 from hc.cu.client import CuClient
-from hc.cu.prewarm import Prewarm, key
+from hc.cu.prewarm import Prewarm, key, task_text
 from hc.session.early_plan import EarlyPlan
 from unit.cu.cu_support import CuRun, FakeCu, call, play, rig
 
@@ -20,6 +20,11 @@ def test_the_key_ignores_case_spacing_and_trailing_punctuation() -> None:
     assert key("  Play  lo-fi music. ") == key("play lo-fi music") == "playlofimusic"
     assert key("play lo-fi music") != key("play lo-fi musicals")
     assert key("") == "" and key(None) == ""  # type: ignore[arg-type]
+
+
+def test_the_name_is_dropped_and_the_former_name_atlas_too() -> None:
+    assert key("Hey Housefly, play lo-fi") == key("Atlas, play lo-fi") == key("play lo-fi") == "playlofi"
+    assert task_text("Housefly, open Notes") == task_text("ok atlas open Notes") == "open Notes"
 
 
 @pytest.mark.asyncio

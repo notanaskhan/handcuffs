@@ -142,7 +142,7 @@ def test_a_replaced_tasks_follow_ups_are_stopped_with_it() -> None:
     tasks, io = make()
     tasks.accept(say(FIRST, "open Safari"))  # queued, not started
     tasks.accept(say(SECOND, "and go to apple.com", follows=FIRST))
-    tasks.accept(say(THIRD, "Atlas open Notes"))  # a new request replaces the queued task
+    tasks.accept(say(THIRD, "Housefly open Notes"))  # a new request replaces the queued task
     assert outcomes(io) == [(SECOND, "stopped", "replaced"), (FIRST, "stopped", "replaced")]
     assert tasks.current == THIRD
 

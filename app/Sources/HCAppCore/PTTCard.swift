@@ -3,11 +3,11 @@ import Foundation
 /// ADR 0083 voice confirmation, the listening side (with the 2026-12-24 security pass). While a card voice may
 /// answer is up (`cardAsk`: a must-approve send naming its recipient, or a files trash with its count; never money
 /// or a generic Submit):
-/// - it is asked out loud only with echo cancellation on (`cardShown`); with the raw mic Atlas says to click the
+/// - it is asked out loud only with echo cancellation on (`cardShown`); with the raw mic Housefly says to click the
 ///   card and no spoken answer is taken (B2);
 /// - only an utterance that started after the question ended may answer it: the one open while it was spoken is
 ///   cancelled at its end and never answers (B1, MEDIUM: a card that was never asked takes no answer);
-/// - a final that is Atlas's own words (`ReplyEcho`) is dropped (B1);
+/// - a final that is Housefly's own words (`ReplyEcho`) is dropped (B1);
 /// - the answer is a deliberate phrase naming the action ("send it", "delete it"; B2) or a no; anything else re-asks
 ///   once (`askAgain`), a second miss answers no. Silence or filler does nothing; "stop listening" keeps its
 ///   meaning. The answer is bound to the card id (MEDIUM). The card stays up for a click throughout. The seams are
@@ -31,7 +31,7 @@ extension PTTModel {
         case clickOnly(String)
     }
 
-    /// A card voice may answer was shown: what Atlas says, or nil while listening is off.
+    /// A card voice may answer was shown: what Housefly says, or nil while listening is off.
     public func cardShown(_ ask: VoiceConfirm.Ask) -> CardSpeech? {
         guard handsFree else { return nil }
         cardMisses = nil
@@ -59,7 +59,7 @@ extension PTTModel {
         guard echo.cancelled, let asked, asked.card == ask.card else { return nil }
         // B1: an utterance open while the question was spoken never answers it
         guard let ended = asked.endedAt, let began = utteranceStartedAt, began >= ended else { return [] }
-        if let reply = echo.reply, reply.judge(ReplyEcho.words(said)) == .echo { return [] }  // Atlas's own
+        if let reply = echo.reply, reply.judge(ReplyEcho.words(said)) == .echo { return [] }  // its own words
         let answer = VoiceConfirm.answer(said, kind: ask.kind)
         switch answer {
         case .nothing:

@@ -21,7 +21,7 @@ import Testing
 
     @Test func theUsersWordsAreTheUser() {
         #expect(judge("open safari now") == .user)
-        #expect(judge("open safari") == .nothing)  // MEDIUM: two words don't cut Atlas off
+        #expect(judge("open safari") == .nothing)  // MEDIUM: two words don't cut Housefly off
         #expect(judge("no play some music instead") == .user)
         #expect(judge("dubai with") == .nothing)  // in the reply but out of order, and no new words
     }

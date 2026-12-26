@@ -5,7 +5,7 @@ import Testing
 
 /// ADR 0068 amendment 2026-12-24 (general-agent.md § 3/§ 6): listening is a switch. One press on, a press or
 /// "stop listening" off; no time limit; off when the Mac locks or sleeps and never back on by itself; the mic
-/// indicator shows for the whole time it is on; a press while Atlas speaks only cuts the speech off. Fakes only.
+/// indicator shows for the whole time it is on; a press while Housefly speaks only cuts the speech off. Fakes only.
 @Suite struct ListeningSwitchTests {
     typealias Rig = PTTModelTests.Rig
     typealias Tap = PTTModelTests
@@ -43,7 +43,7 @@ import Testing
         #expect(rig.ptt.systemSuspended().isEmpty && rig.bar.model.voiceHint == nil)
     }
 
-    @Test func aPressWhileAtlasSpeaksOnlyCutsItOff() {
+    @Test func aPressWhileHouseflySpeaksOnlyCutsItOff() {
         let rig = Rig()
         rig.press()
         Tap.say(rig, 1, "what time is it in Tokyo")
@@ -67,7 +67,7 @@ import Testing
     @Test func theTrailShowsOnlyTheNewestRows() {
         let steps = (1...7).map { StepFeed.Step(text: "step \($0)", status: $0 == 7 ? .current : .done) }
         let board = StepBoard(
-            agent: "Atlas", tile: .acting, caption: nil, task: "t", steps: steps, ending: nil)
+            agent: "Housefly", tile: .acting, caption: nil, task: "t", steps: steps, ending: nil)
         #expect(board.trail.map(\.text) == ["step 5", "step 6", "step 7"])
         #expect(StepBoard.trailRows == 3)
     }

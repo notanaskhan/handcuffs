@@ -1,5 +1,5 @@
-"""Phase A (ADR 0068 amendment 2026-12-24): the approved step after the user answered Atlas's card waits for a
-short quiet instead of being refused `user_active`; bounded inside the step's ticket life."""
+"""Phase A (ADR 0068 amendment 2026-12-24): the approved step after the user answered Housefly's card waits
+for a short quiet instead of being refused `user_active`; bounded inside the step's ticket life."""
 
 import time
 
