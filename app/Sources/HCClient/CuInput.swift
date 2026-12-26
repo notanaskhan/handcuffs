@@ -19,6 +19,21 @@ public struct CuInput: Sendable {
     /// Phase A: after the warp, when the app's step column is over the point, its hover check (20 Hz) sees a
     /// pointer the user didn't move there and stays click-through (and fades) before the button goes down.
     static let ownSettleMs = 80
+    /// Engine R3 item 4 (plan § 2: signals, not fixed waits): the column's step-aside is polled, not slept.
+    static let ownPollMs = 10
+
+    /// Our step column is over `point`: wait until it has stepped aside (gone from the visible windows there),
+    /// polling every `ownPollMs` for up to `ownSettleMs`. Returns the cover at the end (`.none` = clear).
+    static func ownStepAside(_ world: CuWorld, _ point: InputPoint) -> OwnWindows.Cover {
+        var cover = world.ownCover(point)
+        var waited = 0
+        while cover == .passThrough, waited < ownSettleMs {
+            world.sleepMs(ownPollMs)
+            waited += ownPollMs
+            cover = world.ownCover(point)
+        }
+        return cover
+    }
 
     let checks: CuChecks
     let ledger: HeldLedger
@@ -111,13 +126,12 @@ public struct CuInput: Sendable {
         }
     }
 
-    /// Phase A: our step column is over the point: give its hover check time to see the warp (`ownSettleMs`).
+    /// Phase A: our step column is over the point: wait for its hover check to see the warp (`ownStepAside`).
     /// Security pass HIGH 2: then it must be gone from the point. The column hides itself (alpha 0, which the
     /// window list's `visible` skips) when it is click-through under a pointer the user didn't put there, so any
     /// window of ours still visible at the point may take the click: `busy`, never a click on our own buttons.
     private func clearOfOwn(_ point: InputPoint) -> InputReason? {
-        if world.ownCover(point) == .passThrough { world.sleepMs(Self.ownSettleMs) }
-        return world.ownCover(point) == OwnWindows.Cover.none ? nil : .busy
+        Self.ownStepAside(world, point) == OwnWindows.Cover.none ? nil : .busy
     }
 
     /// Security pass HIGH 2: re-read before every button down of a pointer member.

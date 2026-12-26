@@ -207,14 +207,15 @@ struct CuOwnWindowTests {
     /// The column hid itself for the click (gone from the list's visible windows): the click goes through.
     @Test func overTheClickThroughColumnTheClickWaitsForItsHoverCheck() throws {
         let rig = CuRig()
-        // the guard, before the settle, after it, at the down
+        // the guard, before the step-aside poll, after one poll, at the down
         rig.coverSequence = [.none, .passThrough, .none, .none]
         let got = rig.run(try rig.message("left_click", args: ["point": ["x": 5, "y": 5]]))
         #expect((try? got.get()) != nil && rig.sink.events.map(\.down) == [true, false])
-        #expect(rig.slept.first == CuInput.ownSettleMs)
+        // engine R3 item 4: one poll, then on as soon as the column has stepped aside (no fixed 80 ms)
+        #expect(rig.slept.first == CuInput.ownPollMs && !rig.slept.contains(CuInput.ownSettleMs))
         let clear = CuRig()
         _ = clear.run(try clear.message("left_click", args: ["point": ["x": 5, "y": 5]]))
-        #expect(!clear.slept.contains(CuInput.ownSettleMs))  // no wait when nothing of ours is there
+        #expect(!clear.slept.contains(CuInput.ownPollMs))  // no wait when nothing of ours is there
     }
 
     /// Security pass HIGH 2: still visible at the point after the settle (the user's pointer rests on it, or its
@@ -226,7 +227,7 @@ struct CuOwnWindowTests {
             rig.run(try rig.message("left_click", args: ["point": ["x": 5, "y": 5]])).failureValue == .busy)
         #expect(rig.sink.events.isEmpty)
         let twice = CuRig()
-        twice.coverSequence = [.none, .none, .none, .none, .passThrough]  // appears before the second click
+        twice.coverSequence = [.none, .none, .none, .passThrough]  // appears before the second click
         let got = twice.run(try twice.message("double_click", args: ["point": ["x": 5, "y": 5]]))
         #expect(got.failureValue == .busy && twice.sink.events.map(\.down) == [true, false])
         #expect(twice.ledger.held.isEmpty)

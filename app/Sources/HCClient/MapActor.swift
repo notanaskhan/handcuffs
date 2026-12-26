@@ -240,8 +240,7 @@ struct MapActor {
         let owner = world.appAt(point)
         guard owner?.pid == pid else { return owner == nil ? .stale : .covered }
         _ = world.warp(point)
-        if world.ownCover(point) == .passThrough { world.sleepMs(CuInput.ownSettleMs) }
-        guard world.ownCover(point) == OwnWindows.Cover.none else { return .busy }
+        guard CuInput.ownStepAside(world, point) == OwnWindows.Cover.none else { return .busy }
         guard input.posted(input.ledger.motion(.move, at: point, pid: pid)) else { return .failed }
         world.sleepMs(Self.eventGapMs)
         if let refusal = input.held(passed) { return refusal }
@@ -361,8 +360,7 @@ struct MapActor {
     /// The pointer to `p` (our own windows there must step aside, as in `press`), then the move event.
     func moveTo(_ p: InputPoint, _ pid: Int32) -> InputReason? {
         _ = world.warp(p)
-        if world.ownCover(p) == .passThrough { world.sleepMs(CuInput.ownSettleMs) }
-        guard world.ownCover(p) == OwnWindows.Cover.none else { return .busy }
+        guard CuInput.ownStepAside(world, p) == OwnWindows.Cover.none else { return .busy }
         return input.posted(input.ledger.motion(.move, at: p, pid: pid)) ? nil : .failed
     }
 
