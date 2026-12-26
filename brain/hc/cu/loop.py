@@ -134,6 +134,8 @@ class CuTask:
                 first = f"{first}\n\n{said_early}"
             if (pressed := pressed_note(self.state, session.tag)) is not None:  # seam review M(d)
                 first = f"{first}\n\n{pressed}"
+            if (did := self.state.ran_note) is not None:  # a simple compound's parts the reflex already did
+                first, self.state.ran_note = f"{first}\n\n{did}", None
             if self.roles.escalated:
                 first = f"{escalate.RECOVERY_NOTE}\n\n{first}"
             content = CuContent(text=f"{first}\n\n{added}" if added else first, image=image_of(shot.result))
@@ -144,6 +146,7 @@ class CuTask:
         runner = Runner(session, io, client, self.state, TurnId.new(), cap=settings.max_steps,
                         diag=getattr(progress, "diag", None), run=getattr(progress, "run", ""))  # fmt: skip
         runner.spoke = lambda: self._more(session, settings)  # ADR 0081: speech cancels a send countdown
+        runner.settings = settings  # the `pick` tool's fast-model reader (two lists that fit equally)
         steps_before = self.state.steps - self.early_steps if early is not None else self.state.steps  # M7
         ran: list[CuResult] | None = None  # Release 2: a streamed reply's batch, run as its calls landed
         if early is None:

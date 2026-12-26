@@ -16,6 +16,9 @@ call. The first route of a computer-use task (hc.cu.loop), Live only:
 6. Release 2 item 3 (hc.cu.reflex_back): "back" is a gated browser back; a correction ("no, the second one",
    "instead, the cheapest") after a press that opened another page goes back to that press's page first.
    A carried follow-up is read by its own words only (hc.session.follow_ups.said).
+7. 2026-12-26: a simple compound ("add the cheapest to the basket", "go to <site>, open the first result and
+   click Next": hc.engine.chain) runs part by part (hc.cu.reflex_chain); a part that hands over gives the
+   planner the request with a note of the parts already done.
 Nothing here reads or logs page text beyond the fenced pick prompt.
 """
 
@@ -33,6 +36,7 @@ from hc.cu import (
     hints,
     map_run,
     reflex_back,
+    reflex_chain,
     reflex_motion,
     reflex_target,
     unchanged,
@@ -41,7 +45,7 @@ from hc.cu import (
 from hc.cu.actions import CuAction
 from hc.cu.calls import Runner, capture
 from hc.cu.effectful import effectful_label
-from hc.engine import consent, resolve
+from hc.engine import chain, consent, resolve
 from hc.engine.lists import box
 from hc.safety.gate import Mode
 from hc.session.follow_ups import said as own_words
@@ -106,8 +110,18 @@ async def attempt(session: Any, task: str, io: Any, settings: Any, client: Any, 
         return None
     task = own_words(task)  # a carried follow-up: the user's words, not the previous task's context
     reflex = resolve.heard(task)
+    if reflex is None and (parts := chain.chain(task)) is not None:  # a simple compound, part by part
+        return await reflex_chain.run(session, task, io, settings, client, state, parts, one,
+                                      diag=diag, run=run, vision_spend=vision_spend)  # fmt: skip
     if reflex is None or reflex.kind not in RUNS:
         return None
+    return await one(session, task, reflex, io, settings, client, state, diag=diag, run=run,
+                     vision_spend=vision_spend)  # fmt: skip
+
+
+async def one(session: Any, task: str, reflex: Any, io: Any, settings: Any, client: Any, state: Any, *,
+              diag: Any = None, run: str = "", vision_spend: Any = None) -> Finish | None:  # fmt: skip
+    """One parsed reflex on the current page (its own steps-log `reflex` record)."""
     trace = Trace(reflex.kind)
     runner = Runner(session, io, client, state, TurnId.new(), cap=settings.max_steps, diag=diag, run=run)
     runner.vision_spend = vision_spend  # R3: the vision route's model calls (the task's cost line, cu_end)
@@ -319,4 +333,4 @@ async def scroll_up(runner: Runner, direction: str = "up", amount: int = 10) -> 
     return halted is None
 
 
-__all__ = ["attempt", "look", "scroll_up"]
+__all__ = ["attempt", "look", "one", "scroll_up"]

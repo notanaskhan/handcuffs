@@ -85,8 +85,8 @@ def test_the_extras_are_strict_custom_tools_beside_the_toolset() -> None:
 
     names = sorted(e["name"] for e in EXTRAS)
     assert names == ["ask_user", "calendar", "choose", "contacts", "drag", "files", "hover", "launch", "map",
-                     "media", "open_url", "paste", "press", "reminders", "set", "space_left", "space_right",
-                     "spotlight", "task_done", "type_into", "window"]  # fmt: skip
+                     "media", "open_url", "paste", "pick", "press", "reminders", "set", "space_left",
+                     "space_right", "spotlight", "task_done", "type_into", "window"]  # fmt: skip
     body = request_body(History(system="s"), AnthropicCuConfig())
     assert body["tools"][0] == {"type": "computer_toolset_20260801"}
     assert [t["name"] for t in body["tools"][1:]] == names and all(t["strict"] for t in body["tools"][1:])

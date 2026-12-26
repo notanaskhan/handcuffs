@@ -52,6 +52,9 @@ _SYSTEM = "\n".join([
     "- On a web page or in an app with many controls, call `map` and act by id with `press` or `type_into` "
     "(real clicks, checked for an effect); fall back to clicking the screenshot when the map lacks the "
     "target or says nothing changed.",
+    "- To choose an item of a list by its place or by a value (the first result, the third one, the last, "
+    "the cheapest, the earliest, the best rated), call `pick` (with `open: true` to open it at once) instead "
+    "of scrolling and reading the list yourself.",
     "- Do several sure actions in one reply (for example click a field, paste, press Return), then take a "
     "screenshot when you need to see the result.",
     "- Prefer keyboard shortcuts: cmd+l focuses a browser's address bar, cmd+t opens a tab, cmd+w closes "

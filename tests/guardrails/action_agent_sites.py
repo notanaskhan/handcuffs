@@ -53,7 +53,7 @@ AGENT_SITES: dict[tuple[str, str], str] = {
     "own agent, like Runner._post",
     ("brain/hc/cu/reflex_target.py", "_ask"): "engine § 10.4: the fast-model pick request names the "
     "session's own agent; it only returns a listed id, the press then goes through the gate",
-    ("brain/hc/cu/reflex.py", "attempt"): "engine § 10.4: the reflex's steps-log line names the session's "
+    ("brain/hc/cu/reflex.py", "one"): "engine § 10.4: the reflex's steps-log line names the session's "
     "own agent; a log line never acts",
     ("brain/hc/engine/pick.py", "ask"): "engine § 10.4: the pick's ProviderRequest takes the agent its "
     "caller passed (the session's own); a model request never acts",

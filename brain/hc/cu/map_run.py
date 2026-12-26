@@ -131,6 +131,10 @@ async def run(runner: Any, call: dict[str, Any], toolset: str | None) -> CuResul
     data: dict[str, Any] = raw if isinstance(raw, dict) else {}
     if name == "map":
         return await _map(runner, tool_id, toolset, data)
+    if name == "pick":  # 2026-12-26: an item of the page's main list by place or value (hc.cu.map_pick)
+        from hc.cu import map_pick
+
+        return await map_pick.run(runner, tool_id, toolset, data)
     snap: MapResultBody | None = getattr(runner.state, "map", None)
     element_id = data.get("element_id")
     if snap is None or snap.status != "ok" or snap.map_version is None or snap.app is None:

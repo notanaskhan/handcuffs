@@ -5,6 +5,23 @@ stable)."""
 from typing import Any
 
 EXPECT = ["page", "menu", "control", "search", "scroll", "any"]
+PICKS = [
+    "first",
+    "second",
+    "third",
+    "fourth",
+    "fifth",
+    "last",
+    "nth",
+    "cheapest",
+    "priciest",
+    "earliest",
+    "latest",
+    "shortest",
+    "longest",
+    "best_rated",
+    "worst_rated",
+]  # hc.cu.map_pick.WHICH
 
 
 def _object(props: dict[str, Any], required: list[str]) -> dict[str, Any]:
@@ -24,6 +41,16 @@ SCHEMAS: tuple[dict[str, Any], ...] = (
      "strict": True, "input_schema": _object({"text": {"type": "string"}, "also": {"type": "string"},
                                               "boxes": {"type": "boolean"}, "menus": {"type": "boolean"}},
                                              [])},
+    {"name": "pick", "description": (
+        "Choose one item of the page's main list (results, products, flights, rows) by its place or by a "
+        "value: first, second, third, fourth, fifth, last, nth (with `n`, 1-based, negative from the end), "
+        "or cheapest, priciest, earliest, latest, shortest, longest, best_rated, worst_rated. It reads the "
+        "whole list itself (scrolling down and back as needed, skipping navigation and adverts) and answers "
+        "with that item's id in the latest map. `open: true` also presses the item at once and says what "
+        "happened. Use it instead of scrolling and reading a list to compare or count items."),
+     "strict": True, "input_schema": _object({"which": {"type": "string", "enum": PICKS},
+                                              "n": {"type": "integer"}, "open": {"type": "boolean"}},
+                                             ["which"])},
     {"name": "press", "description": (
         "Click one element of the latest map by its id with a real mouse click, then check what happened. "
         "`expect` is what the click should do: page (a new page, tab or window), menu (a menu, dialog or "

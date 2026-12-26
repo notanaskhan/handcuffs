@@ -97,6 +97,7 @@ class State:
     pressed: tuple[str, str, str] | None = (
         None  # seam review M(d): (what, map | point, outcome) for the planner
     )
+    ran_note: str | None = None  # 2026-12-26: the parts of a simple compound the reflex already did
 
 
 def _err(tool_id: str, toolset: str | None, text: str) -> CuResult:
@@ -147,6 +148,7 @@ class Runner:
         self.last_decision: Any = None  # ADR 0081 item 7: each posted step's kind (hc.cu.settled)
         self.map_trace: dict[str, str] | None = None  # v1.25: a map action's closed facts for the steps log
         self.vision_spend: Any = None  # R3 (§ 10.7): the reflex's vision route spend (hc.cu.vision_point)
+        self.settings: Any = None  # 2026-12-26: the loop's RunSettings (the `pick` tool's fast-model reader)
 
     async def run(self, call: dict[str, Any]) -> CuResult:
         toolset = TOOLSET if call.get("toolset_name") == TOOLSET else None
