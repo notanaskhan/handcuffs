@@ -47,3 +47,7 @@ of ADR 0073 and docs/design/vision-first.md. The policy table is ADR 0074's.
 (today: never post while a key or button is held, refuse `user_active`); compaction; the drag's end-point gate;
 AX `controls` and window title / URL in the context block; zoom-region stale guard (FrameDiff patch); pre-warm on
 the partial transcript; streaming the model reply.
+
+**Amendment (2026-12-26, engine R3 item 4).** Decision 1's default changed: an `anthropic` planner with no
+`acting` line now runs the engine (`"vision"`); `acting = "ax"` keeps the line grammar. Other providers and
+Private mode still run only the AX path (docs/engine/notes.md, R3 item 4).
