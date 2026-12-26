@@ -52,6 +52,30 @@ import Testing
         #expect(SpeechHintSource.labels(nil).isEmpty)
     }
 
+    /// Seam review M(e): page labels that name a send, payment, delete or transfer never become hints, and
+    /// only one- or two-word labels do.
+    @Test func effectfulOrLongPageLabelsAreNoHints() {
+        let map = Self.snapshot([
+            Self.element(1, "Inbox"), Self.element(2, "Send"), Self.element(3, "Pay now"),
+            Self.element(4, "Delete account"), Self.element(5, "Transfer money"), Self.element(6, "Jane Doe"),
+            Self.element(7, "Read the full terms of service"), Self.element(8, "Place order"),
+            Self.element(9, "Buy"), Self.element(10, "Sent mail"), Self.element(11, "Remove"),
+        ])
+        #expect(SpeechHintSource.labels(map) == ["Inbox", "Jane Doe", "Sent mail"])
+    }
+
+    /// Seam review M(b): no labels from a private window.
+    @Test func noLabelsFromAPrivateWindow() {
+        let store = MapStore(reader: mapReader(MapReaderTests().scene()), nowMs: { 0 }, schedules: false)
+        _ = store.build(pid: 42, text: nil, boxes: false)
+        let open = SpeechHintWiring.frontLabels(
+            store: store, front: { 42 }, privateOn: { false }, privateWindow: { _ in false })
+        #expect(open().contains("Continue"))
+        let shut = SpeechHintWiring.frontLabels(
+            store: store, front: { 42 }, privateOn: { false }, privateWindow: { _ in true })
+        #expect(shut().isEmpty)
+    }
+
     @Test func contactsNotGrantedMeansNoNamesAndNoContactsRead() {
         let reads = Counter()
         let terms = KeytermSource(
@@ -122,9 +146,11 @@ extension SpeechHintSourceTests {
     }
 
     @Test func frontLabelsAreEmptyInPrivateModeOrWithoutAFrontApp() {
-        let none = SpeechHintWiring.frontLabels(store: nil, front: { 1 }, privateOn: { false })
+        let none = SpeechHintWiring.frontLabels(
+            store: nil, front: { 1 }, privateOn: { false }, privateWindow: { _ in false })
         #expect(none().isEmpty)
-        let privateOn = SpeechHintWiring.frontLabels(store: nil, front: { 1 }, privateOn: { true })
+        let privateOn = SpeechHintWiring.frontLabels(
+            store: nil, front: { 1 }, privateOn: { true }, privateWindow: { _ in false })
         #expect(privateOn().isEmpty)
     }
 }

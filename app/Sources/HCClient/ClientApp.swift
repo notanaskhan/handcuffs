@@ -199,7 +199,7 @@ public enum ClientApp {
             frontLabels.set(
                 SpeechHintWiring.frontLabels(
                     store: cu.map?.store, front: { hintFront.ax() },
-                    privateOn: { privacyMirror.state != .off }))
+                    privateOn: { privacyMirror.state != .off }, privateWindow: cu.world.privateWindow))
             _ = SpeechHintWiring.watchFront(
                 listening: { !voice.controller.isIdle }, front: { hintFront.ax() },
                 changed: { voice.controller.refreshHints() })

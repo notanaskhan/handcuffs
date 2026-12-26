@@ -36,16 +36,30 @@ public final class SpeechHintSource: @unchecked Sendable {
         return hints.words
     }
 
-    /// Labels worth hearing from one map: named by the app (not inferred), not a secure field, in map order.
-    /// `SpeechHints` cleans, dedupes and caps them.
+    /// Labels worth hearing from one map: named by the app (not inferred), not a secure field, one word or a
+    /// two-word name, and naming no send, payment, delete or transfer (seam review M(e): a hint must never
+    /// pull a mishearing toward an effectful command), in map order. `SpeechHints` cleans, dedupes and caps.
     static func labels(_ snapshot: MapSnapshot?) -> [String] {
         guard let snapshot else { return [] }
         return snapshot.elements.compactMap { element in
-            guard !element.isSensitive, !element.labelIsInferred, let label = element.label else {
-                return nil
-            }
+            guard !element.isSensitive, !element.labelIsInferred, let label = element.label, hintable(label)
+            else { return nil }
             return label
         }
+    }
+
+    /// Send, pay, spend, delete and transfer words (English; whole words, case folded).
+    static let effectfulWords: Set<String> = [
+        "send", "post", "publish", "submit", "reply", "forward", "share", "pay", "payment", "buy", "purchase",
+        "order", "checkout", "book", "subscribe", "donate", "tip", "delete", "remove", "erase", "trash",
+        "discard",
+        "transfer", "wire", "withdraw", "confirm",
+    ]
+
+    static func hintable(_ label: String) -> Bool {
+        let words = label.lowercased().split(whereSeparator: { !$0.isLetter && !$0.isNumber })
+        guard !words.isEmpty, words.count <= 2 else { return false }
+        return !words.contains { effectfulWords.contains(String($0)) }
     }
 }
 

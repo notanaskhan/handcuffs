@@ -7,12 +7,13 @@ enum SpeechHintWiring {
     static let frontPollMs = 500
 
     /// The front app's map labels: the front app's current map (only if one was built), nothing in Private
-    /// mode or when the front app is unknown.
+    /// mode, from a private browsing window (seam review M(b)) or when the front app is unknown.
     static func frontLabels(
-        store: MapStore?, front: @escaping @Sendable () -> Int32?, privateOn: @escaping @Sendable () -> Bool
+        store: MapStore?, front: @escaping @Sendable () -> Int32?, privateOn: @escaping @Sendable () -> Bool,
+        privateWindow: @escaping @Sendable (Int32) -> Bool
     ) -> @Sendable () -> [String] {
         { () -> [String] in
-            guard !privateOn(), let store, let pid = front() else { return [] }
+            guard !privateOn(), let store, let pid = front(), !privateWindow(pid) else { return [] }
             return SpeechHintSource.labels(store.current(pid))
         }
     }

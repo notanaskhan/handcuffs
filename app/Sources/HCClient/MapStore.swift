@@ -6,7 +6,8 @@ import HCAccess
 /// accessibility call, the current map and the last few versions (an action names the version it was judged
 /// on). Refresh without capture (§ 10.2 fallback): while a task is working on the app, pass A every 200 ms;
 /// a changed controls fingerprint rebuilds the map (same passes) and bumps its version. SCStream-driven
-/// refresh is left for later (no recording indicator this way).
+/// refresh is left for later (no recording indicator this way). A refresh that finds the app's window private
+/// drops its maps and stops (seam review M(b)).
 public final class MapStore: @unchecked Sendable {
     public static let refreshMs = 200
     /// The refresh keeps running this long after the last map request or map action for the app.
@@ -26,15 +27,20 @@ public final class MapStore: @unchecked Sendable {
     /// v1.29: whether the app shows web content as its page (a Chromium browser, an Electron app): its window
     /// waits for the web area; any other app without a page-sized web area is mapped natively at once.
     let webHost: @Sendable (Int32) -> Bool
+    /// Seam review M(b): whether the app's front window is a private browsing window (`CuWorld.privateWindow`).
+    /// A background refresh never reads one: it drops the app's map and stops watching.
+    let privateWindow: @Sendable (Int32) -> Bool
 
     public init(
         reader: MapReader, nowMs: @escaping @Sendable () -> Int, schedules: Bool = true,
-        webHost: @escaping @Sendable (Int32) -> Bool = { _ in true }
+        webHost: @escaping @Sendable (Int32) -> Bool = { _ in true },
+        privateWindow: @escaping @Sendable (Int32) -> Bool = { _ in false }
     ) {
         self.reader = reader
         self.nowMs = nowMs
         self.schedules = schedules
         self.webHost = webHost
+        self.privateWindow = privateWindow
         reader.ax.setGlobalTimeout(Self.timeout)
     }
 
@@ -112,6 +118,20 @@ public final class MapStore: @unchecked Sendable {
         if start, schedules { schedule(pid) }
     }
 
+    /// Whether the refresh is running for `pid`.
+    public func watching(_ pid: Int32) -> Bool {
+        lock.withLock { polling.contains(pid) && nowMs() < watchUntil[pid] ?? 0 }
+    }
+
+    /// Seam review M(b): the app's maps are dropped and its refresh stops (a private window came forward).
+    func forget(_ pid: Int32) {
+        lock.withLock {
+            history[pid] = nil
+            watchUntil[pid] = nil
+            polling.remove(pid)
+        }
+    }
+
     private func schedule(_ pid: Int32) {
         queue(pid).asyncAfter(deadline: .now() + .milliseconds(Self.refreshMs)) { [weak self] in
             guard let self else { return }
@@ -131,6 +151,10 @@ public final class MapStore: @unchecked Sendable {
     @discardableResult
     public func refresh(_ pid: Int32) -> Bool {
         guard let snap = current(pid) else { return false }
+        if privateWindow(pid) {
+            forget(pid)
+            return false
+        }
         guard snap.readiness == .ready else {
             return build(
                 pid: pid, text: snap.text, boxes: snap.boxes, lists: snap.lists, beyond: snap.beyond,

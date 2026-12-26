@@ -150,4 +150,29 @@ import Testing
         #expect(store.current(42)?.version == first.version + 1)
         #expect(store.element(42, version: first.version, id: 2)?.label == "Continue")
     }
+
+    /// Seam review M(b): a background refresh never reads a window that turned private: the map is dropped
+    /// and the watch stops.
+    @Test func refreshDropsTheMapWhenTheWindowIsPrivate() throws {
+        let ax = scene()
+        let flag = PrivateFlag()
+        let store = MapStore(
+            reader: mapReader(ax), nowMs: { 0 }, schedules: false, privateWindow: { _ in flag.on })
+        _ = try #require(store.build(pid: 42, text: nil, boxes: false))
+        store.watch(42)
+        flag.on = true
+        ax.setFrame(11, AXRect(x: 100, y: 400, width: 200, height: 30))
+        #expect(store.refresh(42) == false)
+        #expect(store.current(42) == nil)
+        #expect(!store.watching(42))
+    }
+}
+
+final class PrivateFlag: @unchecked Sendable {
+    private let lock = NSLock()
+    private var value = false
+    var on: Bool {
+        get { lock.withLock { value } }
+        set { lock.withLock { value = newValue } }
+    }
 }

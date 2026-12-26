@@ -13,7 +13,8 @@ enum MapWiring {
         let nowMs: @Sendable () -> Int = { Int(DispatchTime.now().uptimeNanoseconds / 1_000_000) }
         let reader = MapReader(
             ax: ax, sleepMs: { Thread.sleep(forTimeInterval: Double($0) / 1000) }, nowMs: nowMs)
-        let store = MapStore(reader: reader, nowMs: nowMs, webHost: webHost)
+        let store = MapStore(
+            reader: reader, nowMs: nowMs, webHost: webHost, privateWindow: cu.world.privateWindow)
         let actor = MapActor(
             input: cu.input, store: store, ax: ax, verifier: MapVerifier(ax: ax, reader: reader),
             // security review: the raw hit-test answer only (no geometry guess: it knows no z-order)
