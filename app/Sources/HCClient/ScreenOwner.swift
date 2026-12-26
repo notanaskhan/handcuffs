@@ -26,6 +26,8 @@ public final class ScreenOwner: @unchecked Sendable {
     private var lastInput: Int64?
     private var lastKey: Int64?
     private var lastNotified: Int64?
+    /// fix-actions: each modifier now down (stop tap flagsChanged): whether that down was our marked event, and when.
+    private var modifiersDown: [UInt16: (ours: Bool, at: Int64)] = [:]
 
     public init(
         now: @escaping @Sendable () -> Int64, notify: @escaping @Sendable (UserInputKind) -> Void = { _ in },
@@ -57,10 +59,20 @@ public final class ScreenOwner: @unchecked Sendable {
         return lock.withLock { lastInput.map { at - $0 < Self.yieldMs * 1_000_000 } ?? false }
     }
 
-    /// fix-actions (Hands): milliseconds since the user's own last input, or nil when none was seen.
-    public func msSinceInput() -> Int64? {
+    /// fix-actions (Hands): a modifier key's change from the stop tap (tap thread). A user down replaces ours.
+    public func noteModifier(_ keycode: UInt16, down: Bool, ours: Bool) {
         let at = now()
-        return lock.withLock { lastInput.map { max(0, (at - $0) / 1_000_000) } }
+        lock.withLock { modifiersDown[keycode] = down ? (ours, at) : nil }
+    }
+
+    /// fix-actions (Hands): true only when `keycode`'s last down was our own marked event, at least `ms` ago,
+    /// with no user down since. A modifier the user pressed, or one never seen go down, is the user's.
+    public func ourModifierHeld(_ keycode: UInt16, forMs ms: Int64) -> Bool {
+        let at = now()
+        return lock.withLock {
+            guard let last = modifiersDown[keycode], last.ours else { return false }
+            return at - last.at >= ms * 1_000_000
+        }
     }
 
     public func typingPaused() -> Bool {

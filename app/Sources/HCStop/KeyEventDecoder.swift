@@ -39,8 +39,24 @@ public enum KeyEventDecoder {
         case .mouseMoved, .leftMouseDragged, .rightMouseDragged, .otherMouseDragged, .otherMouseDown,
             .scrollWheel:
             return .pointer(sourcePID: source())
+        case .flagsChanged:
+            let code = UInt16(clamping: event.getIntegerValueField(.keyboardEventKeycode))
+            guard let bit = deviceBits[code] else { return nil }
+            let down = event.flags.rawValue & bit != 0
+            return .modifier(ModifierChange(keycode: code, down: down, sourcePID: source()))
         default:
-            return nil
+            // fix-actions: trackpad gestures (NSEvent types: rotate 18, begin/end gesture 19/20, gesture 29,
+            // magnify 30, swipe 31, smart magnify 32, pressure 34) are the user's hands too
+            return gestureTypes.contains(type.rawValue) ? .pointer(sourcePID: source()) : nil
         }
     }
+
+    public static let gestureTypes: Set<UInt32> = [18, 19, 20, 29, 30, 31, 32, 34]
+
+    /// The device-dependent flag bit of each modifier key (IOKit IOLLEvent.h NX_DEVICE*KEYMASK), so a left key
+    /// going up while the right one is held reads as up. Caps Lock (57) is never a modifier here.
+    static let deviceBits: [UInt16: UInt64] = [
+        59: 0x0001, 56: 0x0002, 60: 0x0004, 55: 0x0008, 54: 0x0010, 58: 0x0020, 61: 0x0040, 62: 0x2000,
+        63: 0x80_0000,
+    ]
 }

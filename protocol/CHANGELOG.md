@@ -318,8 +318,9 @@ Major version `v` lives in every message envelope (plan.md section 3). Additive 
 - `files_args.op` gains `put_back`: `paths` is one item directly inside the user's own Trash (a path a
   `trash` step's undo record reported), `dest` the full path it goes back to. The client refuses anything else
   (`off_limits`: not directly in `~/.Trash`; `exists`: something is at `dest`; `not_found`), moves it there
-  and reports the undo record. `judged` is `{count: 1, items: []}` (no stat step: the brain only ever puts
-  back what it recorded). It is the brain's "undo that" for a trash (hc.cu.files_undo), gated like any file
+  and reports the undo record. `judged` is `{count: 1, items: [the trashed item]}` (no stat step: the brain
+  only puts back what it recorded); the client refuses `stale` unless the item in the Trash has that
+  item's dev:inode. It is the brain's "undo that" for a trash (hc.cu.files_undo), gated like any file
   change (`file_change`).
 - Lockstep minor 33. Fixtures: valid `input--files-put-back`; `hello` / `hello_ok` / `hello--test-harness` carry
   `minor: 33`.

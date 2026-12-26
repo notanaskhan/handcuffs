@@ -3,12 +3,13 @@ import HCInput
 
 /// fix-actions (launch test 2026-12-26): the `window` tool said done while nothing happened ("minimize Notes"
 /// left AXMinimized false; "side by side" left the windows overlapping). Every window move now checks its
-/// effect and falls back, and reports `failed` when it still didn't happen:
+/// effect and falls back to the next route only when a route couldn't act, and reports `failed` when the effect
+/// didn't show:
 /// - minimize: one more of the app's windows reads minimized; routes in order: the AXMinimized write, the
 ///   window's own minimize button (AXPress), then ⌘M to the app (through the ledger);
 /// - full screen / exit: the window's AXFullScreen reads the wanted value; the AX write, then ⌃⌘F;
 /// - tile / other display: the window's frame is the computed one within `frameTolerance` (size, position and
-///   size again in the AX write; one more try when an app adjusted it). Stage Manager or an app's own minimum
+///   size again in the AX write; a second write only when the first was refused). Stage Manager or an app's own minimum
 ///   size can keep a window off its half: that is reported, never called done.
 /// Each check polls every `pollMs` for up to its settle time; a stop, Live off or a new task ends the wait.
 extension CuInput {
@@ -27,13 +28,17 @@ extension CuInput {
         return true
     }
 
-    /// Tries each route in order until the check passes; `failed` when none did (or the held reason).
+    /// Tries the routes in order; the next one only when the previous one reported it couldn't act. A route
+    /// that acted but whose effect didn't show in time ends it `failed` (security review: never a second toggle
+    /// of ⌃⌘F, never a second minimize that could take another window).
     func verified(
         _ passed: CuChecks.Passed, within ms: Int, routes: [() -> Bool], check: () -> Bool
     ) -> CuInput.Outcome {
         for route in routes {
             if let refusal = held(passed) { return .failure(refusal) }
-            if route() && settled(passed, within: ms, check) { return .success(()) }
+            if route() {
+                return settled(passed, within: ms, check) ? .success(()) : .failure(held(passed) ?? .failed)
+            }
             if check() { return .success(()) }  // a route that said no but worked anyway
         }
         return .failure(held(passed) ?? .failed)

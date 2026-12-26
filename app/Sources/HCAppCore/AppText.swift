@@ -10,6 +10,10 @@ public enum AppText {
     public static let starting = "Starting…"
     /// fix-actions: a task submitted while the brain starts is kept and sent once it is ready.
     public static let queuedUntilReady = "Starting… your task runs as soon as Housefly is ready."
+    /// fix-actions: the bar found an app to work in at submit; it is shown before anything is sent.
+    public static func confirmTarget(_ name: String) -> String {
+        "It will work in \(sanitise(name, max: 40)). Press Return or Send again to start."
+    }
     public static let ready = "Ready"
     public static let stopping = "Stopping…"
     public static let brainDidNotStart = "The brain didn't start"

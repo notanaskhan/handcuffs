@@ -101,10 +101,13 @@ public final class RealTapBackend: TapBackend, @unchecked Sendable {
 
     /// vision-p2 (ADR 0076): pointer activity for the computer-use yield (moves, drags, scrolls, other-button
     /// downs). Still the same listen-only session tap; tapCreate's docs gate only key events on access.
-    static let activityMask: CGEventMask = [
-        CGEventType.mouseMoved, .leftMouseDragged, .rightMouseDragged, .otherMouseDragged, .otherMouseDown,
-        .scrollWheel,
-    ].reduce(CGEventMask(0)) { $0 | CGEventMask(1) << CGEventMask($1.rawValue) }
+    static let activityMask: CGEventMask =
+        [
+            CGEventType.mouseMoved, .leftMouseDragged, .rightMouseDragged, .otherMouseDragged,
+            .otherMouseDown,
+            .scrollWheel, .flagsChanged,  // fix-actions: modifier presses are the user's hands (Hands)
+        ].reduce(CGEventMask(0)) { $0 | CGEventMask(1) << CGEventMask($1.rawValue) }
+        | KeyEventDecoder.gestureTypes.reduce(CGEventMask(0)) { $0 | CGEventMask(1) << CGEventMask($1) }
 
     public func preflightListenAccess() -> Bool {
         CGPreflightListenEventAccess()

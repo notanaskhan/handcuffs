@@ -468,3 +468,15 @@
   - Task bar: a bar opened over handcuffs uses the front app at submit, else the last task's app (never over the
     user's own pick); a task typed while the brain starts is sent once it is ready; between utterances in
     listening mode a typed task goes.
+- 2026-12-26, fix-actions security review. HIGH: the hands check called a modifier "stuck" after 2 s with no
+  other input, so a modifier the user was holding could be ignored (and released if we had ever chorded it).
+  Now the stop tap also listens to flagsChanged (and trackpad gestures, as pointer activity); ScreenOwner keeps
+  each modifier's last down and whether it was our marked event. A modifier is ignored and released only when
+  its last down was ours, it is a chord modifier the ledger posted (once: `chorded` clears on release) and it has
+  been down 2 s with no user down since; any other modifier is the user's however long it is held (a key stuck
+  by something else still blocks: fail toward busy). The act path reads any modifier as the user again.
+  MEDIUMs: a window route that acted but showed no effect ends `failed` (no second minimize, no ⌃⌘F toggle;
+  the next route runs only when one couldn't act); the task bar shows an app it resolved at submit before
+  sending (the next submit sends) and a task queued while starting keeps the app shown then; undo moves back /
+  renames back / puts back only the same item (dev:inode from the stat before the change, bound into the undo's
+  stat or, for `put_back`, re-checked by the client: `stale`); an overwrite's replaced item stays in the Trash.

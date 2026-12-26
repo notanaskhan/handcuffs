@@ -14,6 +14,7 @@
    right after it is made, so its undo trashes it only while it is still that same file.
 """
 
+from collections.abc import Callable
 from typing import Any
 
 from hc.core.printable import safe_text
@@ -23,7 +24,7 @@ from hc.cu.files import FileReq
 from hc.cu.files_change import Change
 from hc.observe.fence import fence
 from hc.providers.computer_use import CuResult
-from hc.wire.cu import FileFacts, FileOutcome
+from hc.wire.cu import FileFacts, FileOutcome, FileStatItem
 
 NEEDS_STAT = frozenset({"trash", "move", "rename", "open"})
 REASONS = {  # the client's file refusals (hc.cu.calls folds them into its reason texts)
@@ -81,9 +82,13 @@ async def stat_of(runner: Any, cu: CuAction, toolset: str | None, shot_id: str,
 
 
 async def run_req(runner: Any, cu: CuAction, toolset: str | None, shot_id: str, req: FileReq, *,
-                  record: bool = True) -> CuResult:  # fmt: skip
-    """One file operation (stat first when it needs facts); `record`: keep its undo on the session."""
-    facts = FileFacts(count=len(req.paths), folder=None, overwrite=False, runnable=False, items=[])
+                  record: bool = True, check: Callable[[FileFacts], str | None] | None = None,
+                  items: list[FileStatItem] | None = None) -> CuResult:  # fmt: skip
+    """One file operation (stat first when it needs facts); `record`: keep its undo on the session.
+    fix-actions: `check` reads the bound stat's facts and returns a refusal text to stop before the change
+    (an undo's identity check); `items` are the judged items of an operation with no stat (`put_back`: the
+    trashed item's dev:inode, which the client re-checks)."""
+    facts = FileFacts(count=len(req.paths), folder=None, overwrite=False, runnable=False, items=items or [])
     if req.op in NEEDS_STAT:
         checked = await stat_of(runner, cu, toolset, shot_id, req)
         if isinstance(checked, CuResult):
@@ -91,6 +96,9 @@ async def run_req(runner: Any, cu: CuAction, toolset: str | None, shot_id: str, 
         if checked is None:
             return CuResult(cu.tool_id, toolset, text=REHEARSED)
         facts = checked
+        refused = check(facts) if check is not None else None
+        if refused is not None:
+            return _err(cu, toolset, refused)
     got = await _step(runner, cu, toolset, shot_id, req.op, facts, req)
     if isinstance(got, CuResult):
         return got
@@ -99,8 +107,9 @@ async def run_req(runner: Any, cu: CuAction, toolset: str | None, shot_id: str, 
     moves = tuple((move.src, move.dst) for move in got.undo or ())
     if record and moves:  # the session's, so a later task's "undo that" can take it back
         made = await _made_id(runner, cu, toolset, shot_id, req.op, moves)
+        known = {i.path: i for i in facts.items}  # the stat's items: each moved item's dev:inode
         undo = runner.session.file_undo
-        undo.append(Change(req.op, moves, made))
+        undo.append(Change(req.op, moves, made, tuple(known.get(src or "") for src, _ in moves)))
         del undo[:-UNDO_MAX]
     return CuResult(cu.tool_id, toolset, text=answer(req.op, got, facts, runner.session.tag))
 

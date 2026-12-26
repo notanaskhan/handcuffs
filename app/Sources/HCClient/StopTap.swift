@@ -81,6 +81,12 @@ public final class StopTapMonitor: @unchecked Sendable {
         set { controller?.onActivity = newValue }
     }
 
+    /// fix-actions: every modifier change (keycode, down, ours), for the hands check (ScreenOwner).
+    public var onModifier: (@Sendable (UInt16, Bool, Bool) -> Void)? {
+        get { controller?.onModifier }
+        set { controller?.onModifier = newValue }
+    }
+
     /// Tap to start (ADR 0068): a user Esc, forwarded from the controller's tap (no tap: Esc cancels nothing; a
     /// second press of the voice key still ends listening).
     public var onEscape: (@Sendable () -> Void)? {

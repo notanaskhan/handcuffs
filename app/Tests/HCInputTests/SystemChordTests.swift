@@ -42,8 +42,10 @@ extension HCInputTests {
         #expect(rig.ledger.releaseChordModifier(55) == .invalid)  // never chorded: the user's own Command
         #expect(rig.ledger.chord(.spotlight, pid: pidA) == .posted)
         #expect(rig.ledger.releaseChordModifier(56) == .invalid)  // Shift: never one of our chords
+        #expect(rig.ledger.hasChorded(55) && !rig.ledger.hasChorded(56))
         #expect(rig.ledger.releaseChordModifier(55) == .posted)
         #expect(rig.sink.releasedModifiers == [.command])
+        #expect(!rig.ledger.hasChorded(55) && rig.ledger.releaseChordModifier(55) == .invalid)  // once only
         #expect(rig.ledger.held.isEmpty && rig.sink.events.isEmpty)
     }
 

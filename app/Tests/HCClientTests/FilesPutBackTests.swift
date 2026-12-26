@@ -6,8 +6,12 @@ import Testing
 
 /// fix-actions (protocol v1.33): `put_back`, an undo's way out of the user's own Trash, on a temp folder.
 struct FilesPutBackTests {
-    func putBack(_ path: String, to dest: String) -> FileArgs {
-        FileArgs(op: .putBack, paths: [path], dest: dest, name: nil, window: nil, judged: judged1)
+    func putBack(_ path: String, to dest: String, id: String? = nil) -> FileArgs {
+        let item = FileStatItem(
+            path: path, name: "x", kind: .file, inside: nil, id: id ?? FileItems.item(path)?.id ?? "1:1")
+        return FileArgs(
+            op: .putBack, paths: [path], dest: dest, name: nil, window: nil,
+            judged: FileJudged(count: 1, overwrite: false, runnable: false, items: [item]))
     }
 
     func trashed(_ rig: FileRig, _ name: String) throws -> String {
@@ -58,6 +62,17 @@ struct FilesPutBackTests {
         #expect(
             rig.tools.run(putBack(missing, to: rig.home + "/g.txt"), held: { nil }).failureValue == .notFound)
         #expect(rig.exists(item))
+    }
+
+    /// Security review: another item of the same name in the Trash is never the one put back.
+    @Test func onlyTheItemThatWasTrashed() throws {
+        let rig = try FileRig()
+        let item = try trashed(rig, "g.txt")
+        let dest = rig.home + "/Documents/g.txt"
+        #expect(rig.tools.run(putBack(item, to: dest, id: "1:2"), held: { nil }).failureValue == .stale)
+        let none = FileArgs(op: .putBack, paths: [item], dest: dest, name: nil, window: nil, judged: judged1)
+        #expect(rig.tools.run(none, held: { nil }).failureValue == .unsupported)
+        #expect(rig.exists(item) && !rig.exists(dest))
     }
 
     @Test func aStopBeforeTheMoveMovesNothing() throws {

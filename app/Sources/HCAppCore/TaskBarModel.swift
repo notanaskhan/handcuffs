@@ -89,6 +89,8 @@ public final class TaskBarModel {
     /// fix-actions: a task submitted while the brain was starting, sent once it is ready (the first click no
     /// longer just says "Starting…" and drops it).
     public private(set) var queued: String?
+    /// The app the queued task goes to, captured when it was queued (never whatever is in front later).
+    public private(set) var queuedTarget: TaskApp?
     private var picked = false
 
     public init(workspace: TaskWorkspace, ids: TaskIDSource, selfIDs: Set<String>) {
@@ -203,10 +205,14 @@ public final class TaskBarModel {
         switch phase {
         case .ready, .working:
             queued = nil
+            target = queuedTarget  // the app shown when it was queued; the full rule runs again at submit
+            picked = true
+            queuedTarget = nil
             return submit(text: text)
         case .starting: return []
         default:
             queued = nil
+            queuedTarget = nil
             return []
         }
     }
@@ -219,16 +225,22 @@ public final class TaskBarModel {
         let decided = decision
         if case .refuse(let line) = decided {
             notice = line
-            if phase == .starting, follows == nil, case .ok(let cleaned) = TaskInput.check(raw) {
-                queued = cleaned  // fix-actions: sent by `flushQueued` once the brain is ready
+            if phase == .starting, follows == nil, let target, case .ok(let cleaned) = TaskInput.check(raw) {
+                queued = cleaned  // fix-actions: sent by `flushQueued` once the brain is ready, to this app
+                queuedTarget = target
                 notice = AppText.queuedUntilReady
             }
             return []
         }
-        // fix-actions: opened over handcuffs or a denied app: the front app now, else the last task's app
-        if target == nil, !picked {
-            target = TaskTarget.capture(workspace.frontmost(), selfIDs: selfIDs) ?? usableLast
-            if let target, !targets.contains(target) { targets.insert(target, at: 0) }
+        // fix-actions: opened over handcuffs or a denied app: the front app now, else the last task's app. It is
+        // shown first and sent on the next submit (security review: never sent to an app the bar didn't show).
+        if target == nil, !picked,
+            let found = TaskTarget.capture(workspace.frontmost(), selfIDs: selfIDs) ?? usableLast
+        {
+            target = found
+            if !targets.contains(found) { targets.insert(found, at: 0) }
+            notice = AppText.confirmTarget(found.name)
+            return []
         }
         let text: String
         switch TaskInput.check(raw) {

@@ -150,6 +150,7 @@ public enum ClientApp {
                 }, own: OwnApps.current(), workspace: activityWorkspace,
                 send: { message in _ = send(message) })
             monitor.onActivity = { screenOwner.note($0) }
+            monitor.onModifier = { screenOwner.noteModifier($0, down: $1, ours: $2) }
             monitor.start()
             // F101 (ADR 0032): in a menu-bar app tree, the app's Stop reaches the gesture's path directly.
             appStopLine(environment: environment, monitor: monitor, sessionGuard: sessionGuard)

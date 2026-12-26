@@ -65,7 +65,22 @@ public enum TapEvent: Equatable, Sendable {
     /// vision-p2 (ADR 0076): a mouse move, drag, scroll or other-button down: user activity only (never a stop
     /// and never the F053 takeover), with its source pid.
     case pointer(sourcePID: Int64)
+    /// fix-actions: a modifier key went down or up (flagsChanged), with its source pid (ours when marked).
+    case modifier(ModifierChange)
     case disabled(TapDisableReason)
+}
+
+/// fix-actions: one modifier key's change: its virtual keycode (54–63, never Caps Lock), down or up, the source.
+public struct ModifierChange: Equatable, Sendable {
+    public var keycode: UInt16
+    public var down: Bool
+    public var sourcePID: Int64
+
+    public init(keycode: UInt16, down: Bool, sourcePID: Int64) {
+        self.keycode = keycode
+        self.down = down
+        self.sourcePID = sourcePID
+    }
 }
 
 /// vision-p2 (ADR 0076): what kind of user input the tap saw (the `user_activity` kind).

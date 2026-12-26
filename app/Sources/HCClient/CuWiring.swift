@@ -178,13 +178,16 @@ enum CuWiring {
     }
 
     /// Role, subrole, label (title > description > help), the frame, and the ancestry facts (vision-p2).
-    /// fix-actions (Hands): a key or button the user holds; a modifier stuck with no input is left out, and
-    /// released when it is one of our own chord modifiers.
+    /// fix-actions (Hands): a key, button or modifier the user holds; only a chord modifier of ours that lost its
+    /// key-up (our marked down, held 2 s, no user down since) is left out, and released.
     static func handsDown(screen: ScreenOwner, ledger: HeldLedger) -> Bool {
         let state = UserInput.state()
-        let since = screen.msSinceInput()
-        for code in Hands.stuck(state, sinceInputMs: since) { ledger.releaseChordModifier(code) }
-        return Hands.busy(state, sinceInputMs: since)
+        let ours: (UInt16) -> Bool = {
+            ledger.hasChorded($0) && screen.ourModifierHeld($0, forMs: Hands.stuckAfterMs)
+        }
+        let stuck = Hands.stuck(state, ours: ours)
+        for code in stuck { ledger.releaseChordModifier(code) }
+        return Hands.busy(state) { stuck.contains($0) }
     }
 
     /// fix-actions: the focused window's own minimize button, pressed through the act path's press seam.

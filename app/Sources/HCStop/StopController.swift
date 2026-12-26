@@ -39,6 +39,7 @@ public final class StopController: @unchecked Sendable {
     /// vision-p2 (ADR 0076): called on the tap thread for every user key down (auto-repeat included), mouse
     /// down, move, drag and scroll whose source isn't this process (nor marked ours). Must not block.
     private var activity: (@Sendable (UserInputKind) -> Void)?
+    private var modifier: (@Sendable (UInt16, Bool, Bool) -> Void)?
     private var detector: DoubleEscDetector
     private var handle: TapHandle?
     private var lostReported = false
@@ -148,6 +149,12 @@ public final class StopController: @unchecked Sendable {
         set { lock.withLock { activity = newValue } }
     }
 
+    /// fix-actions: every modifier change (keycode, down, ours: our marked event), for the hands check.
+    public var onModifier: (@Sendable (UInt16, Bool, Bool) -> Void)? {
+        get { lock.withLock { modifier } }
+        set { lock.withLock { modifier = newValue } }
+    }
+
     /// Tap to start: the Esc hook (set once by the client). It never affects the stop.
     public var onEscape: (@Sendable () -> Void)? {
         get { lock.withLock { escape } }
@@ -172,6 +179,9 @@ public final class StopController: @unchecked Sendable {
             }
         case .pointer(let source):
             if source != ownPID { lock.withLock { activity }?(.mouse) }
+        case .modifier(let change):
+            lock.withLock { modifier }?(change.keycode, change.down, change.sourcePID == ownPID)
+            if change.down, change.sourcePID != ownPID { lock.withLock { activity }?(.key) }
         case .disabled:
             guard let current = lock.withLock({ handle }) else { return }
             backend.enable(current)

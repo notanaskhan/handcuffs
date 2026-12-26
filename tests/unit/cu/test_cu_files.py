@@ -110,9 +110,9 @@ def test_trash_stats_first_then_asks_with_the_count_and_the_folder() -> None:
     (result,) = results(run)
     assert result.text.startswith("Moved 2 items to the Trash (it can be put back).")
     assert run.session.tag not in shown
-    assert run.session.file_undo == [
-        Change("trash", (("/Users/x/Downloads/a.dmg", "/Users/x/.Trash/a.dmg"),))
-    ]
+    (change,) = run.session.file_undo  # fix-actions: with the trashed item's identity, for its undo
+    assert change.op == "trash" and change.moves == (("/Users/x/Downloads/a.dmg", "/Users/x/.Trash/a.dmg"),)
+    assert [i.id for i in change.items if i is not None] == [item("a.dmg").id]
 
 
 ELEVEN = [f"~/Downloads/item{i}.zip" for i in range(11)]
