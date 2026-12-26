@@ -111,7 +111,8 @@ public struct MapReader: Sendable {
         let start = nowMs()
         let web = expectWeb || (previous.map { !$0.native && $0.readiness == .ready } ?? false)
         guard let (readiness, page) = wake(pid: pid, expectWeb: web) else { return .busy }
-        if !web, readiness == .noWebContent, let page {
+        // a window with no page-sized web area (any app; a web host only after its wait): its native controls
+        if readiness == .noWebContent, let page {
             // one read per element for this build (the walk, labels, `near`, lists)
             let once = MapReader(ax: MapReadCache(ax), sleepMs: sleepMs, nowMs: nowMs)
             return once.buildNative(

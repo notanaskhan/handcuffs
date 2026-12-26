@@ -100,7 +100,7 @@ func addMenus(_ ax: FakeMapAX) {
         #expect(!ax.valueReads.contains(27))
     }
 
-    @Test func aBrowserLikeAppStillWaitsForItsPage() {
+    @Test func aWebHostWaitsForItsPageThenMapsTheWindowNatively() {
         let ax = nativeScene()
         let clock = MapClock()
         guard case .map(let s) = mapReader(ax, clock).build(pid: 1, text: nil, boxes: false, previous: nil)
@@ -108,8 +108,8 @@ func addMenus(_ ax: FakeMapAX) {
             Issue.record("expected a map")
             return
         }
-        #expect(s.readiness == .noWebContent && !s.native && s.elements.isEmpty)
-        #expect(clock.now >= MapReader.noWebMs)
+        #expect(s.readiness == .ready && s.native && !s.elements.isEmpty)
+        #expect(clock.now >= MapReader.noWebMs)  // it waited for a web area first
     }
 
     @Test func tablesGiveTheirVisibleRowsAndAPageSizedWebAreaStaysAWebMap() throws {

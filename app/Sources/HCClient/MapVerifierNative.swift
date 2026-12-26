@@ -9,10 +9,18 @@ extension MapVerifier {
         let app = ax.application(pid: snap.pid)
         let window = ax.focusedWindow(app)
         let windowRead = window.map { ax.read($0) }
-        var windows = (ax.children(app, max: 32) ?? []).filter { ax.read($0).role == "AXWindow" }.count
-        if let window {  // a sheet is a child of its window, not a window of the app
-            windows += (ax.children(window, max: 64) ?? []).filter { ax.read($0).role == "AXSheet" }.count
+        // windows and sheets (a sheet is a child of its window, and may be the focused window itself)
+        var shown = Set<AXNode>()
+        for top in (ax.children(app, max: 32) ?? []) + (window.map { [$0] } ?? []) {
+            let role = ax.read(top).role
+            if role == "AXSheet" { shown.insert(top) }
+            guard role == "AXWindow" else { continue }
+            shown.insert(top)
+            for kid in ax.children(top, max: 64) ?? [] where ax.read(kid).role == "AXSheet" {
+                shown.insert(kid)
+            }
         }
+        let windows = shown.count
         let t = ax.read(target.node)
         var facts = MapFacts(
             url: nil, title: windowRead?.title, windows: windows, focused: ax.focused(app),

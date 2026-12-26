@@ -145,6 +145,7 @@ extension MapReader {
             all += commands.prefix(max(0, Self.limit - all.count))
         }
         snap.truncated = walk.truncated || all.count >= Self.limit
+        if all.isEmpty { snap.readiness = .noWebContent }  // nothing to act on: the screenshot's
         let assigned = Self.assignIds(all, previous: previous?.native == true ? previous : nil)
         snap.elements = assigned
         snap.controlsFingerprint = MapFingerprint.of(Array(assigned.prefix(controls.count)))
