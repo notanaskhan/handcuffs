@@ -55,7 +55,7 @@ MAP_FIELDS = {"kind": frozenset({"click", "focus", "type", "key", "choose", "set
               "route": frozenset({"click", "click_point2", "keys", "type", "drag"})}  # fmt: skip
 # engine § 10.4 reflexes: the kind, how it ended, the list's confidence bucket (never a label or typed text)
 REFLEX_KINDS = frozenset({"press", "press_item", "extreme", "focus", "type", "that", "back", "choose", "set",
-                          "fill", "hover", "menu", "drag"})  # fmt: skip
+                          "fill", "hover", "menu", "hover_menu", "drag"})  # fmt: skip
 # R3 (plan § 10.7): the vision route's ends: no shot / crop, the model failed or found nothing, the hit test
 # disagreed (never clicked), the click wasn't done or changed nothing
 REFLEX_ENDS = frozenset({"done", "no_map", "no_target", "handed_over", "not_done", "unsure_effectful",

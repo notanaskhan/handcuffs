@@ -76,11 +76,12 @@ public final class MapService: @unchecked Sendable {
     }
 
     func map(_ id: String, _ body: MapBody, app: CuApp, agent: String) -> MapResultBody {
-        if body.boxes { webFlag?.prepare(agent: agent, pid: app.pid) }
+        // pass C needs Chromium's fuller tree; an Electron app's page has no tree at all without its flag
+        webFlag?.prepare(agent: agent, pid: app.pid, chromium: body.boxes)
         guard
             let snap = store.build(
                 pid: app.pid, text: body.text, boxes: body.boxes, lists: body.lists, beyond: body.beyond,
-                extra: MapExtra(plain: body.plain, also: body.also))
+                menus: body.menus, extra: MapExtra(plain: body.plain, also: body.also))
         else {
             return MapResultBody(replyTo: id, status: .refused, reason: .failed)
         }

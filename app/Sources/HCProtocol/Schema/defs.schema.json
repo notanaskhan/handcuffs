@@ -4302,6 +4302,7 @@
         "boxes",
         "lists",
         "beyond",
+        "menus",
         "plain",
         "also"
       ],
@@ -4326,6 +4327,9 @@
           "type": "boolean"
         },
         "beyond": {
+          "type": "boolean"
+        },
+        "menus": {
           "type": "boolean"
         },
         "plain": {
@@ -4366,6 +4370,8 @@
         "sensitive",
         "window",
         "group",
+        "keys",
+        "menu",
         "in_frame"
       ],
       "properties": {
@@ -4464,6 +4470,22 @@
               "type": "null"
             }
           ]
+        },
+        "keys": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 40,
+              "pattern": "^[a-z0-9]+(\\+[a-z0-9]+)*(?!\\n)$"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "menu": {
+          "type": "boolean"
         },
         "in_frame": {
           "type": "boolean"
@@ -5001,6 +5023,7 @@
             "click_point2",
             "keys",
             "type",
+            "press",
             "drag"
           ]
         },

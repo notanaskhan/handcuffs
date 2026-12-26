@@ -41,8 +41,9 @@ public struct MapReader: Sendable {
         var areaRead: MapRead?
     }
 
-    /// Wake (§ 10.1): the role read, then the web area polled every 20 ms up to 3 s.
-    func wake(pid: Int32) -> (MapReadiness, Page?)? {
+    /// Wake (§ 10.1): the role read, then the web area polled every 20 ms up to 3 s. v1.29: an app not known
+    /// to show web content (`expectWeb` false) whose window has no page-sized web area is native at once.
+    func wake(pid: Int32, expectWeb: Bool = true) -> (MapReadiness, Page?)? {
         let app = ax.application(pid: pid)
         guard ax.wake(app) else { return nil }
         let start = nowMs()
@@ -50,6 +51,7 @@ public struct MapReader: Sendable {
         while true {
             let page = find(app)
             last = page ?? last
+            if !expectWeb, let page, !Self.isPage(page) { return (.noWebContent, page) }
             if let page, let area = page.area, let kids = ax.children(area, max: 1), !kids.isEmpty {
                 return (.ready, page)
             }
@@ -78,6 +80,13 @@ public struct MapReader: Sendable {
                 if let f = r.frame, f.isUsable, f.area > (best?.1.frame?.area ?? -1) { best = (node, r) }
                 continue
             }
+            // v1.29: no web area lives inside a control, a text, a table or a menu (a native window's bulk)
+            if let role = r.role,
+                MapRoles.controls.contains(role) || Self.nativeOpaque.contains(role)
+                    || Self.tableRoles.contains(role) || role == "AXRow"
+            {
+                continue
+            }
             queue.append(contentsOf: ax.children(node, max: 64) ?? [])
         }
         page.area = best?.0
@@ -85,13 +94,31 @@ public struct MapReader: Sendable {
         return page
     }
 
+    /// Whether the page's web area covers enough of its window to be the page (else a native window).
+    static func isPage(_ page: Page) -> Bool {
+        guard page.area != nil else { return false }
+        guard let w = page.windowFrame, w.isUsable, let a = page.areaRead?.frame else { return true }
+        return (a.intersection(w)?.area ?? 0) >= pageShare * w.area
+    }
+
     /// One full map: wake, then pass A (+ B with `text`, + C with `boxes`). `previous` keeps ids and the version.
+    /// v1.29: `expectWeb` false (not a browser or Electron app, and the last map was not a page) maps a window
+    /// without a page-sized web area natively (`buildNative`); `menus` adds the menu bar there.
     public func build(
         pid: Int32, text: String?, boxes: Bool, lists: Bool = false, beyond: Bool = false,
-        previous: MapSnapshot?, extra: MapExtra = MapExtra()
+        previous: MapSnapshot?, menus: Bool = false, expectWeb: Bool = true, extra: MapExtra = MapExtra()
     ) -> Built {
         let start = nowMs()
-        guard let (readiness, page) = wake(pid: pid) else { return .busy }
+        let web = expectWeb || (previous.map { !$0.native && $0.readiness == .ready } ?? false)
+        guard let (readiness, page) = wake(pid: pid, expectWeb: web) else { return .busy }
+        // a window with no page-sized web area (any app; a web host only after its wait): its native controls
+        if readiness == .noWebContent, let page {
+            // one read per element for this build (the walk, labels, `near`, lists)
+            let once = MapReader(ax: MapReadCache(ax), sleepMs: sleepMs, nowMs: nowMs)
+            return once.buildNative(
+                pid: pid, page: page, text: text, lists: lists, menus: menus, previous: previous, start: start
+            )
+        }
         var snap = MapSnapshot(
             pid: pid, version: previous?.version ?? 0, fingerprint: 0, controlsFingerprint: 0, elements: [],
             readiness: readiness, url: page?.areaRead?.url, title: page?.title,
@@ -119,7 +146,12 @@ public struct MapReader: Sendable {
         guard var read = elements(Array(nodes.prefix(Self.limit)), near: true, clipped: beyondNodes) else {
             return .busy
         }
-        marked(&read, area: area, inert: inert)  // v1.29
+        marked(&read, area: area, inert: inert)  // v1.30
+        if menus {  // v1.29: the menu bar's commands (and their shortcuts) after the page's controls
+            snap.menus = true
+            read += menuElements(ax.application(pid: pid), text: nil, have: read).prefix(
+                max(0, Self.limit - read.count))
+        }
         let assigned = Self.assignIds(read, previous: previous)
         snap.elements = assigned
         snap.controlsFingerprint = MapFingerprint.of(Array(assigned.prefix(controls.count)))
@@ -137,6 +169,7 @@ public struct MapReader: Sendable {
 
     /// Pass A only, for the no-capture refresh (§ 10.2): the controls' fingerprint, or nil (busy / no page).
     public func controlsFingerprint(_ snap: MapSnapshot) -> UInt64? {
+        if snap.native { return nativeFingerprint(snap) }
         guard let area = snap.area, let nodes = controls(area, visible: snap.visible),
             let read = elements(nodes)
         else { return nil }
@@ -150,109 +183,6 @@ public struct MapReader: Sendable {
             return found
         }
         return walk(area, visible: visible)
-    }
-
-    func walk(_ area: AXNode, visible: AXRect?) -> [AXNode]? {
-        var out: [AXNode] = []
-        var queue = ax.children(area, max: 200) ?? []
-        var budget = Self.walkBudget
-        while !queue.isEmpty, budget > 0, out.count <= Self.limit {
-            let node = queue.removeFirst()
-            budget -= 1
-            let r = ax.read(node)
-            if r.status == .cannotComplete { return nil }
-            guard r.status == .ok else { continue }
-            if let role = r.role, MapRoles.controls.contains(role) {
-                if let f = r.frame, let v = visible, f.intersection(v) == nil { continue }
-                out.append(node)
-                continue
-            }
-            queue.append(contentsOf: ax.children(node, max: 200) ?? [])
-        }
-        return out
-    }
-
-    /// Pass B: any element containing `text`, moved up to the nearest ancestor listing AXPress (≤ 4 levels).
-    func named(_ area: AXNode, text: String, have: Set<AXNode>) -> [AXNode] {
-        let found = ax.search(area, keys: [.anyType], text: text, visibleOnly: true, limit: 50) ?? []
-        var out: [AXNode] = []
-        var seen = have
-        for hit in found {
-            // AXSearchText also matches values: a field (or a password field) found only by what it holds is
-            // never listed, so the map never reveals a field's content
-            let own = ax.read(hit)
-            let name = own.title ?? own.description ?? ""
-            if inField(hit),
-                !(MapRoles.text.contains(own.role ?? "") && name.localizedCaseInsensitiveContains(text))
-            {
-                continue  // inside a field: only the field's own name may match, never what it holds
-            }
-            var node: AXNode? = hit
-            var pick: AXNode?
-            for _ in 0..<5 {
-                guard let at = node else { break }
-                if seen.contains(at) {
-                    pick = nil
-                    break
-                }
-                if ax.actions(at)?.contains("AXPress") == true {
-                    pick = at
-                    break
-                }
-                node = ax.parent(at)
-            }
-            if pick == nil, !seen.contains(hit), let role = ax.read(hit).role,
-                MapRoles.controls.contains(role)
-            {
-                pick = hit
-            }
-            if let pick, seen.insert(pick).inserted { out.append(pick) }
-        }
-        return out
-    }
-
-    /// Pass B beyond (v1.27): controls (pass A's kinds) whose text contains `text`, also outside the visible
-    /// part, so an exact name below the fold is found and scrolled to. Chromium matches the search text on
-    /// any type (a link's text child), so each hit moves up to its control (<= 4 levels). Never a field (its
-    /// content is typed text, never a name).
-    func namedBeyond(_ area: AXNode, text: String, have: Set<AXNode>) -> [AXNode] {
-        let found =
-            ax.search(area, keys: [.anyType], text: text, visibleOnly: false, limit: Self.beyondLimit) ?? []
-        var out: [AXNode] = []
-        var seen = have
-        for hit in found {
-            var node: AXNode? = hit
-            for _ in 0..<5 {
-                guard let at = node else { break }
-                let r = ax.read(at)
-                guard r.status == .ok, let role = r.role else { break }
-                if r.role == "AXWebArea" { break }
-                if r.secure || MapRoles.text.contains(role) { break }
-                if MapRoles.controls.contains(role) || role == "AXLink" {
-                    if !seen.contains(at), !inField(at) {
-                        seen.insert(at)
-                        out.append(at)
-                    }
-                    break
-                }
-                node = ax.parent(at)
-            }
-        }
-        return out
-    }
-
-    /// Pass C: visible groups, images and rows that list AXPress (click handlers pass A misses).
-    func plainBoxes(_ area: AXNode, have: Set<AXNode>) -> [AXNode] {
-        let found = ax.search(area, keys: [.anyType], text: nil, visibleOnly: true, limit: 1000) ?? []
-        var out: [AXNode] = []
-        for node in found where !have.contains(node) {
-            guard let role = ax.read(node).role, MapRoles.boxes.contains(role),
-                ax.actions(node)?.contains("AXPress") == true, !inField(node)
-            else { continue }
-            out.append(node)
-            if out.count >= Self.limit { break }
-        }
-        return out
     }
 
     /// One batched read per node; drops gone ones; nil when a read could not complete. `near`: also read
@@ -301,6 +231,10 @@ public struct MapReader: Sendable {
             return (text, false)
         }
         if MapRoles.text.contains(role) { return (nil, false) }
+        if MapRoles.rowLike.contains(role) {  // v1.29: a native row's name is the first text in its cells
+            let inside = MapReader.clean(childText(node) ?? rowText(node))
+            return (inside, inside != nil)
+        }
         let child = MapReader.clean(childText(node))
         return (child, child != nil)
     }
@@ -315,7 +249,8 @@ public struct MapReader: Sendable {
                 name = known
             } else {
                 let r = ax.read(at)
-                if r.role == "AXWebArea" { return nil }  // never past the page (its title is not near text)
+                // never past the page or the window (their titles are not near text)
+                if r.role == "AXWebArea" || r.role == "AXWindow" { return nil }
                 name = r.status == .ok ? MapReader.clean(r.title ?? r.description) : nil
                 names[at] = name
             }

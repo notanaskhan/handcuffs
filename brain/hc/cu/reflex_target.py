@@ -126,6 +126,8 @@ async def choose(runner: Any, settings: Any, said: str, reflex: Reflex,
         return await _set(runner, settings, said, reflex, snap)
     if reflex.kind == "choose" and reflex.name and reflex.text:
         return await _choose(runner, settings, said, reflex.name, reflex.text, snap)
+    if reflex.kind == "menu" and len(reflex.parts) >= 2:
+        return await _menu(runner, settings, said, reflex.parts, snap)
     if reflex.kind == "press" and reflex.name:
         m = resolve.match(reflex.name, snap.elements, view=snap.view)
         if reflex.pick and m.winner is None and not m.candidates:  # "choose economy": a dropdown's value
@@ -158,6 +160,25 @@ async def choose(runner: Any, settings: Any, said: str, reflex: Reflex,
     if reflex.kind in ("press_item", "extreme"):
         return await _item(runner, settings, said, reflex, snap, mem)
     return None
+
+
+async def _menu(runner: Any, settings: Any, said: str, parts: Sequence[str],
+                snap: MapResultBody) -> Plan | None:  # fmt: skip
+    """v1.29 "File > New": the menu bar command named last, inside the menu named before it (its `near`);
+    pressed through accessibility. No such command (a web page's "the Cabin menu" is a dropdown): the
+    dropdown choice of the same words."""
+    menu, name = parts[-2], parts[-1]
+    commands = [e for e in snap.elements if e.menu and e.role == "AXMenuItem" and not e.sensitive]
+    inside = [e for e in commands if e.near and resolve.score(menu, e.near) is not None]
+    m = resolve.match(name, inside or commands, view=snap.view, accept=lambda e: True)
+    if m.winner is None and not m.candidates:
+        if not commands and len(parts) == 2:
+            return await _choose(runner, settings, said, menu, name, snap)
+        return None
+    e = m.winner or await _ask(runner, settings, said, snap, [(c.element, "menu") for c in m.candidates])
+    if e is None or not e.menu:
+        return None
+    return Plan(e, "click", "any", None, f"the menu command ({m.reason})")
 
 
 def searchy(e: MapElement) -> bool:

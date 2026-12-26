@@ -12,6 +12,10 @@ import Foundation
 //   https://developer.apple.com/documentation/applicationservices/1462064-axuielementcopymultipleattributevalues
 // - AXUIElementCopyParameterizedAttributeValue with "AXUIElementsForSearchPredicate" (WebKit and Chromium):
 //   AXSearchKey [keys], AXDirection, AXVisibleOnly, AXResultsLimit, AXSearchText.
+// - v1.29 native map (checked 2026-12-26, same headers): kAXMenuBarAttribute on the app element,
+//   AXUIElementGetAttributeValueCount (kAXRowsAttribute), AXUIElementCopyAttributeValues (kAXVisibleRowsAttribute),
+//   and the menu item key attributes kAXMenuItemCmdChar / CmdModifiers / CmdVirtualKey (read through
+//   `attribute`). https://developer.apple.com/documentation/applicationservices/1459066-axuielementgetattributevaluecount
 public struct RealMapAX: MapAX {
     static let names: [String] = [
         kAXRoleAttribute, kAXSubroleAttribute, kAXTitleAttribute, kAXDescriptionAttribute,
@@ -197,6 +201,24 @@ public struct RealMapAX: MapAX {
             return (value as? NSNumber)?.boolValue
         }
         return flag("AXElementBusy") == true || flag("AXLoaded") == false
+    }
+
+    public func menuBar(_ app: AXNode) -> AXNode? { linked(app, kAXMenuBarAttribute) }
+
+    public func count(_ node: AXNode, _ name: String) -> Int? {
+        guard let element = Self.element(node) else { return nil }
+        var n: CFIndex = 0
+        guard AXUIElementGetAttributeValueCount(element, name as CFString, &n) == .success else { return nil }
+        return Int(n)
+    }
+
+    public func nodes(_ node: AXNode, _ name: String, max: Int) -> [AXNode]? {
+        guard let element = Self.element(node) else { return nil }
+        var raw: CFArray?
+        guard AXUIElementCopyAttributeValues(element, name as CFString, 0, max, &raw) == .success,
+            let list = raw as? [AnyObject]
+        else { return nil }
+        return list.compactMap { Self.asElement($0 as CFTypeRef).map(Self.node) }
     }
 
     static func point(_ value: AnyObject) -> CGPoint? {

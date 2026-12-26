@@ -53,18 +53,24 @@ import HCStop
 
     public static func run(
         latch: StopLatch, arming: LiveArming, armTag: ArmTag, ledger: HeldLedger, pid: Int32, boxes: Bool,
-        steps: [Step], print out: (String) -> Void
+        menus: Bool = false, lists: Bool = false, steps: [Step], print out: (String) -> Void
     ) {
         guard let map = wire(latch: latch, arming: arming, armTag: armTag, ledger: ledger) else {
             return out(line(["error": "no map"]))
         }
         for pass in ["cold", "warm"] {
             let t0 = now()
-            let snap = map.store.queue(pid).sync { map.store.build(pid: pid, text: nil, boxes: boxes) }
+            let snap = map.store.queue(pid).sync {
+                map.store.build(pid: pid, text: nil, boxes: boxes, lists: lists, menus: menus)
+            }
+            let els = snap?.elements ?? []
             out(
                 line([
                     "map": pass, "ms": now() - t0, "build_ms": snap?.ms ?? -1,
-                    "elements": snap?.elements.count ?? 0,
+                    "elements": els.count, "native": snap?.native ?? false,
+                    "menu_items": els.filter(\.menu).count, "keyed": els.filter { $0.keys != nil }.count,
+                    "rows": els.filter { $0.role == "AXRow" }.count, "truncated": snap?.truncated ?? false,
+                    "groups": snap?.groups.count ?? 0, "texts": snap?.texts.count ?? 0,
                     "readiness": snap.map { "\($0.readiness)" } ?? "none", "version": snap?.version ?? -1,
                 ]))
         }
@@ -94,13 +100,16 @@ import HCStop
             if let o {
                 fields["outcome"] = o.outcome.rawValue
                 fields["effect"] = o.effectSeen.rawValue
+                fields["route"] = o.routeUsed.rawValue
                 fields["find_ms"] = o.timings.findMs
                 fields["check_ms"] = o.timings.checkMs
                 fields["act_ms"] = o.timings.actMs
                 fields["verify_ms"] = o.timings.verifyMs
             }
             out(line(fields))
-            _ = map.store.queue(pid).sync { map.store.build(pid: pid, text: nil, boxes: boxes) }
+            _ = map.store.queue(pid).sync {
+                map.store.build(pid: pid, text: nil, boxes: boxes, lists: lists, menus: menus)
+            }
         }
     }
 

@@ -31,6 +31,7 @@ from hc.core.action import Verb
 from hc.cu import gate_action, settled, unchanged
 from hc.cu.actions import CuAction
 from hc.cu.calls import capture, image_of
+from hc.cu.effectful import effectful_label
 from hc.cu.view import CuView, target_info
 from hc.engine import resolve, vision
 from hc.providers.base import ProviderError
@@ -56,8 +57,6 @@ def effectful_words(*texts: str) -> bool:
     """The user's words for the target name a send, a payment, a spend, a submit or a delete, or show money
     (security review HIGH 2): an unlabelled point gives the gate nothing to read, so such a click never runs
     from vision (the planner's turn, with its own look and the gate's cards)."""
-    from hc.cu.reflex import effectful_label  # the reflex imports this module
-
     return any(t and (effectful_label(t) or floor_words(t) or money([t], fold(t))) for t in texts)
 
 

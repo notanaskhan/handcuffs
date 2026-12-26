@@ -165,7 +165,12 @@ enum CuWiring {
             ),
             // ADR 0085: no prompt here; IntegrationTools asks for a store's access the first time it's needed
             integrations: IntegrationTools(store: EventKitStore()), send: parts.send)
-        MapWiring.attach(service, hitTest: hitTest, presser: presser)  // live map (v1.25)
+        MapWiring.attach(service, hitTest: hitTest, presser: presser) { pid in  // live map (v1.25)
+            // v1.29: a Chromium browser or an Electron app waits for its page; any other app maps natively
+            let app = workspace.base.runningApp(pid: pid)
+            return ChromiumHints.isChromium(app?.bundleID)
+                || ElectronDetect.isElectron(bundlePath: app?.bundlePath, fs: RealBundleFS())
+        }
         return service
     }
 

@@ -120,6 +120,22 @@ final class FakeMapAX: MapAX, @unchecked Sendable {
         lock.withLock { attrs[Self.id(node)]?[name] }
     }
     func busy(_ area: AXNode) -> Bool { lock.withLock { isBusy } }
+    /// v1.29 native: the menu bar's node id, array counts and element-array attributes by node id and name
+    var menuBarID: Int?
+    var counts: [Int: [String: Int]] = [:]
+    var lists: [Int: [String: [Int]]] = [:]
+    func menuBar(_ app: AXNode) -> AXNode? { lock.withLock { menuBarID.map(mn) } }
+    func count(_ node: AXNode, _ name: String) -> Int? { lock.withLock { counts[Self.id(node)]?[name] } }
+    func nodes(_ node: AXNode, _ name: String, max: Int) -> [AXNode]? {
+        lock.withLock { lists[Self.id(node)]?[name].map { $0.prefix(max).map(mn) } }
+    }
+    /// v1.29 native: no web area; the window (node 2) holds the tests' controls
+    func goNative() {
+        lock.withLock {
+            reads[3] = nil
+            kids[2] = []
+        }
+    }
 }
 
 /// A clock the reader's waits advance.

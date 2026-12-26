@@ -6,8 +6,8 @@ from hc.engine.resolve import heard
 
 
 @pytest.mark.parametrize(("said", "kind", "name", "text"), [
-    ("open the Products menu and click Pricing", "menu", "Products", "Pricing"),
-    ("open Products menu then select Features", "menu", "Products", "Features"),
+    ("open the Products menu and click Pricing", "hover_menu", "Products", "Pricing"),
+    ("open Products menu then select Features", "hover_menu", "Products", "Features"),
     ("hover over the Company menu", "hover", "Company", None),
     ("drag Alpha task onto Delta task", "drag", "Alpha task", "Delta task"),
     ("drag report.txt to the Bin", "drag", "report.txt", "Bin"),
@@ -29,4 +29,4 @@ def test_motion_words(said: str, kind: str, name: str, text: str | None) -> None
 ])  # fmt: skip
 def test_not_motions(said: str) -> None:
     got = heard(said)
-    assert got is None or got.kind not in ("drag", "hover", "menu")
+    assert got is None or got.kind not in ("drag", "hover", "hover_menu")

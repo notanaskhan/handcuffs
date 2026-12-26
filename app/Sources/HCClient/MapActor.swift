@@ -30,6 +30,8 @@ struct MapActor {
     /// The element at a global point, with the CuHit geometry fallback for container answers.
     let hitAt: @Sendable (Int32, Double, Double) -> AXNode?
     let nowMs: @Sendable () -> Int
+    /// v1.29: AXPress on a native control (RealAXPressBackend); tests use a fake. Never on web content.
+    var axPress: @Sendable (AXNode) -> PressCode = { _ in .actionUnsupported }
     var world: CuWorld { input.world }
 
     func run(_ passed: CuChecks.Passed, _ args: MapActArgs) -> Done {
@@ -41,7 +43,7 @@ struct MapActor {
                 outcome: MapOutcome(outcome: .blocked, effectSeen: .none, routeUsed: route, timings: timings))
         }
         guard let pid = passed.pid else { return blocked(.wrongApp) }
-        let route: MapRoute =
+        var route: MapRoute =
             switch args.kind {
             case .type: .type
             case .key, .slide: .keys
@@ -49,6 +51,11 @@ struct MapActor {
             default: .click
             }
         guard let (snap, el) = locate(pid, args) else { return blocked(.stale, route: route) }
+        // v1.29: a menu command is never clicked (its menu is closed); a native control that lists AXPress is
+        // pressed through accessibility (§ 10.5 keeps real clicks for web content)
+        let native = args.kind == .click && pressesNatively(el)
+        if native { route = .press }
+        if args.kind != .click, el.menu { return blocked(.unsupported, route: route) }
         // security review H2: the live element's role, secure flag and label (computed as the map computes
         // it) must be the judged ones, here and again right before the first event
         let judged = args.judged
@@ -63,7 +70,7 @@ struct MapActor {
             if el.isSensitive || world.secureInputOn() { return blocked(.secureField, route: route) }
             return form(args.kind, passed.body.args.text, el, judged, snap, passed, pid, timings)
         }
-        if args.kind == .slide {  // v1.29 sliders: their own verification (the value)
+        if args.kind == .slide {  // v1.30 sliders: their own verification (the value)
             if el.isSensitive { return blocked(.secureField, route: route) }
             return slid(passed.body.args.text, el, judged, snap, passed, pid, timings)
         }
@@ -75,7 +82,9 @@ struct MapActor {
         let t1 = nowMs()
         let acted: InputReason?
         switch args.kind {
-        case .click: acted = click(el, judged, snap, passed, pid, &timings)
+        case .click:
+            acted =
+                native ? nativePress(el, judged, passed, pid) : click(el, judged, snap, passed, pid, &timings)
         case .focus: acted = focus(el, judged, snap, passed, pid, &timings)
         case .type:
             acted = focus(el, judged, snap, passed, pid, &timings) ?? type(text, el, judged, passed, pid)
@@ -83,7 +92,7 @@ struct MapActor {
             acted =
                 focus(el, judged, snap, passed, pid, &timings)
                 ?? keyOn(el, judged, passed.body.args.text, passed, pid)
-        case .hover: acted = hover(el, judged, snap, passed, pid, &timings)  // v1.29
+        case .hover: acted = hover(el, judged, snap, passed, pid, &timings)  // v1.30
         case .drag: acted = drag(el, judged, snap, passed, pid, args, &timings)
         case .choose, .set, .slide: acted = .unsupported  // handled by `form` / `slid` above
         }
@@ -134,7 +143,9 @@ struct MapActor {
             return (young, same)
         }
         let fresh =
-            store.build(pid: pid, text: old.text, boxes: old.boxes, extra: old.extra) ?? store.current(pid)
+            store.build(
+                pid: pid, text: old.text, boxes: old.boxes, menus: old.menus, extra: old.extra)
+            ?? store.current(pid)
         guard let snap = fresh, !snap.stale else { return nil }
         // the same version keeps ids for look-alike elements: the node itself must be the judged one
         if snap.version == args.mapVersion, let same = snap.element(args.elementId), same.node == judged.node

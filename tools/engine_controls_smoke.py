@@ -75,7 +75,7 @@ def motion(probe: Probe, said: str, r: Any) -> dict[str, Any]:
     if trigger is None:
         return {"end": "no_target"}
     row["hover"] = act(probe, body, trigger, "hover", "menu")
-    if r.kind == "menu" and row["hover"].get("outcome") in ("confirmed", "no_effect"):
+    if r.kind == "hover_menu" and row["hover"].get("outcome") in ("confirmed", "no_effect"):
         before = {(e.role, e.label) for e in body.elements}
         menu = look(probe, r.text)
         item = reflex_motion._item(r.text or "", menu, before)

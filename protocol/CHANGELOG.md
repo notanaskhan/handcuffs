@@ -263,8 +263,21 @@ Major version `v` lives in every message envelope (plan.md section 3). Additive 
   state differs, then verified). The gate judges `choose` as a pick of that item, `set` as a press.
 - Fixtures: valid `input--map-choose`, `input--map-set`.
 
-## v1.29 (Release 3: vision, sliders, hover menus, frames, drag and drop; docs/engine/plan.md § 5 R3.2-3)
+## v1.29 (native map: Mac apps, menus, AX press; docs/engine/plan.md § 5 R3.1)
 - Lockstep minor 29; golden `hello` / `hello_ok` / `hello--test-harness` carry `minor: 29`.
+- `map.menus` (required bool): also list the app's menu bar commands (the system's own first menu never).
+- `map_element.keys` (string `^[a-z0-9]+(\+[a-z0-9]+)*$`, ≤ 40, or null): a menu command's keyboard shortcut in
+  the key grammar (`cmd+shift+n`); `map_element.menu` (required bool): an item of the app's menu bar, pressed
+  through accessibility, whose frame is empty while its menu is closed.
+- `map_outcome.route_used` gains `press`: a native control (outside any web area) pressed with AXPress.
+- A window without a page-sized web area (not a Chromium browser or an Electron app) answers `ok` with its
+  native controls instead of `no_web_content`.
+- Fixtures: valid `map--menus`, `map_result--native`, `input_result--map-press`; invalid `map--menus-missing`,
+  `map_result--keys-upper`, `map_result--keys-empty-part`, `map_result--menu-missing`; every `map` fixture
+  carries `menus`, every map element `keys` and `menu`.
+
+## v1.30 (Release 3: vision, sliders, hover menus, frames, drag and drop; docs/engine/plan.md § 5 R3.2-3)
+- Lockstep minor 30; golden `hello` / `hello_ok` / `hello--test-harness` carry `minor: 30`.
 - `map` gains `plain` (pass B also keeps named elements that list no AXPress: a hover menu's trigger, a drag's
   source or drop target; they come back with `press: false`) and `also` (a second named search, a drag's drop
   target).

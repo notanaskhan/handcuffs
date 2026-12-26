@@ -1,5 +1,6 @@
 import Foundation
 import HCAccess
+import HCCapture
 import HCReach
 
 /// ADR 0082 (the browser trial's option a, docs/general-agent.md § 4): while Housefly works on a Chromium-family
@@ -37,14 +38,19 @@ public final class CuWebFlag: @unchecked Sendable {
     let sleepMs: @Sendable (Int) -> Void
     let privateMode: @Sendable () -> Bool
     let newSetsOff: Bool
+    /// v1.29: Electron apps (bundle shape, `ElectronDetect`) get Electron's own flag the same way.
+    let fs: any BundleFS
     private let lock = NSLock()
     private var refusedKeys: Set<LaunchKey> = []
+    private var electron: [LaunchKey: Bool] = [:]
 
     public init(
         lease: AXFlagLease, backend: any AXFlagBackend, appFacts: @escaping @Sendable (Int32) -> RunningApp?,
         own: OwnApps, tree: @escaping @Sendable (Int32) -> Tree, sleepMs: @escaping @Sendable (Int) -> Void,
-        privateMode: @escaping @Sendable () -> Bool, newSetsOff: Bool = false
+        privateMode: @escaping @Sendable () -> Bool, newSetsOff: Bool = false,
+        fs: any BundleFS = RealBundleFS()
     ) {
+        self.fs = fs
         self.lease = lease
         self.backend = backend
         self.appFacts = appFacts
@@ -55,15 +61,35 @@ public final class CuWebFlag: @unchecked Sendable {
         self.newSetsOff = newSetsOff
     }
 
+    func isElectron(_ facts: RunningApp) -> Bool {
+        guard let bundle = facts.bundleID, let launch = facts.launchDate else { return false }
+        let key = LaunchKey(pid: facts.pid, bundleID: bundle, launchMs: ProcessFacts.millis(launch))
+        if let known = lock.withLock({ electron[key] }) { return known }
+        let found = ElectronDetect.isElectron(bundlePath: facts.bundlePath, fs: fs)
+        lock.withLock { electron[key] = found }
+        return found
+    }
+
     /// Called before a read of `pid` for `agent`. Blocks at most `settleMs` (only on the read that set it).
+    /// A Chromium browser gets `AXEnhancedUserInterface` (`chromium`: only for reads that need it); v1.29: an
+    /// Electron app gets Electron's `AXManualAccessibility` on every read (without it its page has no tree).
     @discardableResult
-    public func prepare(agent: String, pid: Int32) -> Outcome {
+    public func prepare(agent: String, pid: Int32, chromium: Bool = true) -> Outcome {
         guard let facts = appFacts(pid), facts.pid == pid, let bundle = facts.bundleID,
-            let launch = facts.launchDate, ChromiumHints.isChromium(bundle),
-            !own.contains(pid: pid, bundleID: bundle)
+            let launch = facts.launchDate, !own.contains(pid: pid, bundleID: bundle)
         else { return .notChromium }
-        let key = LaunchKey(
-            pid: pid, bundleID: bundle, launchMs: ProcessFacts.millis(launch), flag: .enhancedUserInterface)
+        // security review MEDIUM: never for an app the capture excludes (a password manager built on Electron)
+        if CaptureExclusions.excluded(bundle) { return .refused }
+        let flag: AXAppFlag
+        if ChromiumHints.isChromium(bundle) {
+            guard chromium else { return .notChromium }
+            flag = .enhancedUserInterface
+        } else if isElectron(facts) {
+            flag = .manualAccessibility
+        } else {
+            return .notChromium
+        }
+        let key = LaunchKey(pid: pid, bundleID: bundle, launchMs: ProcessFacts.millis(launch), flag: flag)
         guard ElectronProbe.validAgent(agent) else { return .refused }
         lease.observed(agent: agent, key: key)  // leaves this agent's leases on other apps
         if lease.holds(key) { return .held }

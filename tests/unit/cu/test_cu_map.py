@@ -15,7 +15,7 @@ def el(i: int, role: str, label: str | None, **kw: Any) -> MapElement:
     base: dict[str, Any] = {"id": i, "role": role, "label": label, "near": None, "inferred": False, "x": 100,
                             "y": 100 + 40 * i, "w": 200, "h": 30, "enabled": True, "focused": False,
                             "selected": None, "press": True, "sensitive": False, "window": 0,
-                            "group": None, "in_frame": False}  # fmt: skip
+                            "group": None, "keys": None, "menu": False, "in_frame": False}  # fmt: skip
     return MapElement(**(base | kw))
 
 
@@ -211,3 +211,20 @@ async def test_a_slider_set_to_money_is_held_for_the_users_ok() -> None:
     await play(ok)
     (sent,) = ok.link.of("input")
     assert sent.body.args.map.kind == "slide" and sent.body.args.text == "30%"
+
+
+async def test_menu_commands_show_their_menu_and_shortcut() -> None:
+    from hc.cu.map_run import _line
+
+    line = _line(el(4, "AXMenuItem", "New Window", near="File", keys="cmd+n", menu=True, w=0, h=0))
+    assert line == '#4 menu item "New Window" in menu "File" (shortcut cmd+n)'
+    assert _line(el(5, "AXButton", "New")) == '#5 button "New"'
+
+
+async def test_effectful_menu_commands_never_show_their_shortcut() -> None:
+    from hc.cu.map_run import _line
+
+    for label in ("Quit Notes", "Delete Note", "Send", "Close Window", "Log Out", "Empty Trash"):
+        line = _line(el(4, "AXMenuItem", label, near="File", keys="cmd+q", menu=True, w=0, h=0))
+        assert "shortcut" not in line, label
+    assert "shortcut cmd+d" in _line(el(5, "AXMenuItem", "Duplicate", keys="cmd+d", menu=True))

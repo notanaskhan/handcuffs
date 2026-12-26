@@ -11,21 +11,23 @@ public struct MapBody: Codable, Sendable, Equatable {
     public var lists: Bool
     /// v1.27: pass B also finds named controls outside the visible part (the brain scrolls to them first).
     public var beyond: Bool
-    /// v1.29: pass B also keeps named elements that list no AXPress (a hover menu's trigger, a drag's ends),
+    /// v1.29: also the app's menu bar commands (`menu` elements, with their keyboard shortcuts).
+    public var menus: Bool
+    /// v1.30: pass B also keeps named elements that list no AXPress (a hover menu's trigger, a drag's ends),
     /// with `press` false.
     public var plain: Bool
-    /// v1.29: a second named search (a drag's drop target), with the same passes as `text`.
+    /// v1.30: a second named search (a drag's drop target), with the same passes as `text`.
     @Nullable public var also: String?
 
     public init(
         text: String? = nil, boxes: Bool = false, lists: Bool = false, beyond: Bool = false,
-        plain: Bool = false,
-        also: String? = nil
+        menus: Bool = false, plain: Bool = false, also: String? = nil
     ) {
         self.text = text
         self.boxes = boxes
         self.lists = lists
         self.beyond = beyond
+        self.menus = menus
         self.plain = plain
         self.also = also
     }
@@ -67,15 +69,22 @@ public struct MapElementBody: Codable, Sendable, Equatable {
     public var window: Int
     /// v1.26: the nearest ancestor in `groups` (nil without `lists`).
     @Nullable public var group: Int?
-    /// v1.29: inside an embedded frame's web area (cross-origin frames too); its text is page text all the same.
+    /// v1.29: a menu command's keyboard shortcut in the key grammar ("cmd+shift+n"), else nil.
+    @Nullable public var keys: String?
+    /// v1.29: an item of the app's menu bar (pressed through accessibility, never clicked; its frame may be
+    /// empty while its menu is closed).
+    public var menu: Bool
+    /// v1.30: inside an embedded frame's web area (cross-origin frames too); its text is page text all the same.
     public var inFrame: Bool
 
     public init(
         id: Int, role: String, label: String?, near: String? = nil, inferred: Bool, x: Int, y: Int, w: Int,
         h: Int, enabled: Bool,
         focused: Bool, selected: Bool?, press: Bool, sensitive: Bool, window: Int, group: Int? = nil,
-        inFrame: Bool = false
+        keys: String? = nil, menu: Bool = false, inFrame: Bool = false
     ) {
+        self.keys = keys
+        self.menu = menu
         self.id = id
         self.role = role
         self.label = label
@@ -197,7 +206,7 @@ public struct MapResultBody: Codable, Sendable, Equatable {
 
 public enum MapActKind: String, Codable, Sendable {
     case click, focus, type, key, choose, set
-    /// v1.29: `slide` sets a slider to `text` ("30%", "200", "min", "max"); `hover` rests the pointer on the
+    /// v1.30: `slide` sets a slider to `text` ("30%", "200", "min", "max"); `hover` rests the pointer on the
     /// element (a hover menu opens); `drag` presses it, moves in steps and releases on `drop`.
     case slide, hover, drag
 }
@@ -225,7 +234,7 @@ public struct MapJudged: Codable, Sendable, Equatable {
     }
 }
 
-/// v1.29: a drag's drop target in the same map version, with the facts the gate judged of it.
+/// v1.30: a drag's drop target in the same map version, with the facts the gate judged of it.
 public struct MapDrop: Codable, Sendable, Equatable {
     public var elementId: Int
     public var judged: MapJudged
@@ -242,7 +251,7 @@ public struct MapActArgs: Codable, Sendable, Equatable {
     public var kind: MapActKind
     public var expected: MapExpected
     public var judged: MapJudged
-    /// v1.29: `drag` only (a drag without one is refused).
+    /// v1.30: `drag` only (a drag without one is refused).
     @Nullable public var drop: MapDrop?
 
     public init(
@@ -272,7 +281,9 @@ public enum MapRoute: String, Codable, Sendable {
     case click
     case clickPoint2 = "click_point2"
     case keys, type
-    /// v1.29: a press, moves and a release (a drag, or a slider's thumb).
+    /// v1.29: a native control pressed through accessibility (AXPress; never on web content).
+    case press
+    /// v1.30: a press, moves and a release (a drag, or a slider's thumb).
     case drag
 }
 
@@ -304,7 +315,7 @@ public struct MapOutcome: Codable, Sendable, Equatable {
     }
 }
 
-/// v1.29: the captured (main) display's size in global points (turn shots), so the brain maps map frames
+/// v1.30: the captured (main) display's size in global points (turn shots), so the brain maps map frames
 /// (global points) onto shot pixels.
 public struct ScreenDisplay: Codable, Sendable, Equatable {
     public var w: Int

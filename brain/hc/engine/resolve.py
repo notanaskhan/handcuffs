@@ -3,7 +3,8 @@ or a short list of candidates. Never acts. Pure; no site rules.
 
 Reflexes: press(name) | press_item(index) | extreme(cheapest|...) | focus(name) | type(text, field) |
 choose(value, control) | set(on|off, control) | scroll(direction, amount) | back | forward |
-tab(next|previous|close|name) | that. v1.28 forms: "tick / untick X", "turn X on", "set X to Y" and "choose
+tab(next|previous|close|name) | that | menu(parts) (v1.29: "click File > New", "choose New from the File
+menu": a menu bar command). v1.28 forms: "tick / untick X", "turn X on", "set X to Y" and "choose
 Y in X"; "select / choose Y" alone is a press marked `pick` (a dropdown's value when nothing is named Y).
 Only a whole simple command parses (one verb, one target; "and" / "then" / commas never do): anything else is
 the planner's. Names match exact > starts with > contains > close spelling (>= 0.85); one clear winner needs a
@@ -70,7 +71,8 @@ CORRECTION_TAIL: Final = re.compile(r"[\s,]+(?:instead|rather)$", re.IGNORECASE)
 class Reflex:
     # press | press_item | extreme | focus | type | choose | set | scroll | back | forward | tab | that |
     # fill;
-    # R3: hover (name) | menu (name: the trigger, text: the item) | drag (name: the source, text: the drop)
+    # R3: hover (name) | hover_menu (name: the trigger, text: the item) | drag (name: the source, text:
+    # the drop)
     kind: str
     name: str | None = None  # press / focus: the target's name; type: the field; choose: the control
     index: int | None = None  # press_item: 1-based, negative from the end
@@ -121,6 +123,8 @@ def _heard(said: str) -> Reflex | None:
     t = _clean(said)
     if t and (filled := _fill(raw, t)) is not None:
         return filled
+    if t and (path := _menu(raw, t)) is not None:
+        return path
     if t and (moved := _motion(raw, t)) is not None:  # R3: hover menus, drags, sliders
         return moved
     if not t or COMPOUND.search(t):
@@ -173,6 +177,25 @@ def _heard(said: str) -> Reflex | None:
     return None
 
 
+MENU_SPLIT: Final = re.compile(r"\s*(?:>|\u2192|->|\u203a)\s*")  # >, an arrow, a single angle quote
+MENU_IN: Final = re.compile(rf"(?:{PRESS_VERBS}) (?:on )?(?:the )?(.+?) (?:from|in|under|on) (?:the )?"
+                            r"(.+?) menu")  # fmt: skip
+MENU_LEAD: Final = re.compile(rf"^(?:(?:{PRESS_VERBS}) (?:on )?)?(?:the )?")
+
+
+def _menu(raw: str, t: str) -> Reflex | None:
+    """v1.29 menu commands: "click File > New", "File > Open Recent > Clear Menu" (2-4 parts of at most 6
+    words each) and "choose New from the File menu": the parts from the menu down, in the user's casing."""
+    if m := re.fullmatch(MENU_IN, t):
+        return Reflex("menu", parts=(_original(raw, m.group(2)), _original(raw, m.group(1))))
+    if not MENU_SPLIT.search(t) or re.match(r"(?:type|enter|write|search|find|go to|open|say) ", t):
+        return None
+    parts = [p.strip() for p in MENU_SPLIT.split(MENU_LEAD.sub("", t, count=1))]
+    if not 2 <= len(parts) <= 4 or any(not p or len(p.split()) > 6 for p in parts):
+        return None
+    return Reflex("menu", parts=tuple(_original(raw, p) for p in parts))
+
+
 # Release 3 (plan § 5 R3.3): "open the Products menu and click Pricing" (a hover menu: the trigger, then the
 # item), "hover over Products", "drag Alpha onto Delta" (never "move": "move the meeting to Friday" is the
 # planner's), "set the volume to 30%" / "volume to 30%" (a slider, or any control set to that value)
@@ -188,9 +211,9 @@ SLIDE: Final = re.compile(rf"(?:(?:set|turn|put|slide|move|change|drag) )?(?:the
 
 
 def _motion(raw: str, t: str) -> Reflex | None:
-    """A hover menu ("menu"), a hover, a drag or a slider value; None for anything else."""
+    """A hover menu ("hover_menu"), a hover, a drag or a slider value; None for anything else."""
     if m := MENU.fullmatch(t):
-        return Reflex("menu", name=_original(raw, m.group(1)), text=_original(raw, m.group(2)))
+        return Reflex("hover_menu", name=_original(raw, m.group(1)), text=_original(raw, m.group(2)))
     if COMPOUND.search(t):
         return None
     if m := HOVER.fullmatch(t):
@@ -271,7 +294,7 @@ def typeable(e: MapElement) -> bool:
 def shown(e: MapElement, view: MapView | None) -> bool:
     """Whether the element's centre is inside the visible part (unknown view: assumed visible). Chromium
     reports an off-screen element's frame clipped to the visible edge, zero high or wide: never shown."""
-    if view is None:
+    if view is None or e.menu:  # v1.29: a menu command is pressed through accessibility, closed or not
         return True
     if e.w <= 0 or e.h <= 0:
         return False
@@ -296,6 +319,9 @@ def match(name: str, elements: Sequence[MapElement], *, fields: bool = False, vi
     if len(top) == 1 or top[0].score - top[1].score >= GAP:
         return Match(top[0].element, top, f"one {top[0].how} match")
     best = [s for s in top if top[0].score - s.score < GAP]
+    window = [s for s in best if not s.element.menu]
+    if len(window) == 1 and len(best) > 1:  # v1.29: a control in the window beats a menu command as good
+        return Match(window[0].element, top, f"one {window[0].how} match in the window")
     visible = [s for s in best if shown(s.element, view)]
     if view is not None and len(visible) == 1 and len(best) > 1 and best[0].how == "exact":
         return Match(visible[0].element, top, "one visible exact match")

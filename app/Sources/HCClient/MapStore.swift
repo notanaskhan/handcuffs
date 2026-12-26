@@ -23,11 +23,18 @@ public final class MapStore: @unchecked Sendable {
     private var polling: Set<Int32> = []
     /// Tests turn the timer off and call `refresh` themselves.
     let schedules: Bool
+    /// v1.29: whether the app shows web content as its page (a Chromium browser, an Electron app): its window
+    /// waits for the web area; any other app without a page-sized web area is mapped natively at once.
+    let webHost: @Sendable (Int32) -> Bool
 
-    public init(reader: MapReader, nowMs: @escaping @Sendable () -> Int, schedules: Bool = true) {
+    public init(
+        reader: MapReader, nowMs: @escaping @Sendable () -> Int, schedules: Bool = true,
+        webHost: @escaping @Sendable (Int32) -> Bool = { _ in true }
+    ) {
         self.reader = reader
         self.nowMs = nowMs
         self.schedules = schedules
+        self.webHost = webHost
         reader.ax.setGlobalTimeout(Self.timeout)
     }
 
@@ -57,12 +64,14 @@ public final class MapStore: @unchecked Sendable {
     @discardableResult
     public func build(
         pid: Int32, text: String?, boxes: Bool, lists: Bool = false, beyond: Bool = false,
+        menus: Bool = false,
         extra: MapExtra = MapExtra()
     ) -> MapSnapshot? {
         let previous = current(pid)
         switch reader.build(
-            pid: pid, text: text, boxes: boxes, lists: lists, beyond: beyond, previous: previous, extra: extra
-        )
+            pid: pid, text: text, boxes: boxes, lists: lists, beyond: beyond, previous: previous,
+            menus: menus,
+            expectWeb: webHost(pid), extra: extra)
         {
         case .map(var snap):
             snap.builtAtMs = nowMs()
@@ -125,12 +134,12 @@ public final class MapStore: @unchecked Sendable {
         guard snap.readiness == .ready else {
             return build(
                 pid: pid, text: snap.text, boxes: snap.boxes, lists: snap.lists, beyond: snap.beyond,
-                extra: snap.extra)?.version != snap.version
+                menus: snap.menus, extra: snap.extra)?.version != snap.version
         }
         guard let now = reader.controlsFingerprint(snap) else { return false }
         if now == snap.controlsFingerprint { return false }
         return build(
             pid: pid, text: snap.text, boxes: snap.boxes, lists: snap.lists, beyond: snap.beyond,
-            extra: snap.extra)?.version != snap.version
+            menus: snap.menus, extra: snap.extra)?.version != snap.version
     }
 }

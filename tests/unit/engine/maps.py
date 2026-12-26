@@ -29,6 +29,7 @@ class MapBuilder:
                                         x=x, y=y, w=w, h=h,
                                         enabled=enabled, focused=False, selected=kw.get("selected"),
                                         press=press, sensitive=sensitive, window=0, group=group,
+                                        keys=kw.get("keys"), menu=kw.get("menu", False),
                                         in_frame=kw.get("in_frame", False)))  # fmt: skip
         return eid
 

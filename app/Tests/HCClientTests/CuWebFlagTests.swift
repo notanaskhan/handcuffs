@@ -255,3 +255,54 @@ final class Flag: @unchecked Sendable {
         set { lock.withLock { value = newValue } }
     }
 }
+
+/// v1.29: an Electron app gets Electron's own flag on every map read (its page has no tree without it); a
+/// Chromium browser only for the reads that ask for it; any other app none.
+struct CuWebFlagElectronTests {
+    static let path = "/Applications/Notes Like.app"
+
+    func web(_ rig: WebFlagRig, bundlePath: String?) -> CuWebFlag {
+        let bundle = rig.bundle
+        return CuWebFlag(
+            lease: rig.lease, backend: rig.flags,
+            appFacts: { pid in
+                pid == WebFlagRig.pid
+                    ? RunningApp(
+                        pid: pid, bundleID: bundle, name: "E", launchDate: WebFlagRig.launch,
+                        bundlePath: bundlePath) : nil
+            }, own: OwnApps(pids: [], bundleIDs: []),
+            tree: { _ in CuWebFlag.Tree(hasPage: true, count: 20) }, sleepMs: { _ in },
+            privateMode: { false }, fs: FakeBundleFS(electron: [Self.path]))
+    }
+
+    @Test func anElectronAppLeasesManualAccessibilityOnEveryRead() {
+        let rig = WebFlagRig(bundle: "com.example.noteslike")
+        let flag = web(rig, bundlePath: Self.path)
+        #expect(
+            flag.prepare(agent: "agt_cli", pid: WebFlagRig.pid, chromium: false) == .settled(waitedMs: 100))
+        #expect(rig.flags.writes == [.init(pid: WebFlagRig.pid, on: true, flag: .manualAccessibility)])
+        #expect(flag.prepare(agent: "agt_cli", pid: WebFlagRig.pid, chromium: false) == .held)
+        rig.lease.releaseAll(.doubleEsc)
+        #expect(rig.flags.balanced)
+    }
+
+    @Test func anExcludedElectronAppNeverGetsTheFlag() {
+        let rig = WebFlagRig(bundle: "com.bitwarden.desktop")
+        #expect(
+            web(rig, bundlePath: Self.path).prepare(agent: "agt_cli", pid: WebFlagRig.pid, chromium: false)
+                == .refused)
+        #expect(rig.flags.writes.isEmpty)
+    }
+
+    @Test func aNativeAppAndABrowserWithoutPassCGetNoFlag() {
+        let rig = WebFlagRig(bundle: "com.example.native")
+        #expect(
+            web(rig, bundlePath: "/Applications/Plain.app").prepare(
+                agent: "agt_cli", pid: WebFlagRig.pid, chromium: false) == .notChromium)
+        let browser = WebFlagRig(bundle: "com.google.Chrome")
+        #expect(
+            web(browser, bundlePath: nil).prepare(
+                agent: "agt_cli", pid: WebFlagRig.pid, chromium: false) == .notChromium)
+        #expect(rig.flags.writes.isEmpty && browser.flags.writes.isEmpty)
+    }
+}

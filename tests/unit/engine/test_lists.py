@@ -101,3 +101,18 @@ def test_a_flattened_card_list_takes_its_row_texts() -> None:
     assert [i.action for i in top.items] == selects
     assert top.items[0].text.startswith("Morning flight") and "$420" in top.items[0].text
     assert "repeats" in top.items[0].why
+
+
+def test_native_outline_rows_are_the_items_and_their_own_main_action() -> None:
+    """v1.29: a native outline's rows are elements and the ancestors of their cells' texts."""
+    b = MapBuilder()
+    outline = b.group(0, 100, 600, 400, role="AXOutline")
+    rows = []
+    for i in range(5):
+        y = 100 + 44 * i
+        row = b.group(0, y, 600, 44, parent=outline, role="AXRow")
+        rows.append(b.element("AXRow", f"Note {i + 1}", 0, y, 600, 44, group=row))
+        cell = b.group(0, y, 600, 44, parent=row, role="AXCell")
+        b.text(f"Note {i + 1}", 10, y + 4, 200, 18, group=cell)
+    top = find(b.body())[0]
+    assert [i.action for i in top.items] == rows and top.confidence >= 0.8

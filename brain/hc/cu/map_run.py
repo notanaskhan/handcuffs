@@ -16,6 +16,7 @@ from hc.core.action import Verb
 from hc.core.refs import AppRef
 from hc.cu import labels, settled, unchanged, yield_wait
 from hc.cu.actions import CuAction
+from hc.cu.effectful import leaves_label
 from hc.cu.map_view import build
 from hc.cu.parts import carries_fence
 from hc.observe.fence import fence
@@ -68,8 +69,13 @@ def _line(e: MapElement) -> str:
     flags = [f for f, on in (("disabled", not e.enabled), ("focused", e.focused), ("selected", e.selected),
                              ("password", e.sensitive), ("name guessed", e.inferred),
                              ("in a frame", e.in_frame)) if on]  # fmt: skip
+    # v1.29: a menu command's shortcut (the key grammar). Security review MEDIUM: never for a command that
+    # sends, pays, deletes, quits or closes (a key step's gate can't see which command the keys run)
+    if e.keys and not leaves_label(e.label):
+        flags.append(f"shortcut {e.keys}")
     label = f' "{e.label}"' if e.label else ""
-    return f"#{e.id} {_role(e.role)}{label}" + (f" ({', '.join(flags)})" if flags else "")
+    where = f' in menu "{e.near}"' if e.menu and e.near and e.role == "AXMenuItem" else ""
+    return f"#{e.id} {_role(e.role)}{label}{where}" + (f" ({', '.join(flags)})" if flags else "")
 
 
 def describe(body: MapResultBody, tag: str) -> str:
@@ -195,16 +201,18 @@ async def run(runner: Any, call: dict[str, Any], toolset: str | None) -> CuResul
 
 
 async def _map(runner: Any, tool_id: str, toolset: str | None, data: dict[str, Any]) -> CuResult:
-    text, boxes, also = data.get("text"), data.get("boxes", False), data.get("also")
+    text, boxes, menus = data.get("text"), data.get("boxes", False), data.get("menus", False)
+    also = data.get("also")
     for said in (text, also):
         if said is not None and (type(said) is not str or not 0 < len(said) <= 120 or not said.isprintable()):
             return CuResult(tool_id, toolset, text="Error: text is up to 120 characters.", is_error=True)
     denied = await runner._gate_read(CuAction(tool_id=tool_id, name="map"), Verb.LOOK)
     if denied is not None:
         return CuResult(tool_id, toolset, text=denied, is_error=True)
-    # v1.29: a named search also lists plain named elements (a hover trigger, a drag's ends: press false)
+    # v1.30: a named search also lists plain named elements (a hover trigger, a drag's ends: press false)
     named = text is not None or also is not None
-    got = await (runner.client.map(text=text, boxes=boxes is True, plain=True, also=also) if named
+    got = await (runner.client.map(text=text, boxes=boxes is True, menus=menus is True, plain=True, also=also)
+                 if named else runner.client.map(text=text, boxes=boxes is True, menus=True) if menus is True
                  else runner.client.map(text=text, boxes=boxes is True))  # fmt: skip
     if got is None:
         return CuResult(tool_id, toolset, text="Error: the map couldn't be read; use the screenshot.",

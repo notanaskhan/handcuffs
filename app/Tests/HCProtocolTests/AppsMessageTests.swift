@@ -61,7 +61,7 @@ import Testing
     }
 
     @Test func minorIsTwelve() {
-        #expect(ProtocolVersion.minor == 29)  // R3 v1.29 (vision, sliders, hover, frames, drag) moved it on
+        #expect(ProtocolVersion.minor == 30)  // R3 v1.30 (vision, sliders, hover, frames, drag) moved it on
     }
 
     @Test func worstCaseMessageUnderFrameCap() throws {

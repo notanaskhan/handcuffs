@@ -23,6 +23,12 @@ public struct MapElement: Equatable, Sendable {
     public var node: AXNode
     /// v1.26 Lists: the nearest ancestor's id in the snapshot's `groups` (only when lists were asked for).
     public var group: Int?
+    /// v1.29: a native control (outside any web area): pressed through accessibility when it lists AXPress.
+    public var native: Bool = false
+    /// v1.29: an item of the app's menu bar (always pressed through accessibility; empty frame while closed).
+    public var menu: Bool = false
+    /// v1.29: a menu command's keyboard shortcut in the key grammar ("cmd+shift+n").
+    public var keys: String? = nil
     /// v1.29: inside an embedded frame's web area (MapFrames).
     public var inFrame: Bool = false
 
@@ -39,7 +45,8 @@ public struct MapElement: Equatable, Sendable {
             x: clamp(frame.x, -100_000, 100_000), y: clamp(frame.y, -100_000, 100_000),
             w: clamp(frame.width, 0, 100_000), h: clamp(frame.height, 0, 100_000), enabled: enabled,
             focused: focused, selected: selected, press: canPress, sensitive: isSensitive,
-            window: Swift.min(63, Swift.max(0, window)), group: group, inFrame: inFrame)
+            window: Swift.min(63, Swift.max(0, window)), group: group, keys: keys, menu: menu,
+            inFrame: inFrame)
     }
 }
 
@@ -119,6 +126,10 @@ public struct MapSnapshot: Equatable, Sendable {
     public var parents: [AXNode: AXNode] = [:]
     public var groups: [MapGroup] = []
     public var texts: [MapText] = []
+    /// v1.29: a native window's map (no page-sized web area): `area` is the window, `visible` its frame.
+    public var native: Bool = false
+    /// v1.29: whether this build listed the menu bar (a refresh repeats it).
+    public var menus: Bool = false
 
     public func element(_ id: Int) -> MapElement? { elements.first { $0.id == id } }
 
@@ -179,6 +190,18 @@ enum MapRoles {
     ]
     /// A checkbox's or radio's value is its state, not user text.
     static let stateValued: Set<String> = ["AXCheckBox", "AXRadioButton", "AXSwitch", "AXToggle"]
+    /// v1.29: a row or cell is named by the first text inside it (a few levels down).
+    static let rowLike: Set<String> = ["AXRow", "AXCell"]
+    /// v1.29: native controls whose AXPress is reliable (§ 10.5: real clicks stay for web content).
+    static let nativePress: Set<String> = [
+        "AXButton", "AXCheckBox", "AXRadioButton", "AXPopUpButton", "AXMenuButton", "AXMenuItem",
+        "AXMenuBarItem", "AXDisclosureTriangle", "AXSwitch", "AXToggle", "AXLink", "AXTab",
+    ]
+    /// v1.29: a native control's value is its setting (a pop-up's item, a slider's position), never typed text.
+    static let settingValued: Set<String> = [
+        "AXPopUpButton", "AXSlider", "AXIncrementor", "AXStepper", "AXDateField", "AXColorWell",
+        "AXLevelIndicator",
+    ]
 }
 
 extension AXRect {

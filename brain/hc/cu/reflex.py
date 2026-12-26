@@ -40,12 +40,10 @@ from hc.cu import (
 )
 from hc.cu.actions import CuAction
 from hc.cu.calls import Runner, capture
+from hc.cu.effectful import effectful_label
 from hc.engine import consent, resolve
 from hc.engine.lists import box
 from hc.safety.gate import Mode
-from hc.safety.label_words import SPEND_PHRASES, SPEND_WORDS, fold, tokens
-from hc.safety.pay_words import pay_word
-from hc.safety.send_words import send_word
 from hc.session.follow_ups import said as own_words
 from hc.session.task_loop import Finish
 from hc.wire.map import MapResultBody
@@ -62,14 +60,14 @@ RUNS: Final = frozenset(
         "choose",
         "set",
         "fill",
-        "hover",
         "menu",
+        "hover",
+        "hover_menu",
         "drag",
     }
 )
 SCROLLS: Final = 4
 TOOL: Final = "reflex"
-DELETE_WORDS: Final = frozenset({"delete", "remove", "erase", "discard", "trash", "unsubscribe"})
 STOPPED_UNSURE: Final = "Stopped: I'm not sure what the banner's button did; check the screen."
 STOPPED_BANNER: Final = "Stopped: the banner's button may have sent or bought something; check the screen."
 DONE: Final = {
@@ -133,7 +131,7 @@ async def _run(runner: Runner, settings: Any, task: str, reflex: Any, trace: Tra
     async def mapped() -> MapResultBody | None:
         began = time.monotonic()
         named = reflex.name if reflex.kind == "press" and reflex.name and len(reflex.name) <= 120 else None
-        got = await look(runner, text=named)
+        got = await look(runner, text=named, menus=reflex.kind == "menu")
         trace.map_ms += int((time.monotonic() - began) * 1000)
         return got
 
@@ -246,17 +244,19 @@ def _date(plan: reflex_target.Plan) -> dt.date | None:
         return None
 
 
-async def look(runner: Runner, text: str | None = None, boxes: bool = False, plain: bool = False,
-               also: str | None = None) -> MapResultBody | None:  # fmt: skip
+async def look(runner: Runner, text: str | None = None, boxes: bool = False, menus: bool = False,
+               plain: bool = False, also: str | None = None) -> MapResultBody | None:  # fmt: skip
     """The front app's map with lists (gated as a look, like the planner's `map`), or None. `text`: a press
     by name also searches that name outside the visible part (v1.27 `beyond`), to scroll to it. `boxes`:
-    plain clickable boxes too (a calendar's day cells). v1.29 `plain`: named elements without a press action
-    too (a hover trigger, a drag's ends); `also`: a second name (a drag's drop target)."""
+    plain clickable boxes too (a calendar's day cells). `menus` (v1.29): the menu bar's commands too. v1.30
+    `plain`: named elements without a press action too (a hover trigger, a drag's ends); `also`: a second
+    name (a drag's drop target)."""
     if await runner._gate_read(CuAction(tool_id=f"{TOOL}_map", name="map"), Verb.LOOK) is not None:
         return None
     got = await (runner.client.map(text=text, lists=True, plain=True, also=also) if text and plain else
                  runner.client.map(text=text, lists=True, beyond=True) if text else
                  runner.client.map(lists=True, boxes=True) if boxes else
+                 runner.client.map(lists=True, menus=True) if menus else
                  runner.client.map(lists=True))  # fmt: skip
     body: MapResultBody | None = got.body if got is not None else None
     if body is None or body.status != "ok" or body.map_version is None or body.app is None:
@@ -269,17 +269,6 @@ def _banner(snap: MapResultBody) -> consent.Banner | None:
     return consent.find(snap, reject=hints.words("consent", "reject"), close=hints.words("consent", "close"),
                         accept=hints.words("consent", "accept"),
                         banner=hints.words("consent", "banner"))  # fmt: skip
-
-
-def effectful_label(label: str | None) -> bool:
-    """A label that names a send, a payment, a spend or a delete (the gate's own word lists)."""
-    if not label:
-        return False
-    words = tokens(fold(label))
-    joined = " ".join(words)
-    spends = any(w in SPEND_WORDS or w in DELETE_WORDS for w in words)
-    spends = spends or any(p in joined for p in SPEND_PHRASES)
-    return send_word([label]) or pay_word([label]) or spends
 
 
 async def _dismiss(runner: Runner, snap: MapResultBody, banner: consent.Banner, plan: reflex_target.Plan,

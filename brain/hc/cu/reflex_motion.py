@@ -22,7 +22,7 @@ from hc.engine import resolve
 from hc.session.task_loop import Finish
 from hc.wire.map import MapElement, MapResultBody
 
-KINDS: Final = frozenset({"hover", "menu", "drag"})
+KINDS: Final = frozenset({"hover", "hover_menu", "drag"})
 OPENED: Final = "The menu is open."
 DRAGGED: Final = "Dragged it."
 Look = Callable[..., Awaitable[MapResultBody | None]]
@@ -53,7 +53,7 @@ async def run(runner: Any, reflex: Any, trace: Any, look: Look) -> Finish | None
         trace.end = "no_target"
         return None
     # a menu already open under the pointer (an earlier hover) changes nothing: its item is still looked for
-    got = await _step(runner, snap, trigger, "hover", "menu", trace, quiet_ok=reflex.kind == "menu")
+    got = await _step(runner, snap, trigger, "hover", "menu", trace, quiet_ok=reflex.kind == "hover_menu")
     if got is not None:
         return got if isinstance(got, Finish) else None
     if reflex.kind == "hover":

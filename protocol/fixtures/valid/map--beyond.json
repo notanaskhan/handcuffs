@@ -1,1 +1,1 @@
-{"agent":"agt_fixture","body":{"also":null,"beyond":true,"boxes":true,"lists":false,"plain":false,"text":"Continue"},"id":"msg_0098mapbeyond","ts_ns":402077651757707,"type":"map","v":1}
+{"agent":"agt_fixture","body":{"also":null,"beyond":true,"boxes":true,"lists":false,"menus":false,"plain":false,"text":"Continue"},"id":"msg_0098mapbeyond","ts_ns":402077651757707,"type":"map","v":1}
