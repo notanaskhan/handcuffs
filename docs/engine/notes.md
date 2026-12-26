@@ -222,3 +222,40 @@
 - Live (tools/engine_smoke.sh, probe as its own gate): forms page 13/13; profile shapes a-d (three selects +
   radios, masked MM/DD/YYYY + gender select, native date + radios, read-only calendar with month / year selects
   + gender select) 4/4 filled right, 2.9-6.0 s for four parts (text fields ~0.6 s each waiting for a list).
+- 2026-12-26, Release 3 item 1 (branch r3-native, protocol v1.29): the same engine for Mac and Electron apps.
+  **Native windows**: an app that is not a Chromium browser or an Electron app (bundle shape) and whose focused
+  window has no web area covering >= 60 % of it is mapped at once (no 400 ms wait) by a breadth-first walk:
+  600 nodes, 800 ms, per-element timeouts, tables and outlines by `AXVisibleRows`, scroll areas clip their
+  insides, rows named by their cells' first text (inferred), static texts kept for Lists, small web areas inside
+  (a help pane, the fixture's form) add their own pass A and keep real clicks. A web host's window without a
+  page maps natively after its wait. `MapReadCache` reads each element once per build / refresh / verifier
+  poll (AX answers from some apps take ms each). Status stays `ok` (no new readiness).
+- Native press: a native control of a pressable kind that lists AXPress gets one AXPress (route `press`, one
+  call, `cannotComplete` may have pressed so the verifier judges, never retried), behind the same checks as a
+  click's first event; rows, cells and fields get the real click (§ 10.5 unchanged for web content). Menu bar
+  commands (`map.menus`, or a named search on a native app) are always AX-pressed, never clicked: closed
+  menus' items have empty frames, and AXPress on a closed menu's item runs it (live: fixture File > Add row,
+  spike Items > Show Sheet / Remove Last). The system's first menu is never listed. Shortcuts come from
+  AXMenuItemCmdChar / CmdModifiers (shift 1, option 2, control 4, no command 8) / CmdVirtualKey, in the key
+  grammar; punctuation keys have no name there and are left out (`cmd+,` reads as none).
+- Native verifier: windows + sheets (a sheet is a child of its window and becomes the focused window: count
+  both, else "Show sheet" read `title` only and was `uncertain`), the target's value / selection / setting
+  (pop-up item, slider) and its own menu opening or closing (`control`), the window title, more controls
+  (`dialog`), the controls' fingerprint, the static texts' digest (a status line, a counter) and the tables'
+  `AXRows` counts (a row added below the fold) as `layout`. A walk cut by time has no fingerprint.
+- Lists: a native row is an element and the ancestor of its cells' texts; it is given that group as its own
+  (else the brain found the rows twice and called the two lists ambiguous, confidence 0.5); live the fixture's
+  outline and Music / Settings sidebars are one list at 0.91-1.0.
+- Electron: `CuWebFlag.prepare` leases `AXManualAccessibility` on every map read of an Electron app (same lease,
+  journal and release rules as Chromium's flag); pass C's `AXEnhancedUserInterface` stays Chromium only. The
+  web path (search, real clicks, verifier) is unchanged for them.
+- Measured read-only on this Mac (busy: other builds running, so ranges are wide): native maps without menus
+  WhatsApp 120-190 ms (23 elements), Calendar 30-80 ms, Preview 110-300 ms, Music 165-340 ms (28, 12 rows),
+  System Settings 0.8-1.9 s (its panes are remote views that time out; the walk is cut by the deadline); menus
+  add 80-180 items and 50-1500 ms. Electron web maps Granola 35-76 ms (43 elements, lists 0.81), Teams' web
+  view 20-66 ms (18). Cursor read `ready` with 0 visible controls: its window was in the Stage Manager strip,
+  not on screen (visibleOnly search). Live on self-made targets: AXPress steps 125-310 ms said-to-verdict
+  (act 1-260 ms: a sheet's animation blocks the app), row clicks ~245 ms, pop-up choose ~740 ms.
+- Not done / known: WKWebView's hit test inside the fixture's small web form answers a group that lists AXPress,
+  so a real click on its checkbox is `covered` (the same before this change); acting on a live Electron app was
+  not tried here (only read); a native window's unlabelled title-bar buttons stay unnamed.
