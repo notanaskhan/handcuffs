@@ -138,6 +138,7 @@ class CuLink:
         # per request in order: (elements, groups, texts)
         self.map_queue: list[tuple[list[Any], list[Any], list[Any]]] = []
         self.map_elements: list[MapElement] = []  # v1.25: what `map` answers (version 3, Safari 4242)
+        self.map_page: tuple[str, str] = ("example.test", "Results")  # the map's (site, title)
 
     def of(self, kind: str) -> list[Any]:
         return [m for m in self.sent if m.type == kind]
@@ -158,8 +159,8 @@ class CuLink:
                 self.map_elements, self.map_groups, self.map_texts = self.map_queue.pop(0)
             mapped = MapResultBody(reply_to=message.id, status="ok", reason=None, map_version=3,
                                  fingerprint="mfp_0123456789abcdef",
-                                 app={"bundle_id": "com.apple.Safari", "pid": 4242}, site="example.test",
-                                 title="Results", stale=False, truncated=False, ms=4,
+                                 app={"bundle_id": "com.apple.Safari", "pid": 4242}, site=self.map_page[0],
+                                 title=self.map_page[1], stale=False, truncated=False, ms=4,
                                  elements=self.map_elements, groups=self.map_groups,
                                  texts=self.map_texts, view=self.map_view)  # type: ignore[arg-type]  # fmt: skip
             self.inbox.cu.deliver(MapResult(v=1, id="msg_mapresult01", agent=message.agent, ts_ns=1,

@@ -98,6 +98,7 @@ class State:
         None  # seam review M(d): (what, map | point, outcome) for the planner
     )
     ran_note: str | None = None  # 2026-12-26: the parts of a simple compound the reflex already did
+    picked: tuple[int, int] | None = None  # 2026-12-26: (map version, element id) the `pick` tool chose
 
 
 def _err(tool_id: str, toolset: str | None, text: str) -> CuResult:
@@ -288,6 +289,11 @@ class Runner:
             and recipient.mismatch(view.focus, cu.text, self.session.ctx.asked.names)
         ):
             heard.taint(self.session)  # ADR 0081 H1: a typed recipient the user didn't name: cards return
+        if got is None:  # 2026-12-26: a click on a browser page is remembered for a correction
+            from hc.cu import reflex_back
+
+            ctx = self.state.shot.result.body.context if self.state.shot is not None else None
+            reflex_back.clicked(str(self.session.agent.id), cu.name, ctx)
         if got is None:  # done (or planned): its kind, for the loop's own end (hc.cu.settled)
             reasons = self.last_decision.reasons if self.last_decision is not None else ()
             self.kinds.append(settled.kind(cu.name, combo, view.focus, app.bundle_id, reasons))

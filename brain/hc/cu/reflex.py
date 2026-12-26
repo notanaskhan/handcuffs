@@ -167,7 +167,7 @@ async def _run(runner: Runner, settings: Any, task: str, reflex: Any, trace: Tra
         reflex_back.forget(agent)
         return Finish(Verb.DONE, WENT_BACK) if went else None
     if reflex.correction and (last := reflex_back.navigated(agent, snap)) is not None:
-        snap = await reflex_back.back_to(runner, last, mapped)  # the page the corrected press was made on
+        snap = await reflex_back.back_to(runner, last, mapped, snap)  # the page the corrected press was on
         if snap is None:
             trace.end = "back_failed"
             return None

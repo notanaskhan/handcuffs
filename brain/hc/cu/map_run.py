@@ -272,6 +272,7 @@ async def _act(runner: Any, tool_id: str, toolset: str | None, snap: MapResultBo
     if outcome.outcome == "confirmed" and outcome.effect_seen == "none" and kind in ("choose", "set"):
         return CuResult(tool_id, toolset, text=f"Done: it was already set that way {timing}.")
     if outcome.outcome == "confirmed":
+        _remember(runner, snap, element, kind, outcome.effect_seen)
         return CuResult(tool_id, toolset, text=f"Done: {seen} {timing}.")
     if unchanged.effectful(runner.last_decision):  # § 9: an unconfirmed send or purchase is never repeated
         runner.state.unchanged = "map_act"
@@ -281,6 +282,16 @@ async def _act(runner: Any, tool_id: str, toolset: str | None, snap: MapResultBo
         return CuResult(tool_id, toolset, text=f"No effect: nothing changed {timing}. Try another way.")
     return CuResult(tool_id, toolset, text=f"Unsure: {seen}, but not what was expected {timing}. Look at the "
                     "screen before going on.")  # fmt: skip
+
+
+def _remember(runner: Any, snap: MapResultBody, element: MapElement, kind: str, effect: str) -> None:
+    """2026-12-26: a press of a link, or of the item `pick` chose, that opened a page is remembered for a
+    correction ("no, the second one" goes back to this page first: hc.cu.reflex_back)."""
+    from hc.cu import reflex_back
+
+    picked = runner.state.picked == (snap.map_version, element.id)
+    if kind == "click" and effect in reflex_back.NAVIGATED and (element.role == "AXLink" or picked):
+        reflex_back.pressed(str(runner.session.agent.id), snap, effect)
 
 
 async def waiting(runner: Any, step: Awaitable[Any], after_s: float = WAITING_S) -> Any:

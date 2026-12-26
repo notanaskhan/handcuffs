@@ -63,6 +63,7 @@ async def run(runner: Any, tool_id: str, toolset: str | None, data: dict[str, An
             return CuResult(tool_id, toolset, text=NO_LIST)
         snap = plan.snap or snap
         runner.state.map = snap  # the id belongs to this map (press checks it against the latest)
+        runner.state.picked = (snap.map_version, plan.element.id)  # its press is remembered as a pick
         line = fence("screen", map_run._line(plan.element), tag=runner.session.tag)
         if data.get("open") is True:
             got: CuResult = await map_run._act(runner, tool_id, toolset, snap, plan.element, "click",
