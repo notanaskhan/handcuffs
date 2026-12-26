@@ -83,8 +83,10 @@ async def test_request_uses_the_toolset_without_a_beta_header(monkeypatch: pytes
         "type_into",
         "choose",
         "set",
+        "hover",
+        "drag",
     }  # ADR 0076, 0077 (task_done), 0078 (media, window), 0079 (files), v0.2 (ask_user), 0085, v1.25 (map),
-    # v1.28 (forms)
+    # v1.28 (forms), v1.29 (hover, drag)
     assert body["tools"][-1]["strict"] is True
     assert body["messages"][0]["content"][0]["type"] == "text"  # instruction text before the screenshot
     assert turn.calls == (call,) and turn.usage.cache_read == 4000

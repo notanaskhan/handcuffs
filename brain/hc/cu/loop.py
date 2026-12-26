@@ -116,7 +116,8 @@ class CuTask:
                 rest = early_clause.rest(task) if said_early is not None else task  # the part after it
                 ended = await reflex.attempt(session, rest, io, settings, client, self.state,
                                              diag=getattr(progress, "diag", None),
-                                             run=getattr(progress, "run", ""))  # fmt: skip
+                                             run=getattr(progress, "run", ""),
+                                             vision_spend=self.roles.vision())  # fmt: skip
                 if ended is not None:
                     return self._said(settings, ended)
             shot, _ = await capture(client, self.state)

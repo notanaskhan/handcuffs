@@ -222,3 +222,41 @@
 - Live (tools/engine_smoke.sh, probe as its own gate): forms page 13/13; profile shapes a-d (three selects +
   radios, masked MM/DD/YYYY + gender select, native date + radios, read-only calendar with month / year selects
   + gender select) 4/4 filled right, 2.9-6.0 s for four parts (text fields ~0.6 s each waiting for a list).
+- 2026-12-26, Release 3 items 2-3 (branch r3-vision, protocol v1.29). **Vision route** (§ 10.7, hc.cu.vision_point,
+  hc.engine.vision): a reflex "click <name>" with no target on the map asks the computer-use model (its own
+  connection, `AnthropicCuProvider.point`: no tools, one image, <= 60 output tokens) for one point + confidence
+  in a crop of the web area's visible part (the turn shot's new `display` size maps the map's points onto shot
+  pixels; the client's zoom, one JPEG). The hit test at the point must agree: a labelled element with another
+  name, a field, a secure element or nothing readable is never clicked; unlabelled (canvas, svg icon box, image)
+  or named as asked goes through the gate as the vision `left_click` with those hit facts. The effect is the
+  client's window-changed answer, else the same crop again (pixels: weaker evidence); nothing: the planner's.
+  Spend is its own `vision` role (cost line, `cu_end.vision_calls` / `vision_cost_micro_usd`).
+- Sliders (`slide`) use real input only: the map's AX seam is read-only and § 2 replaces AX actions on web
+  pages, so AXValue (settable in Chrome) and AXIncrement are not used. A click on the thumb where the value is
+  focuses it (changes nothing), then Home / End for the ends, else one arrow measures the step and the rest are
+  pressed (<= 120), else the thumb is dragged; the value must read as asked (within half a step). Live: 30% of
+  0-100 (20 arrows) ~500-650 ms, 200 of 0-500 step 10 ~310-430 ms, max ~160 ms.
+- Hover menus: the trigger is often a plain text in a plain div (no AXPress, not in pass A), so `map.plain`
+  keeps named hits without a press action (`press: false`, never pressed by name) unless they are a pressable
+  control's own text; a pressable ancestor with another name is a delegated handler (a sortable `ul`), its items
+  still count. `hover` = clear point + move (no button), expects `menu`; then a fresh map for the item, pressed
+  as its own gated click (the item the hover brought wins). A menu already open (an earlier hover) reads
+  no effect and the item is still looked for. Live: hover 340 ms (confirmed `dialog`), hover + Pricing ~725 ms.
+- Frames: Chromium's pass A already crosses into same-origin and cross-origin iframes (OOPIF) and their frames
+  are global points; `AXFrameSearchKey` lists each frame's own AXWebArea, and an element whose centre is in one
+  and has it as an ancestor (<= 12 levels) is `in_frame` (shown to the planner as "in a frame"; bound into the
+  gate's args). `near` already stops at a web area. Clicks in both frames confirmed live.
+- Drag (`drag`, `map.also` finds both ends in one map): both ends get a click's clear-point check and must be on
+  the judged app; press, a 6 pt start move, 16 steps of 15 ms, 60 ms settle; right before the release the drop
+  target must still read with its judged role / label / secure flag and the drop point still be on the app,
+  else the drag moves back and releases where it began (`stale`). The gate judges a drag on the drop target
+  (where it lands decides: a bin is a delete) with the dragged label as near text. Found and fixed: the
+  ledger released a held button at the DOWN's point (the up takes the held entry's location), so every drag
+  (the vision `left_click_drag` too) dropped where it started; `HeldLedger.moveHeld` now records the drag's end
+  before the release. Live: list reorder and file-onto-bin ~620-730 ms, `confirmed` (`layout`).
+- Live run (separate Chrome, controls.html): 11/11 right end states. The vision route ran with the page's own
+  layout as the point (no API key in the environment: the keychain item would have prompted); the crop -> point
+  -> hit check -> click path itself took ~40 ms (canvas `AXImage`, svg icons `AXImage` inside an unlabelled
+  group: both `unlabelled`). Per vision call (estimate from the crop size): the client's zoom of a 1150 x 632 pt
+  page is a 1024 x 563 JPEG, ~770 image tokens + ~300 prompt tokens in, ~25 out: ~0.24 cents on Sonnet 5.6
+  ($2 / $10 per M); the model's latency live is still to measure.

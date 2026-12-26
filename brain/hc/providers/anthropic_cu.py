@@ -44,7 +44,7 @@ from hc.providers import pool
 from hc.providers.anthropic_cu_stream import CuStreamReader, Item
 from hc.providers.anthropic_events import END_EVENTS, describe_error_body
 from hc.providers.base import ProviderError
-from hc.providers.computer_use import CuContent, CuResult, CuTurn, CuUsage
+from hc.providers.computer_use import CuContent, CuImage, CuResult, CuTurn, CuUsage
 from hc.providers.cu_tools import SCHEMAS
 from hc.providers.http_stream import HTTPStream
 
@@ -253,6 +253,12 @@ class AnthropicCuProvider:
             if isinstance(item, CuTurn):
                 history.messages.append({"role": "assistant", "content": reader.content})
             yield item
+
+    async def point(self, system: str, text: str, image: CuImage) -> CuTurn:
+        """R3 (§ 10.7): one vision point request (hc.providers.anthropic_point): no tools, a short answer."""
+        from hc.providers import anthropic_point
+
+        return await anthropic_point.ask(self, system, text, image)
 
     async def step(self, history: History, content: CuContent) -> CuTurn:
         history.messages.append({"role": "user", "content": render(content)})

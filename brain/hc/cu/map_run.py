@@ -30,8 +30,10 @@ WAIT_S = 14.0  # the client's verify waits up to 10 s for a page
 WAITING_S = 1.0  # § 10.6: a page still not there after this shows "Atlas · Waiting for the page"
 NO_MAP = "Error: call map first (ids belong to the latest map)."
 NO_ID = "Error: that id isn't in the latest map; call map again."
+NO_DROP = "Error: onto_id must be another element of the latest map; call map again."
 NOT_SETTABLE = "Error: set works on a checkbox, a radio button or a switch; use press."
-NOT_CHOOSABLE = "Error: choose works on a dropdown, a list, a text field or a date field; use press or set."
+NOT_CHOOSABLE = ("Error: choose works on a dropdown, a list, a text field, a date field or a slider; "
+                 "use press or set.")  # fmt: skip
 LIST_SHOWN = ("A list of options is showing; nothing was chosen yet. Call map and press the option that "
               "matches.")  # fmt: skip
 REFUSED = {
@@ -64,7 +66,8 @@ def _role(role: str) -> str:
 
 def _line(e: MapElement) -> str:
     flags = [f for f, on in (("disabled", not e.enabled), ("focused", e.focused), ("selected", e.selected),
-                             ("password", e.sensitive), ("name guessed", e.inferred)) if on]  # fmt: skip
+                             ("password", e.sensitive), ("name guessed", e.inferred),
+                             ("in a frame", e.in_frame)) if on]  # fmt: skip
     label = f' "{e.label}"' if e.label else ""
     return f"#{e.id} {_role(e.role)}{label}" + (f" ({', '.join(flags)})" if flags else "")
 
@@ -136,6 +139,16 @@ async def run(runner: Any, call: dict[str, Any], toolset: str | None) -> CuResul
             return CuResult(tool_id, toolset, text="Error: expect must be one of " + ", ".join(EXPECT) + ".",
                             is_error=True)  # fmt: skip
         return await _act(runner, tool_id, toolset, snap, element, "click", str(expect), None)
+    if name == "hover":  # v1.29: rest the pointer on it (a hover menu opens)
+        if element.sensitive:
+            return CuResult(tool_id, toolset, text=NO_ID, is_error=True)
+        return await _act(runner, tool_id, toolset, snap, element, "hover", "menu", None)
+    if name == "drag":  # v1.29: press, move and release on another element of the same map
+        onto = data.get("onto_id")
+        drop = next((e for e in snap.elements if e.id == onto), None) if type(onto) is int else None
+        if drop is None or drop.id == element.id or element.sensitive or drop.sensitive:
+            return CuResult(tool_id, toolset, text=NO_DROP, is_error=True)
+        return await _act(runner, tool_id, toolset, snap, element, "drag", "any", None, drop=drop)
     if name == "set":
         on = data.get("on")
         if type(on) is not bool:
@@ -151,8 +164,10 @@ async def run(runner: Any, call: dict[str, Any], toolset: str | None) -> CuResul
             return CuResult(tool_id, toolset, text="Error: value is one line of at most 200 characters.",
                             is_error=True)  # fmt: skip
         from hc.cu.form_options import shown
-        from hc.cu.reflex_target import CHOOSABLE, searchy
+        from hc.cu.reflex_target import CHOOSABLE, SLIDERS, searchy
 
+        if element.role in SLIDERS and not element.sensitive:  # v1.29: a slider is set to the value
+            return await _act(runner, tool_id, toolset, snap, element, "slide", "control", value)
         if element.role not in CHOOSABLE or element.sensitive:  # security review MEDIUM
             return CuResult(tool_id, toolset, text=NOT_CHOOSABLE, is_error=True)
         if searchy(element):  # a search box is typed, its suggestions never picked
@@ -180,13 +195,17 @@ async def run(runner: Any, call: dict[str, Any], toolset: str | None) -> CuResul
 
 
 async def _map(runner: Any, tool_id: str, toolset: str | None, data: dict[str, Any]) -> CuResult:
-    text, boxes = data.get("text"), data.get("boxes", False)
-    if text is not None and (type(text) is not str or not 0 < len(text) <= 120 or not text.isprintable()):
-        return CuResult(tool_id, toolset, text="Error: text is up to 120 characters.", is_error=True)
+    text, boxes, also = data.get("text"), data.get("boxes", False), data.get("also")
+    for said in (text, also):
+        if said is not None and (type(said) is not str or not 0 < len(said) <= 120 or not said.isprintable()):
+            return CuResult(tool_id, toolset, text="Error: text is up to 120 characters.", is_error=True)
     denied = await runner._gate_read(CuAction(tool_id=tool_id, name="map"), Verb.LOOK)
     if denied is not None:
         return CuResult(tool_id, toolset, text=denied, is_error=True)
-    got = await runner.client.map(text=text, boxes=boxes is True)
+    # v1.29: a named search also lists plain named elements (a hover trigger, a drag's ends: press false)
+    named = text is not None or also is not None
+    got = await (runner.client.map(text=text, boxes=boxes is True, plain=True, also=also) if named
+                 else runner.client.map(text=text, boxes=boxes is True))  # fmt: skip
     if got is None:
         return CuResult(tool_id, toolset, text="Error: the map couldn't be read; use the screenshot.",
                         is_error=True)  # fmt: skip
@@ -199,7 +218,8 @@ async def _map(runner: Any, tool_id: str, toolset: str | None, data: dict[str, A
 
 
 async def _act(runner: Any, tool_id: str, toolset: str | None, snap: MapResultBody, element: MapElement,
-               kind: str, expected: str, text: str | None) -> CuResult:  # fmt: skip
+               kind: str, expected: str, text: str | None, *,
+               drop: MapElement | None = None) -> CuResult:  # fmt: skip
     from hc.cu.calls import REASONS, USER_ACTIVE  # the loop's own refusal texts
 
     if runner.state.steps >= runner.cap:
@@ -213,7 +233,7 @@ async def _act(runner: Any, tool_id: str, toolset: str | None, snap: MapResultBo
     shot = runner.state.shot.result.body.shot_id if runner.state.shot is not None else None
     action, view = build(kind, element, version=snap.map_version, expected=expected, text=text,
                          agent=runner.session.agent, app=app, turn=runner.turn, line_no=runner._line(),
-                         shot_id=shot, site=snap.site)  # fmt: skip
+                         shot_id=shot, site=snap.site, drop=drop)  # fmt: skip
     cu = CuAction(tool_id=tool_id, name="map_act")
     runner.map_trace = {"kind": kind, "expected": expected, "role": element.role}  # closed values only
     try:

@@ -26,7 +26,18 @@ from typing import Any, Final
 
 from hc.core.action import Verb
 from hc.core.ids import TurnId
-from hc.cu import form_dates, form_fill, form_options, hints, map_run, reflex_back, reflex_target, unchanged
+from hc.cu import (
+    form_dates,
+    form_fill,
+    form_options,
+    hints,
+    map_run,
+    reflex_back,
+    reflex_motion,
+    reflex_target,
+    unchanged,
+    vision_point,
+)
 from hc.cu.actions import CuAction
 from hc.cu.calls import Runner, capture
 from hc.engine import consent, resolve
@@ -40,7 +51,21 @@ from hc.session.task_loop import Finish
 from hc.wire.map import MapResultBody
 
 RUNS: Final = frozenset(
-    {"press", "press_item", "extreme", "focus", "type", "that", "back", "choose", "set", "fill"}
+    {
+        "press",
+        "press_item",
+        "extreme",
+        "focus",
+        "type",
+        "that",
+        "back",
+        "choose",
+        "set",
+        "fill",
+        "hover",
+        "menu",
+        "drag",
+    }
 )
 SCROLLS: Final = 4
 TOOL: Final = "reflex"
@@ -69,10 +94,14 @@ class Trace:
     map_ms: int = 0
     choose_ms: int = 0
     first_action_ms: int | None = None
+    vision_ms: int = 0  # R3 (§ 10.7): the vision route's look, model call and check
+    vision_calls: int = 0
+    vision: str | None = None  # hc.engine.vision.agrees (closed)
+    evidence: str | None = None  # the vision click's effect: window | pixels
 
 
 async def attempt(session: Any, task: str, io: Any, settings: Any, client: Any, state: Any, *,
-                  diag: Any = None, run: str = "") -> Finish | None:  # fmt: skip
+                  diag: Any = None, run: str = "", vision_spend: Any = None) -> Finish | None:  # fmt: skip
     """The reflex's end of the task, or None: the planner loop runs as before (nothing was done, or the
     last step changed nothing that matters)."""
     if session.ctx.mode is not Mode.LIVE or getattr(settings, "loop", True) is not True:
@@ -83,6 +112,7 @@ async def attempt(session: Any, task: str, io: Any, settings: Any, client: Any, 
         return None
     trace = Trace(reflex.kind)
     runner = Runner(session, io, client, state, TurnId.new(), cap=settings.max_steps, diag=diag, run=run)
+    runner.vision_spend = vision_spend  # R3: the vision route's model calls (the task's cost line, cu_end)
     try:
         return await _run(runner, settings, task, reflex, trace)
     finally:
@@ -91,6 +121,7 @@ async def attempt(session: Any, task: str, io: Any, settings: Any, client: Any, 
             diag.reflex(agent=session.agent.id, run=run, kind=trace.kind, end=trace.end,
                         confidence=trace.confidence, outcome=trace.outcome, banner=trace.banner,
                         ms={"map": trace.map_ms, "choose": trace.choose_ms, "scrolls": trace.scrolls,
+                            **({"vision": trace.vision_ms} if trace.vision_calls else {}),
                             "total": int((time.monotonic() - trace.began) * 1000),
                             **({} if trace.first_action_ms is None
                                else {"first_action": trace.first_action_ms})})  # fmt: skip
@@ -111,6 +142,8 @@ async def _run(runner: Runner, settings: Any, task: str, reflex: Any, trace: Tra
         filled = await form_fill.run(runner, settings, reflex.parts, lambda **kw: look(runner, **kw))
         trace.end = "done" if filled.verb is Verb.DONE else "stopped"
         return filled
+    if reflex.kind in reflex_motion.KINDS:  # R3: hover menus and drags
+        return await reflex_motion.run(runner, reflex, trace, look)
     snap = await mapped()
     agent = str(session.agent.id)
     if (reflex.kind == "back" or reflex.correction) and reflex_back.typing_focus(snap):
@@ -143,6 +176,8 @@ async def _run(runner: Runner, settings: Any, task: str, reflex: Any, trace: Tra
             continue
         if plan is None:
             trace.end = "no_target"
+            if reflex.kind == "press" and reflex.name and snap is not None:  # § 10.7: the map has no target
+                return await vision_point.attempt(runner, settings, task, reflex.name, snap, trace)
             return None
         snap = plan.snap or snap  # a sweep that waited for its scroll mapped again
         trace.confidence = plan.confidence
@@ -209,13 +244,16 @@ def _date(plan: reflex_target.Plan) -> dt.date | None:
         return None
 
 
-async def look(runner: Runner, text: str | None = None, boxes: bool = False) -> MapResultBody | None:
+async def look(runner: Runner, text: str | None = None, boxes: bool = False, plain: bool = False,
+               also: str | None = None) -> MapResultBody | None:  # fmt: skip
     """The front app's map with lists (gated as a look, like the planner's `map`), or None. `text`: a press
     by name also searches that name outside the visible part (v1.27 `beyond`), to scroll to it. `boxes`:
-    plain clickable boxes too (a calendar's day cells)."""
+    plain clickable boxes too (a calendar's day cells). v1.29 `plain`: named elements without a press action
+    too (a hover trigger, a drag's ends); `also`: a second name (a drag's drop target)."""
     if await runner._gate_read(CuAction(tool_id=f"{TOOL}_map", name="map"), Verb.LOOK) is not None:
         return None
-    got = await (runner.client.map(text=text, lists=True, beyond=True) if text else
+    got = await (runner.client.map(text=text, lists=True, plain=True, also=also) if text and plain else
+                 runner.client.map(text=text, lists=True, beyond=True) if text else
                  runner.client.map(lists=True, boxes=True) if boxes else
                  runner.client.map(lists=True))  # fmt: skip
     body: MapResultBody | None = got.body if got is not None else None

@@ -9,6 +9,7 @@ on their text, not the element), so "the first one" means the list's first item 
 
 import asyncio
 import datetime as dt
+import re
 from collections import OrderedDict
 from collections.abc import Sequence
 from dataclasses import dataclass
@@ -31,6 +32,8 @@ DROPDOWNS: Final = frozenset({"AXPopUpButton", "AXComboBox", "AXMenuButton"})
 TYPED: Final = frozenset({"AXTextField", "AXComboBox"})  # typed through `choose` (suggestions)
 DATES: Final = frozenset({"AXDateField", "AXTextField", "AXComboBox"})
 CHOOSABLE: Final = DROPDOWNS | TYPED | {"AXDateField"}
+SLIDERS: Final = frozenset({"AXSlider", "AXIncrementor"})  # v1.29: set to a number, a percent, min or max
+SLIDE_VALUE: Final = re.compile(r"\d{1,7}(?:\.\d{1,3})?\s?%?|min(?:imum)?|max(?:imum)?")
 
 
 @dataclass(frozen=True, slots=True)
@@ -183,6 +186,8 @@ async def _choose(runner: Any, settings: Any, said: str, name: str, value: str,
     """choose / set: the control named, set to the value (a date becomes ISO for the client)."""
     day = dates.spoken(value, today())
     roles = DATES if day is not None else CHOOSABLE
+    if day is None and SLIDE_VALUE.fullmatch(value.strip().casefold()):
+        roles = roles | SLIDERS  # "volume to 30%": a slider (a dropdown or field may still hold such a value)
     pool = [e for e in snap.elements if e.role in roles and not e.sensitive and e.enabled]
     m = resolve.match(name, pool, view=snap.view, accept=lambda e: True)
     e = m.winner
@@ -193,6 +198,8 @@ async def _choose(runner: Any, settings: Any, said: str, name: str, value: str,
     if e is None or e.role not in roles or not resolve.shown(e, snap.view):
         return None
     text = day.isoformat() if day is not None else value
+    if e.role in SLIDERS:
+        return Plan(e, "slide", "control", text, "the named slider")
     return Plan(e, "choose", "control", text, "the named control")
 
 

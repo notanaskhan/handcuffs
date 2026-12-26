@@ -68,7 +68,9 @@ CORRECTION_TAIL: Final = re.compile(r"[\s,]+(?:instead|rather)$", re.IGNORECASE)
 
 @dataclass(frozen=True, slots=True)
 class Reflex:
-    # press | press_item | extreme | focus | type | choose | set | scroll | back | forward | tab | that
+    # press | press_item | extreme | focus | type | choose | set | scroll | back | forward | tab | that |
+    # fill;
+    # R3: hover (name) | menu (name: the trigger, text: the item) | drag (name: the source, text: the drop)
     kind: str
     name: str | None = None  # press / focus: the target's name; type: the field; choose: the control
     index: int | None = None  # press_item: 1-based, negative from the end
@@ -119,6 +121,8 @@ def _heard(said: str) -> Reflex | None:
     t = _clean(said)
     if t and (filled := _fill(raw, t)) is not None:
         return filled
+    if t and (moved := _motion(raw, t)) is not None:  # R3: hover menus, drags, sliders
+        return moved
     if not t or COMPOUND.search(t):
         return None
     if m := re.fullmatch(r"(?:type|enter|write) (.+?)(?: (?:in|into) (?:the )?(.+?)(?: field| box)?)?", t):
@@ -166,6 +170,37 @@ def _heard(said: str) -> Reflex | None:
         if len(name.split()) <= NAME_WORDS and name not in ("it", "that", "this"):
             picked = re.match(rf"(?:{PICK_VERBS}) ", t) is not None
             return Reflex("press", name=_original(raw, name), pick=picked)
+    return None
+
+
+# Release 3 (plan § 5 R3.3): "open the Products menu and click Pricing" (a hover menu: the trigger, then the
+# item), "hover over Products", "drag Alpha onto Delta" (never "move": "move the meeting to Friday" is the
+# planner's), "set the volume to 30%" / "volume to 30%" (a slider, or any control set to that value)
+MENU: Final = re.compile(r"(?:open|hover over|hover on|go to|point at) (?:the )?(.+?) menu,? "
+                         r"(?:and |then |and then )?(?:click|press|select|choose|pick|tap)(?: on)? "
+                         r"(?:the )?(.+?)(?: item| link| option| button)?")  # fmt: skip
+HOVER: Final = re.compile(r"(?:hover|mouse) (?:over|on) (?:the )?(.+?)(?: menu| button| link| icon)?")
+DRAG: Final = re.compile(r"(?:drag|drag and drop) (?:the )?(.+?) (?:onto|on to|into|to|over|on|on top of|"
+                         r"below|under|above|before|after|next to) (?:the )?(.+?)")  # fmt: skip
+SLIDER_VALUE: Final = r"(\d{1,7}(?:\.\d{1,3})?(?: ?%| percent)?|min|minimum|max|maximum)"
+SLIDE: Final = re.compile(rf"(?:(?:set|turn|put|slide|move|change|drag) )?(?:the )?(.+?)"
+                          rf"(?: slider| bar| level)? (?:to|at) {SLIDER_VALUE}")  # fmt: skip
+
+
+def _motion(raw: str, t: str) -> Reflex | None:
+    """A hover menu ("menu"), a hover, a drag or a slider value; None for anything else."""
+    if m := MENU.fullmatch(t):
+        return Reflex("menu", name=_original(raw, m.group(1)), text=_original(raw, m.group(2)))
+    if COMPOUND.search(t):
+        return None
+    if m := HOVER.fullmatch(t):
+        return Reflex("hover", name=_original(raw, m.group(1)))
+    if t.startswith("drag ") and (m := DRAG.fullmatch(t)):
+        if m.group(2).split()[0] in ("top", "bottom", "the"):  # "move it to the top": a scroll, never a drag
+            return None
+        return Reflex("drag", name=_original(raw, m.group(1)), text=_original(raw, m.group(2)))
+    if (m := SLIDE.fullmatch(t)) and len(m.group(1).split()) <= 4 and not m.group(1).startswith(("go", "it")):
+        return Reflex("choose", name=_original(raw, m.group(1)), text=m.group(2).replace(" percent", "%"))
     return None
 
 

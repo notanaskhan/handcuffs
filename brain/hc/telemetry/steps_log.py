@@ -47,18 +47,24 @@ STALE_WHYS = frozenset({"front_changed", "app_at_point", "fingerprint_unjudged",
                         "twin_ambiguous", "facts_changed", "site_changed", "not_under", "moved",
                         "focus_changed"})  # fmt: skip
 # v1.25 live map: a map action's closed facts (never a label, a value or typed text)
-MAP_FIELDS = {"kind": frozenset({"click", "focus", "type", "key"}),
+MAP_FIELDS = {"kind": frozenset({"click", "focus", "type", "key", "choose", "set", "slide", "hover", "drag"}),
               "expected": frozenset({"page", "menu", "control", "text", "search", "scroll", "any"}),
               "outcome": frozenset({"confirmed", "no_effect", "uncertain", "blocked"}),
               "effect": frozenset({"address", "title", "window", "dialog", "control", "text", "focus",
                                    "layout", "none"}),
-              "route": frozenset({"click", "click_point2", "keys", "type"})}  # fmt: skip
+              "route": frozenset({"click", "click_point2", "keys", "type", "drag"})}  # fmt: skip
 # engine § 10.4 reflexes: the kind, how it ended, the list's confidence bucket (never a label or typed text)
-REFLEX_KINDS = frozenset({"press", "press_item", "extreme", "focus", "type", "that", "back"})
+REFLEX_KINDS = frozenset({"press", "press_item", "extreme", "focus", "type", "that", "back", "choose", "set",
+                          "fill", "hover", "menu", "drag"})  # fmt: skip
+# R3 (plan § 10.7): the vision route's ends: no shot / crop, the model failed or found nothing, the hit test
+# disagreed (never clicked), the click wasn't done or changed nothing
 REFLEX_ENDS = frozenset({"done", "no_map", "no_target", "handed_over", "not_done", "unsure_effectful",
-                         "scroll_failed", "too_many_tries", "stopped", "refused", "back_failed"})  # fmt: skip
+                         "scroll_failed", "too_many_tries", "stopped", "refused", "back_failed", "fill",
+                         "option", "calendar", "no_item", "vision_no_shot", "vision_no_crop",
+                         "vision_failed", "vision_none", "vision_disagrees", "vision_not_done",
+                         "vision_no_effect"})  # fmt: skip
 BANNERS = frozenset({"reject", "close", "accept"})
-REFLEX_MS = frozenset({"map", "choose", "scrolls", "total", "first_action"})
+REFLEX_MS = frozenset({"map", "choose", "scrolls", "total", "first_action", "vision"})
 _ROLE = re.compile(r"AX[A-Za-z]{1,62}")
 MAX_RULES = 8
 # human 2026-12-26 (false spend asks): the gate's reasons, our own closed tokens (`money:press`, `floor:pay`,

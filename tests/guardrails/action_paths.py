@@ -126,6 +126,8 @@ NOT_PATHS: dict[tuple[str, str, str], str] = {
     (SERVER, "_parse", "parse"): "codec.parse: the server's one read path for client lines (Rev 3 MEDIUM 1)",
     ("tools/engine_reflex_smoke.py", "Probe.map", "parse"): "codec.parse: the reflex smoke reads the local "
     "probe's map_result line; it never acts",
+    ("tools/engine_controls_smoke.py", "look", "parse"): "codec.parse: the R3 controls smoke reads the local "
+    "probe's map_result line; it never acts",
     (HELLO, "check_hello", "parse"): "codec.parse: the hello handshake's read of the first client line",
     ("brain/hc/session/observe_once.py", "<module>", "Message"): "the `Send` type alias for a wire sender",
     ("brain/hc/session/router.py", "<module>", "Message"): "F034: the Router's `Send` type alias (it only "

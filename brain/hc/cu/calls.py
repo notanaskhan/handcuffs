@@ -1,9 +1,8 @@
-"""vision-core: one tool call of a batch, end to end (design note § 1 step 2): parse and bounds-check,
-hit-test at the point (or read the focus), build the gate's Action and view, `Session.submit` (the gate; a
-card when it asks), then the ticketed `input` and its answer. Read-only members (screenshot, zoom,
-cursor_position, wait) go through the gate too and post nothing. Every answer is a `CuResult`; its error
-text is fixed (closed values only), never screen or model text echoed back.
-"""
+"""vision-core: one tool call of a batch, end to end (design note § 1 step 2): parse, bounds-check, hit-test
+at the point (or read the focus), build the gate's Action and view, `Session.submit` (the gate; a card when it
+asks), then the ticketed `input` and its answer. Read-only members (screenshot, zoom, cursor_position, wait)
+go through the gate too and post nothing. Every answer is a `CuResult`; its error text is fixed (closed values
+only), never screen or model text echoed back."""
 
 import asyncio
 import dataclasses
@@ -144,6 +143,7 @@ class Runner:
         self.kinds: list[str] = []
         self.last_decision: Any = None  # ADR 0081 item 7: each posted step's kind (hc.cu.settled)
         self.map_trace: dict[str, str] | None = None  # v1.25: a map action's closed facts for the steps log
+        self.vision_spend: Any = None  # R3 (§ 10.7): the reflex's vision route spend (hc.cu.vision_point)
 
     async def run(self, call: dict[str, Any]) -> CuResult:
         toolset = TOOLSET if call.get("toolset_name") == TOOLSET else None

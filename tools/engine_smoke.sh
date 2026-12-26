@@ -6,6 +6,7 @@
 #   PAGE=results.html tools/engine_smoke.sh   # reflexes: the brain's Lists and Resolver on the real map
 #   PAGE=forms.html tools/engine_smoke.sh     # forms: suggestions, dropdowns, checkboxes, dates, a password
 #   PAGE='profile.html?shape=b' tools/engine_smoke.sh  # one "fill ..." request; shapes a-d
+#   PAGE=controls.html tools/engine_smoke.sh  # R3: hover menu, sliders, frames, drags, vision (canvas, icons)
 set -u
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 SCRATCH="${1:-/private/tmp/claude-501/hc-engine-smoke}"
@@ -35,6 +36,13 @@ if [ "$PAGE" = "forms.html" ]; then
     "choose Window from the seat menu" "tick I agree" "tick return trip" "turn flexible dates on" \
     "turn flexible dates on" "set depart to 3 January" "set check-in to 5 January" \
     "set the return date to 7 February" "set check-out to 3 March" "type hunter2 in Password")
+  exit $?
+fi
+if [ "$PAGE" = "controls.html" ]; then
+  (cd "$ROOT" && uv run --locked python tools/engine_controls_smoke.py "$ROOT/app/.build/debug/hc-map-check" \
+    "$BROWSER" "hover over Products" "open the Products menu and click Pricing" "set the volume to 30%" \
+    "set price max to 200" "click Frame button" "click Other frame button" "drag Alpha task onto Delta task" \
+    "drag report.txt to the Bin" "click the Launch button" "click the star icon" "click the settings icon")
   exit $?
 fi
 case "$PAGE" in profile.html*)  # PAGE='profile.html?shape=a' (a-d: the date-of-birth and gender shapes)
