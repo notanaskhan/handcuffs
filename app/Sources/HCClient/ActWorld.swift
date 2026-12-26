@@ -17,9 +17,15 @@ public struct ActWorld: Sendable {
         public var secure: Bool
         /// F057 LOW-2: the walker's label (title > description > help), compared with the press's S0.
         public var label: String?
+        /// Engine R3 item 4 (plan § 2): under an `AXWebArea`. A tap there takes the real pointer, never AXPress.
+        public var inWeb: Bool
 
-        public init(node: AXNode, fingerprint: String, role: String, secure: Bool, label: String? = nil) {
+        public init(
+            node: AXNode, fingerprint: String, role: String, secure: Bool, label: String? = nil,
+            inWeb: Bool = false
+        ) {
             self.label = label
+            self.inWeb = inWeb
             self.node = node
             self.fingerprint = fingerprint
             self.role = role

@@ -59,6 +59,9 @@ struct ActPress {
         {
             return early(reason, failed: failed, passed)
         }
+        // Engine R3 item 4 (plan § 2, § 10.5): AXPress on web content returns success and often does nothing
+        // (Chrome, basic mode: 8 of 8), so web content never takes the AX rungs: the real pointer only.
+        if passed.targetInWeb { return pointer(passed, before) }
         var ladder = ClickLadder(
             io: io, target: target, pid: pid, walkedRole: walkedRole, walkedLabel: passed.targetLabel,
             before: before, stop: stop)

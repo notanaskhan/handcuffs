@@ -15,7 +15,7 @@ public enum ActWalk {
         return zip(walked.rows, walked.nodes).map { row, node in
             ActWorld.WalkedRow(
                 node: node, fingerprint: Fingerprint.make(FingerprintInput(row: row)), role: row.role,
-                secure: row.secure, label: row.label)
+                secure: row.secure, label: row.label, inWeb: row.inWeb == true)
         }
     }
 }

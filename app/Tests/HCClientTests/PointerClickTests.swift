@@ -28,8 +28,8 @@ final class PointerBench: @unchecked Sendable {
     let state = State()
     static let point = InputPoint(x: 180, y: 156)
 
-    init(role: String = "AXGroup", actions: [String] = []) {
-        press = PressBench(PressScene(role: role, title: "YouTube"))
+    init(role: String = "AXGroup", actions: [String] = [], groupRole: String = "AXGroup") {
+        press = PressBench(PressScene(role: role, title: "YouTube", groupRole: groupRole))
         let backend = press.backend
         let target = press.scene.target
         let window = press.scene.window
@@ -149,6 +149,16 @@ extension ActRig {
         let outcome = try bench.tap()
         #expect(outcome.status == .verified && outcome.via == .pointer)
         #expect(bench.press.backend.presses.count == 1 && bench.clicked)
+    }
+
+    /// Engine R3 item 4 (plan § 2): a web button that offers AXPress is clicked for real; AXPress is never sent.
+    @Test func aWebButtonIsClickedNeverAXPressed() throws {
+        let bench = PointerBench(role: "AXButton", actions: ["AXPress"], groupRole: "AXWebArea")
+        bench.press.scene.pressIncrements()
+        bench.appReacts()
+        let outcome = try bench.tap()
+        #expect(outcome.status == .verified && outcome.via == .pointer, "\(outcome.label)")
+        #expect(bench.clicked && bench.press.backend.presses.isEmpty)
     }
 
     @Test func aPressThatWorkedIsNeverFollowedByAClick() throws {

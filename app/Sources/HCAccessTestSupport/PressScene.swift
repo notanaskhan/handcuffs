@@ -12,11 +12,14 @@ public struct PressScene {
     public let counter: Int
     public let extras: [Int]
 
-    public init(role: String = "AXButton", title: String = "Increment", extras: Int = 3) {
+    /// `groupRole` "AXWebArea" puts the controls in web content (engine R3 item 4: web taps click for real).
+    public init(
+        role: String = "AXButton", title: String = "Increment", extras: Int = 3, groupRole: String = "AXGroup"
+    ) {
         let fake = FakeAXBackend()
         let rect = { (x: Double, y: Double, w: Double, h: Double) in AXRect(x: x, y: y, width: w, height: h) }
         window = fake.add(.init(role: "AXWindow", title: "Counter", frame: rect(100, 100, 800, 600)))
-        let group = fake.add(.init(role: "AXGroup", frame: rect(100, 100, 800, 600)), under: window)
+        let group = fake.add(.init(role: groupRole, frame: rect(100, 100, 800, 600)), under: window)
         self.group = group
         target = fake.add(.init(role: role, title: title, frame: rect(120, 140, 120, 32)), under: group)
         fake.update(target) { element in

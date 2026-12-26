@@ -47,12 +47,16 @@ public struct ActChecks: Sendable {
         /// focus yet; `focus` is what is focused now (unchanged since judged). The executor focuses the target
         /// behind the effect gate and only then gets the typing `Passed` from `refocused(_:)`.
         public let focusFirst: Bool
+        /// Engine R3 item 4: the walked target is web content (a tap clicks it for real, plan § 10.5).
+        public let targetInWeb: Bool
 
         fileprivate init(
             body: ActBody, agent: String, pid: Int32?, target: AXNode?, focus: AXNode?, combo: KeyCombo?,
-            keycode: UInt16?, targetRole: String? = nil, targetLabel: String? = nil, focusFirst: Bool = false
+            keycode: UInt16?, targetRole: String? = nil, targetLabel: String? = nil, focusFirst: Bool = false,
+            targetInWeb: Bool = false
         ) {
             self.focusFirst = focusFirst
+            self.targetInWeb = targetInWeb
             self.targetRole = targetRole
             self.targetLabel = targetLabel
             self.body = body
@@ -220,7 +224,7 @@ public struct ActChecks: Sendable {
                 Passed(
                     body: body, agent: message.agent, pid: pid, target: target?.node, focus: focus,
                     combo: nil, keycode: nil, targetRole: target?.role, targetLabel: target?.label,
-                    focusFirst: focusFirst))
+                    focusFirst: focusFirst, targetInWeb: target?.inWeb ?? false))
         }
         guard let combo else { return .failed(.unsupported) }
         if SystemCombos.isSystem(combo) { return .refused(.wrongApp) }
@@ -321,7 +325,8 @@ public struct ActChecks: Sendable {
         else { return nil }
         return Passed(
             body: passed.body, agent: passed.agent, pid: pid, target: target, focus: node, combo: nil,
-            keycode: nil, targetRole: passed.targetRole, targetLabel: passed.targetLabel)
+            keycode: nil, targetRole: passed.targetRole, targetLabel: passed.targetLabel,
+            targetInWeb: passed.targetInWeb)
     }
 
     struct FocusRefusal: Error {
