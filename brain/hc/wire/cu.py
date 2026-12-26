@@ -105,6 +105,13 @@ class Image(Wire):
     data: Annotated[str, Base64, Field(repr=False)]
 
 
+class ScreenDisplay(Wire):
+    """v1.29: the captured (main) display's size in global points, so map frames map onto shot pixels."""
+
+    w: Annotated[int, Field(ge=1, le=100000)]
+    h: Annotated[int, Field(ge=1, le=100000)]
+
+
 class ScreenResultBody(Wire):
     reply_to: MessageId
     status: Literal["ok", "refused"]
@@ -115,6 +122,7 @@ class ScreenResultBody(Wire):
     image: Image | None
     cursor: ShotPoint | None
     context: ScreenContext | None
+    display: ScreenDisplay | None  # v1.29: turn shots
 
     @model_validator(mode="after")
     def _rules(self) -> Self:

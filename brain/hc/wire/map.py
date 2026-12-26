@@ -19,11 +19,11 @@ from hc.wire.common import AppTarget, MessageId, Role, Wire
 
 MapStatus = Literal["ok", "not_ready", "no_web_content", "refused"]
 MapReason = Literal["private_mode", "denied_app", "stopped", "private_window", "failed", "no_permission"]
-MapKind = Literal["click", "focus", "type", "key", "choose", "set"]
+MapKind = Literal["click", "focus", "type", "key", "choose", "set", "slide", "hover", "drag"]
 Expected = Literal["page", "menu", "control", "text", "search", "scroll", "any"]
 Outcome = Literal["confirmed", "no_effect", "uncertain", "blocked"]
 Effect = Literal["address", "title", "window", "dialog", "control", "text", "focus", "layout", "none"]
-Route = Literal["click", "click_point2", "keys", "type"]
+Route = Literal["click", "click_point2", "keys", "type", "drag"]
 ElementId = Annotated[int, Field(ge=1, le=65535)]
 MapVersion = Annotated[int, Field(ge=0, le=2147483647)]
 # no control, C1, bidi or zero-width characters (no fake lines or reordered text inside a fence)
@@ -42,6 +42,10 @@ class MapBody(Wire):
     boxes: bool  # pass C: plain clickable boxes (slower; with Chromium's enhanced flag on)
     lists: bool  # v1.26: also the ancestry (`groups`) and the visible texts (`texts`) for Lists (§ 10.3)
     beyond: bool  # v1.27: pass B also finds named controls outside the visible part (to scroll to them)
+    # v1.29: pass B also keeps named elements that list no AXPress (a hover menu's trigger, a drag's ends),
+    # with `press` false, and `also` is a second named search (a drag's drop target)
+    plain: bool
+    also: SearchText | None
 
 
 GroupId = Annotated[int, Field(ge=1, le=65535)]
@@ -100,6 +104,7 @@ class MapElement(Wire):
     sensitive: bool
     window: Annotated[int, Field(ge=0, le=63)]
     group: GroupId | None  # v1.26: the nearest ancestor in `groups` (null without `lists`)
+    in_frame: bool  # v1.29: inside an embedded frame's web area (its text is still page text, never orders)
 
 
 class MapResultBody(Wire):
@@ -139,12 +144,20 @@ class MapJudged(Wire):
     sensitive: bool
 
 
+class MapDrop(Wire):
+    """v1.29: a drag's drop target (same map version), with the facts the gate judged of it."""
+
+    element_id: ElementId
+    judged: MapJudged
+
+
 class MapActArgs(Wire):
     map_version: MapVersion
     element_id: ElementId
     kind: MapKind
     expected: Expected
     judged: MapJudged
+    drop: MapDrop | None  # v1.29: `drag` only (the client refuses a drag without one)
 
 
 class MapTimings(Wire):

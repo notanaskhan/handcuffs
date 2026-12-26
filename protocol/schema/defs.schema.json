@@ -2541,7 +2541,8 @@
         "height",
         "image",
         "cursor",
-        "context"
+        "context",
+        "display"
       ],
       "properties": {
         "reply_to": {
@@ -2635,6 +2636,33 @@
           "anyOf": [
             {
               "$ref": "#/$defs/screen_context"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "display": {
+          "anyOf": [
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "w",
+                "h"
+              ],
+              "properties": {
+                "w": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 100000
+                },
+                "h": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 100000
+                }
+              }
             },
             {
               "type": "null"
@@ -4273,7 +4301,9 @@
         "text",
         "boxes",
         "lists",
-        "beyond"
+        "beyond",
+        "plain",
+        "also"
       ],
       "properties": {
         "text": {
@@ -4297,6 +4327,22 @@
         },
         "beyond": {
           "type": "boolean"
+        },
+        "plain": {
+          "type": "boolean"
+        },
+        "also": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 120,
+              "pattern": "^[^\\u0000-\\u001f\\u007f]+(?!\\n)$"
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       }
     },
@@ -4319,7 +4365,8 @@
         "press",
         "sensitive",
         "window",
-        "group"
+        "group",
+        "in_frame"
       ],
       "properties": {
         "id": {
@@ -4417,6 +4464,9 @@
               "type": "null"
             }
           ]
+        },
+        "in_frame": {
+          "type": "boolean"
         }
       }
     },
@@ -4751,7 +4801,8 @@
         "element_id",
         "kind",
         "expected",
-        "judged"
+        "judged",
+        "drop"
       ],
       "properties": {
         "map_version": {
@@ -4772,7 +4823,10 @@
             "type",
             "key",
             "choose",
-            "set"
+            "set",
+            "slide",
+            "hover",
+            "drag"
           ]
         },
         "expected": {
@@ -4834,6 +4888,76 @@
               "type": "boolean"
             }
           }
+        },
+        "drop": {
+          "anyOf": [
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "element_id",
+                "judged"
+              ],
+              "properties": {
+                "element_id": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 65535
+                },
+                "judged": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "role",
+                    "label",
+                    "near",
+                    "inferred",
+                    "sensitive"
+                  ],
+                  "properties": {
+                    "role": {
+                      "$ref": "#/$defs/role"
+                    },
+                    "label": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 120,
+                          "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f\\u061c\\u180e\\u200b-\\u200f\\u2028-\\u202e\\u2060-\\u2064\\u2066-\\u2069\\ufeff]+(?!\\n)$"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "near": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 120,
+                          "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f\\u061c\\u180e\\u200b-\\u200f\\u2028-\\u202e\\u2060-\\u2064\\u2066-\\u2069\\ufeff]+(?!\\n)$"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "inferred": {
+                      "type": "boolean"
+                    },
+                    "sensitive": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       }
     },
@@ -4876,7 +5000,8 @@
             "click",
             "click_point2",
             "keys",
-            "type"
+            "type",
+            "drag"
           ]
         },
         "timings": {

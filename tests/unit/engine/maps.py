@@ -28,7 +28,8 @@ class MapBuilder:
         self.elements.append(MapElement(id=eid, role=role, label=label, near=kw.get("near"), inferred=False,
                                         x=x, y=y, w=w, h=h,
                                         enabled=enabled, focused=False, selected=kw.get("selected"),
-                                        press=press, sensitive=sensitive, window=0, group=group))  # fmt: skip
+                                        press=press, sensitive=sensitive, window=0, group=group,
+                                        in_frame=kw.get("in_frame", False)))  # fmt: skip
         return eid
 
     def text(self, label: str, x: int, y: int, w: int, h: int, *, group: int | None) -> None:

@@ -79,7 +79,8 @@ public final class MapService: @unchecked Sendable {
         if body.boxes { webFlag?.prepare(agent: agent, pid: app.pid) }
         guard
             let snap = store.build(
-                pid: app.pid, text: body.text, boxes: body.boxes, lists: body.lists, beyond: body.beyond)
+                pid: app.pid, text: body.text, boxes: body.boxes, lists: body.lists, beyond: body.beyond,
+                extra: MapExtra(plain: body.plain, also: body.also))
         else {
             return MapResultBody(replyTo: id, status: .refused, reason: .failed)
         }

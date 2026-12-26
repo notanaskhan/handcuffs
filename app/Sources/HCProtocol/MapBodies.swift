@@ -11,12 +11,23 @@ public struct MapBody: Codable, Sendable, Equatable {
     public var lists: Bool
     /// v1.27: pass B also finds named controls outside the visible part (the brain scrolls to them first).
     public var beyond: Bool
+    /// v1.29: pass B also keeps named elements that list no AXPress (a hover menu's trigger, a drag's ends),
+    /// with `press` false.
+    public var plain: Bool
+    /// v1.29: a second named search (a drag's drop target), with the same passes as `text`.
+    @Nullable public var also: String?
 
-    public init(text: String? = nil, boxes: Bool = false, lists: Bool = false, beyond: Bool = false) {
+    public init(
+        text: String? = nil, boxes: Bool = false, lists: Bool = false, beyond: Bool = false,
+        plain: Bool = false,
+        also: String? = nil
+    ) {
         self.text = text
         self.boxes = boxes
         self.lists = lists
         self.beyond = beyond
+        self.plain = plain
+        self.also = also
     }
 }
 
@@ -56,11 +67,14 @@ public struct MapElementBody: Codable, Sendable, Equatable {
     public var window: Int
     /// v1.26: the nearest ancestor in `groups` (nil without `lists`).
     @Nullable public var group: Int?
+    /// v1.29: inside an embedded frame's web area (cross-origin frames too); its text is page text all the same.
+    public var inFrame: Bool
 
     public init(
         id: Int, role: String, label: String?, near: String? = nil, inferred: Bool, x: Int, y: Int, w: Int,
         h: Int, enabled: Bool,
-        focused: Bool, selected: Bool?, press: Bool, sensitive: Bool, window: Int, group: Int? = nil
+        focused: Bool, selected: Bool?, press: Bool, sensitive: Bool, window: Int, group: Int? = nil,
+        inFrame: Bool = false
     ) {
         self.id = id
         self.role = role
@@ -78,6 +92,7 @@ public struct MapElementBody: Codable, Sendable, Equatable {
         self.sensitive = sensitive
         self.window = window
         self.group = group
+        self.inFrame = inFrame
     }
 }
 
@@ -182,6 +197,9 @@ public struct MapResultBody: Codable, Sendable, Equatable {
 
 public enum MapActKind: String, Codable, Sendable {
     case click, focus, type, key, choose, set
+    /// v1.29: `slide` sets a slider to `text` ("30%", "200", "min", "max"); `hover` rests the pointer on the
+    /// element (a hover menu opens); `drag` presses it, moves in steps and releases on `drop`.
+    case slide, hover, drag
 }
 
 /// What the action is expected to do (§ 10.6's table, closed).
@@ -207,19 +225,36 @@ public struct MapJudged: Codable, Sendable, Equatable {
     }
 }
 
+/// v1.29: a drag's drop target in the same map version, with the facts the gate judged of it.
+public struct MapDrop: Codable, Sendable, Equatable {
+    public var elementId: Int
+    public var judged: MapJudged
+
+    public init(elementId: Int, judged: MapJudged) {
+        self.elementId = elementId
+        self.judged = judged
+    }
+}
+
 public struct MapActArgs: Codable, Sendable, Equatable {
     public var mapVersion: Int
     public var elementId: Int
     public var kind: MapActKind
     public var expected: MapExpected
     public var judged: MapJudged
+    /// v1.29: `drag` only (a drag without one is refused).
+    @Nullable public var drop: MapDrop?
 
-    public init(mapVersion: Int, elementId: Int, kind: MapActKind, expected: MapExpected, judged: MapJudged) {
+    public init(
+        mapVersion: Int, elementId: Int, kind: MapActKind, expected: MapExpected, judged: MapJudged,
+        drop: MapDrop? = nil
+    ) {
         self.mapVersion = mapVersion
         self.elementId = elementId
         self.kind = kind
         self.expected = expected
         self.judged = judged
+        self.drop = drop
     }
 }
 
@@ -237,6 +272,8 @@ public enum MapRoute: String, Codable, Sendable {
     case click
     case clickPoint2 = "click_point2"
     case keys, type
+    /// v1.29: a press, moves and a release (a drag, or a slider's thumb).
+    case drag
 }
 
 public struct MapTimings: Codable, Sendable, Equatable {
@@ -264,5 +301,17 @@ public struct MapOutcome: Codable, Sendable, Equatable {
         self.effectSeen = effectSeen
         self.routeUsed = routeUsed
         self.timings = timings
+    }
+}
+
+/// v1.29: the captured (main) display's size in global points (turn shots), so the brain maps map frames
+/// (global points) onto shot pixels.
+public struct ScreenDisplay: Codable, Sendable, Equatable {
+    public var w: Int
+    public var h: Int
+
+    public init(w: Int, h: Int) {
+        self.w = w
+        self.h = h
     }
 }

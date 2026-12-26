@@ -1,1 +1,1 @@
-{"agent":"agt_fixture","body":{"context":null,"cursor":null,"height":0,"image":null,"reason":null,"reply_to":"msg_0070screen","shot_id":null,"status":"refused","width":0},"id":"msg_0075screenres","ts_ns":402077651757706,"type":"screen_result","v":1}
+{"agent":"agt_fixture","body":{"context":null,"cursor":null,"display":null,"height":0,"image":null,"reason":null,"reply_to":"msg_0070screen","shot_id":null,"status":"refused","width":0},"id":"msg_0075screenres","ts_ns":402077651757706,"type":"screen_result","v":1}

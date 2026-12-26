@@ -115,9 +115,19 @@ import HCStop
 
     /// A checked step as `CuChecks` would pass it (the probe is its own gate: self-made targets only).
     static func passed(
-        pid: Int32, snap: MapSnapshot, el: MapElement, step: Step, version: Int? = nil
+        pid: Int32, snap: MapSnapshot, el: MapElement, step: Step, version: Int? = nil,
+        drop: MapElement? = nil
     ) -> CuChecks.Passed? {
+        func judged(_ el: MapElement) -> [String: Any] {
+            [
+                "role": el.role, "label": el.label.map { $0 as Any } ?? NSNull(), "sensitive": el.isSensitive,
+                "near": el.near.map { $0 as Any } ?? NSNull(), "inferred": el.labelIsInferred,
+            ]
+        }
+        let dropped: Any =
+            drop.map { ["element_id": $0.id, "judged": judged($0)] as [String: Any] } ?? NSNull()
         let map: [String: Any] = [
+            "drop": dropped,
             "map_version": version ?? snap.version, "element_id": el.id, "kind": step.kind,
             "expected": step.expect,
             "judged": [

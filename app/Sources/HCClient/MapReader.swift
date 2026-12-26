@@ -88,7 +88,7 @@ public struct MapReader: Sendable {
     /// One full map: wake, then pass A (+ B with `text`, + C with `boxes`). `previous` keeps ids and the version.
     public func build(
         pid: Int32, text: String?, boxes: Bool, lists: Bool = false, beyond: Bool = false,
-        previous: MapSnapshot?
+        previous: MapSnapshot?, extra: MapExtra = MapExtra()
     ) -> Built {
         let start = nowMs()
         guard let (readiness, page) = wake(pid: pid) else { return .busy }
@@ -113,11 +113,13 @@ public struct MapReader: Sendable {
             beyondNodes = Set(found)
             nodes += found
         }
+        let inert = searched(area, text: text, extra: extra, nodes: &nodes)  // v1.29
         if boxes { nodes += plainBoxes(area, have: Set(nodes)) }
         snap.truncated = nodes.count > Self.limit
-        guard let read = elements(Array(nodes.prefix(Self.limit)), near: true, clipped: beyondNodes) else {
+        guard var read = elements(Array(nodes.prefix(Self.limit)), near: true, clipped: beyondNodes) else {
             return .busy
         }
+        marked(&read, area: area, inert: inert)  // v1.29
         let assigned = Self.assignIds(read, previous: previous)
         snap.elements = assigned
         snap.controlsFingerprint = MapFingerprint.of(Array(assigned.prefix(controls.count)))
@@ -139,12 +141,6 @@ public struct MapReader: Sendable {
             let read = elements(nodes)
         else { return nil }
         return MapFingerprint.of(Self.assignIds(read, previous: snap))
-    }
-
-    static func visible(_ page: Page?) -> AXRect? {
-        guard let area = page?.areaRead?.frame, area.isUsable else { return nil }
-        guard let window = page?.windowFrame, window.isUsable else { return area }
-        return area.intersection(window)
     }
 
     /// Pass A, or a bounded walk where the app has no search (nil: the app didn't answer).

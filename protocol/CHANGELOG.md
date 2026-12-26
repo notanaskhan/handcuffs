@@ -262,3 +262,22 @@ Major version `v` lives in every message envelope (plan.md section 3). Additive 
   `yyyy-mm-dd`) and `set` (args `text`: `on` | `off`; a checkbox, radio or switch is pressed only when its
   state differs, then verified). The gate judges `choose` as a pick of that item, `set` as a press.
 - Fixtures: valid `input--map-choose`, `input--map-set`.
+
+## v1.29 (Release 3: vision, sliders, hover menus, frames, drag and drop; docs/engine/plan.md § 5 R3.2-3)
+- Lockstep minor 29; golden `hello` / `hello_ok` / `hello--test-harness` carry `minor: 29`.
+- `map` gains `plain` (pass B also keeps named elements that list no AXPress: a hover menu's trigger, a drag's
+  source or drop target; they come back with `press: false`) and `also` (a second named search, a drag's drop
+  target).
+- `map_element` gains `in_frame` (inside an embedded frame's own web area, same-origin or cross-origin; its
+  text is page text like any other).
+- `map_act_args.kind` gains `slide` (args `text`: the value, "30%", "200", "min", "max"; real keys on the
+  focused slider, else a drag of its thumb, then the value is verified), `hover` (the pointer rests on the
+  element; no button) and `drag` (press, moves in steps, release on `drop`); `map_act_args.drop` (nullable:
+  `drag` only) names the drop target `{element_id, judged}` in the same map version; the client refuses a drag
+  without one. `map_outcome.route_used` gains `drag`. The gate judges `slide` as a press, `hover` as a pointer
+  move, `drag` as a drag on where it lands.
+- `screen_result` gains `display` (nullable: turn shots): the captured display's size in global points, so
+  the brain maps map frames onto shot pixels (the vision route's crop).
+- Fixtures: valid `input--map-slide`, `input--map-hover`, `input--map-drag`, `map--plain`,
+  `map_result--frame`; every `map` carries `plain` / `also`, every map element `in_frame`, every `map_act`
+  `drop`, every `screen_result` `display`.

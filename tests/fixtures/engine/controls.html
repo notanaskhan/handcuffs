@@ -1,0 +1,105 @@
+<!doctype html>
+<!-- Release 3 test page (docs/engine/plan.md § 5 R3.2-3): a canvas with a drawn button, an unlabelled icon
+     button, sliders, a hover menu, embedded frames (same-origin and cross-origin) and a sortable list.
+     Served on 127.0.0.1 only; no network, no scripts from elsewhere. The status line reads "status=..." -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Controls test page</title>
+<style>
+  body { font: 15px -apple-system, sans-serif; margin: 0; }
+  nav { background: #234; color: #fff; padding: 0 16px; display: flex; gap: 4px; height: 44px; align-items: stretch; }
+  nav > div { position: relative; display: flex; align-items: center; padding: 0 14px; cursor: default; }
+  nav > div:hover { background: #345; }
+  nav .sub { display: none; position: absolute; top: 44px; left: 0; background: #fff; border: 1px solid #889;
+             min-width: 160px; z-index: 5; box-shadow: 0 4px 10px #0003; }
+  nav > div:hover .sub { display: block; }
+  nav .sub a { display: block; padding: 10px 14px; color: #123; text-decoration: none; }
+  nav .sub a:hover { background: #def; }
+  main { padding: 12px; display: grid; grid-template-columns: 400px 330px 330px; gap: 12px; }
+  section { border: 1px solid #ccc; border-radius: 8px; padding: 8px 12px; }
+  h3 { margin: 6px 0; }
+  #status { grid-column: 1 / 4; color: #333; margin: 0; }
+  .icon { width: 36px; height: 36px; border: 1px solid #999; border-radius: 6px; background: #f4f4f4;
+          display: inline-flex; align-items: center; justify-content: center; cursor: pointer; }
+  #sortable { list-style: none; padding: 0; margin: 0; user-select: none; }
+  #sortable li { padding: 10px; margin: 4px 0; background: #eef; border: 1px solid #99a; border-radius: 6px;
+                 cursor: grab; }
+  #sortable li.dragging { opacity: 0.5; }
+  #bin { margin-top: 10px; padding: 14px; border: 2px dashed #a66; border-radius: 8px; color: #844; }
+  #file { display: inline-block; padding: 8px 12px; background: #ffe; border: 1px solid #cc8; cursor: grab; }
+  iframe { width: 300px; height: 80px; border: 1px solid #aaa; }
+</style>
+</head>
+<body>
+<nav aria-label="Main">
+  <div>Home</div>
+  <div>Products
+    <div class="sub"><a href="#features" onclick="say('menu=Features')">Features</a>
+      <a href="#pricing" onclick="say('menu=Pricing')">Pricing</a></div></div>
+  <div>Company
+    <div class="sub"><a href="#about" onclick="say('menu=About')">About us</a>
+      <a href="#jobs" onclick="say('menu=Jobs')">Jobs</a></div></div>
+</nav>
+<main>
+  <p id="status">status=ready</p>
+  <section>
+    <h3>Canvas</h3>
+    <canvas id="cv" width="380" height="120" style="border:1px solid #aaa"></canvas>
+    <h3>Icons</h3>
+    <span class="icon" id="gear" onclick="say('icon=settings')"><svg width="20" height="20" viewBox="0 0 20 20">
+      <circle cx="10" cy="10" r="6" fill="none" stroke="#333" stroke-width="3"/><circle cx="10" cy="10" r="2" fill="#333"/></svg></span>
+    <span class="icon" id="trash" onclick="say('icon=bin')"><svg width="20" height="20" viewBox="0 0 20 20">
+      <rect x="5" y="6" width="10" height="12" fill="#c44"/><rect x="3" y="3" width="14" height="2" fill="#c44"/></svg></span>
+    <span class="icon" id="star" onclick="say('icon=star')"><svg width="20" height="20" viewBox="0 0 20 20">
+      <polygon points="10,1 12.5,7 19,7.5 14,12 15.5,19 10,15.5 4.5,19 6,12 1,7.5 7.5,7" fill="#eb0"/></svg></span>
+  </section>
+  <section>
+    <h3>Sliders</h3>
+    <p><label>Volume <input id="vol" type="range" min="0" max="100" value="50" oninput="slid()"></label>
+       <span id="volv">50</span></p>
+    <p><label>Price max <input id="price" type="range" min="0" max="500" step="10" value="300"
+       oninput="slid()"></label> <span id="pricev">300</span></p>
+    <h3>Frames</h3>
+    <iframe id="same" title="Same site frame" src="frame.html?who=same"></iframe>
+    <iframe id="cross" title="Other site frame" src="http://localhost:8765/frame.html?who=cross"></iframe>
+  </section>
+  <section>
+    <h3>Sortable</h3>
+    <ul id="sortable" aria-label="Tasks">
+      <li>Alpha task</li><li>Bravo task</li><li>Charlie task</li><li>Delta task</li>
+    </ul>
+    <p><span id="file" draggable="false">report.txt</span></p>
+    <div id="bin" aria-label="Bin">Bin (drop here)</div>
+  </section>
+</main>
+<script>
+  function say(s) { document.getElementById('status').textContent = 'status=' + s; }
+  // the canvas draws two buttons; only their pixels know where they are (no accessibility)
+  const cv = document.getElementById('cv'), g = cv.getContext('2d');
+  const drawn = [{x: 30, y: 35, w: 140, h: 50, c: '#2a7', t: 'Launch'}, {x: 210, y: 35, w: 140, h: 50, c: '#c55', t: 'Reset'}];
+  for (const b of drawn) { g.fillStyle = b.c; g.fillRect(b.x, b.y, b.w, b.h); g.fillStyle = '#fff';
+    g.font = 'bold 20px sans-serif'; g.fillText(b.t, b.x + 30, b.y + 32); }
+  cv.addEventListener('click', e => { const r = cv.getBoundingClientRect(); const x = e.clientX - r.left, y = e.clientY - r.top;
+    const b = drawn.find(b => x >= b.x && x < b.x + b.w && y >= b.y && y < b.y + b.h); say('canvas=' + (b ? b.t : 'miss')); });
+  function slid() { const v = document.getElementById('vol').value, p = document.getElementById('price').value;
+    document.getElementById('volv').textContent = v; document.getElementById('pricev').textContent = p;
+    say('volume=' + v + ' price=' + p); }
+  window.addEventListener('message', e => { if (typeof e.data === 'string' && e.data.startsWith('frame=')) say(e.data); });
+  // a pointer-driven sortable list (mouse down, move, up), and a file dragged onto the bin
+  const list = document.getElementById('sortable'); let drag = null;
+  list.addEventListener('mousedown', e => { const li = e.target.closest('li'); if (!li) return; drag = li; li.classList.add('dragging'); e.preventDefault(); });
+  document.addEventListener('mousemove', e => { if (!drag) return;
+    const over = document.elementFromPoint(e.clientX, e.clientY); const li = over && over.closest && over.closest('#sortable li');
+    if (!li || li === drag) return; const r = li.getBoundingClientRect();
+    list.insertBefore(drag, e.clientY < r.top + r.height / 2 ? li : li.nextSibling); });
+  document.addEventListener('mouseup', () => { if (!drag) return; drag.classList.remove('dragging'); drag = null;
+    say('order=' + [...list.children].map(li => li.textContent[0]).join('')); });
+  const file = document.getElementById('file'); let carrying = false;
+  file.addEventListener('mousedown', e => { carrying = true; e.preventDefault(); });
+  document.addEventListener('mouseup', e => { if (!carrying) return; carrying = false;
+    const over = document.elementFromPoint(e.clientX, e.clientY); const inBin = !!(over && over.closest('#bin'));
+    if (inBin) document.getElementById('bin').appendChild(file); say('dropped=' + (inBin ? 'bin' : 'nowhere')); });
+</script>
+</body>
+</html>

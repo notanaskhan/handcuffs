@@ -148,7 +148,8 @@ class CuLink:
             self.screens += 1
             body = ScreenResultBody(reply_to=message.id, status="ok", reason=None, shot_id=SHOT, width=1280,
                                     height=831, image={"media_type": "image/jpeg", "data": self.image},
-                                    cursor={"x": 10, "y": 10}, context=CTX)  # type: ignore[arg-type]  # fmt: skip
+                                    cursor={"x": 10, "y": 10}, context=CTX,
+                                    display={"w": 1280, "h": 831})  # type: ignore[arg-type]  # fmt: skip
             self.inbox.cu.deliver(ScreenResult(v=1, id="msg_screenres001", agent=message.agent, ts_ns=1,
                                                type="screen_result", body=body))  # fmt: skip
         elif message.type == "map":

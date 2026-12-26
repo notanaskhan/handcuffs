@@ -50,9 +50,21 @@ final class MapRig: @unchecked Sendable {
 
     func act(
         _ kind: String, _ label: String, role: String, expected: String = "page", text: String? = nil,
-        sensitive: Bool = false, version: Int? = nil, elementId: Int? = nil
+        sensitive: Bool = false, version: Int? = nil, elementId: Int? = nil,
+        drop: (id: Int, role: String, label: String)? = nil
     ) throws -> MapActor.Done {
+        let dropped: Any =
+            drop.map { d in
+                [
+                    "element_id": d.id,
+                    "judged": [
+                        "role": d.role, "label": d.label, "sensitive": false, "inferred": false,
+                        "near": judgedNear(d.id).map { $0 as Any } ?? NSNull(),
+                    ],
+                ] as [String: Any]
+            } ?? NSNull()
         let map: [String: Any] = [
+            "drop": dropped,
             "map_version": version ?? self.version, "element_id": elementId ?? id(label), "kind": kind,
             "expected": expected,
             "judged": [

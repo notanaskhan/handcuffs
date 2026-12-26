@@ -45,14 +45,27 @@ def target_info(element: MapElement) -> TargetInfo:
                       context=None, subrole=None, in_web=True)  # fmt: skip
 
 
+def _judged(e: MapElement) -> dict[str, Any]:
+    return {"role": e.role, "label": e.label, "near": e.near, "inferred": e.inferred,
+            "sensitive": e.sensitive}  # fmt: skip
+
+
 def build(kind: str, element: MapElement, *, version: int, expected: str, text: str | None, agent: AgentRef,
           app: AppRef, turn: TurnId, line_no: int, shot_id: str | None, site: str | None,
-          read: bool = False) -> tuple[Action, MapView]:  # fmt: skip
-    """`text`: the typed text (`type`), the key combo (`key`), the value (`choose`) or on / off (`set`)."""
+          read: bool = False, drop: MapElement | None = None) -> tuple[Action, MapView]:  # fmt: skip
+    """`text`: the typed text (`type`), the key combo (`key`), the value (`choose`, `slide`) or on / off
+    (`set`). `drop`: a drag's drop target (v1.29), judged as the drag's target: where it lands is what it does
+    (a bin is a delete, a folder a move), with the dragged element's label as near text."""
     args: dict[str, Any] = {"cu": "map_act", "kind": kind, "element": element.id, "version": version,
                             "expected": expected, "role": element.role, "label": element.label or "",
                             "near": element.near or "", "inferred": int(element.inferred),
-                            "sensitive": int(element.sensitive)}  # fmt: skip
+                            "sensitive": int(element.sensitive),
+                            "frame": int(element.in_frame)}  # fmt: skip
+    if kind == "drag":
+        assert drop is not None
+        args |= {"drop_element": drop.id, "drop_role": drop.role, "drop_label": drop.label or "",
+                 "drop_near": drop.near or "", "drop_inferred": int(drop.inferred),
+                 "drop_sensitive": int(drop.sensitive), "drop_frame": int(drop.in_frame)}  # fmt: skip
     verb = verb_of(kind, element.role)
     assert verb is not None
     if verb is Verb.PUT:
@@ -63,17 +76,25 @@ def build(kind: str, element: MapElement, *, version: int, expected: str, text: 
         args["item"] = text or ""
     elif kind == "set":
         args["state"] = text or ""
+    elif kind == "slide":  # v1.29: the value the user named ("30%", "200", "max")
+        args["value"] = text or ""
     action = Action(id=ActionId.new(), agent=agent, app=app, verb=verb, args=args, target=REF, turn=turn,
                     line_no=line_no)  # fmt: skip
-    said = text if kind in ("type", "key", "choose", "set") else None
+    said = text if kind in ("type", "key", "choose", "set", "slide") else None
+    dropped = None if drop is None else {"element_id": drop.id, "judged": _judged(drop)}
     wire = {"point": None, "to": None, "text": said, "direction": None,
             "amount": None, "repeat": None, "duration_ms": None, "mods": None, "files": None,
             "integration": None,
             "map": {"map_version": version, "element_id": element.id, "kind": kind, "expected": expected,
-                    "judged": {"role": element.role, "label": element.label, "near": element.near,
-                               "inferred": element.inferred, "sensitive": element.sensitive}}}  # fmt: skip
+                    "judged": _judged(element), "drop": dropped}}  # fmt: skip
     step = CuStep(shot_id=shot_id or NO_SHOT, member="map_act", args=wire, fingerprint=None)
     info = target_info(element)
+    if drop is not None:
+        landed = target_info(drop)
+        near = " ".join(p for p in (landed.near, element.label) if p) or None
+        info = TargetInfo(role=landed.role, label=landed.label, value=None, near=near,
+                          secure=landed.secure or element.sensitive, context=None, subrole=None,
+                          in_web=True)  # fmt: skip
     focus = info if kind in ("type", "key") else None
     typed = verb is Verb.PUT and kind == "choose"  # typed into a field: judged and listed as typing
     return action, MapView(step, target=info, focus=info if typed else focus, site=site,

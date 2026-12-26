@@ -79,6 +79,8 @@ extension MapActor {
         var effect: MapEffect = .none
         var reason: InputReason? = nil
         var verifyMs = 0
+        /// v1.29 sliders: keys, or a drag of the thumb.
+        var route: MapRoute? = nil
 
         static func failed(_ why: InputReason) -> Verdict { Verdict(reason: why) }
         /// Already as asked: nothing was pressed.

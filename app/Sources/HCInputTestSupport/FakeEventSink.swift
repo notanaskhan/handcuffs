@@ -49,8 +49,20 @@ public final class FakeEventSink: EventSink, @unchecked Sendable {
     /// vision-core: the pointer motions that posted, in order.
     public var motions: [MotionEvent] { lock.withLock { moved } }
 
+    private var afterMoving: (@Sendable (MotionEvent) -> Void)?
+    /// R3: runs after each posted motion (outside the sink's lock, under the ledger's: it must never call back
+    /// into the ledger), e.g. a fake menu opening under the pointer or a slider's thumb following a drag.
+    public var afterMotion: (@Sendable (MotionEvent) -> Void)? {
+        get { lock.withLock { afterMoving } }
+        set { lock.withLock { afterMoving = newValue } }
+    }
+
     public func postMotion(_ motion: MotionEvent) throws {
-        lock.withLock { moved.append(motion) }
+        let hook = lock.withLock { () -> (@Sendable (MotionEvent) -> Void)? in
+            moved.append(motion)
+            return afterMoving
+        }
+        hook?(motion)
     }
 
     private var chordList: [SystemChord] = []

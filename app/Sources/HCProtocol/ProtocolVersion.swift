@@ -8,5 +8,5 @@ public enum ProtocolVersion {
     // 23 cloud speech: listen.stream, audio_begin / audio_frame / audio_end (ADR 0088)
     // 22 integrations: input.member integration, args/result integration, reason no_access (ADR 0085)
     // 21 voice: listen_status.echo (20 changed, 19 site, 18 files, 17 media/window)
-    public static let minor = 28
+    public static let minor = 29
 }

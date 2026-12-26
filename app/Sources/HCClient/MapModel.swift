@@ -23,6 +23,8 @@ public struct MapElement: Equatable, Sendable {
     public var node: AXNode
     /// v1.26 Lists: the nearest ancestor's id in the snapshot's `groups` (only when lists were asked for).
     public var group: Int?
+    /// v1.29: inside an embedded frame's web area (MapFrames).
+    public var inFrame: Bool = false
 
     /// The identity used to keep ids across versions: role, label and the frame rounded to 4 points.
     var key: String { "\(role)|\(label ?? "")|\(MapFingerprint.rounded(frame))" }
@@ -37,7 +39,7 @@ public struct MapElement: Equatable, Sendable {
             x: clamp(frame.x, -100_000, 100_000), y: clamp(frame.y, -100_000, 100_000),
             w: clamp(frame.width, 0, 100_000), h: clamp(frame.height, 0, 100_000), enabled: enabled,
             focused: focused, selected: selected, press: canPress, sensitive: isSensitive,
-            window: Swift.min(63, Swift.max(0, window)), group: group)
+            window: Swift.min(63, Swift.max(0, window)), group: group, inFrame: inFrame)
     }
 }
 
@@ -108,6 +110,9 @@ public struct MapSnapshot: Equatable, Sendable {
     public var lists: Bool = false
     /// v1.27: whether pass B also searched outside the visible part (a refresh repeats it).
     public var beyond: Bool = false
+    /// v1.29: whether pass B also kept named elements without AXPress, and the second named search.
+    public var plain: Bool = false
+    public var also: String? = nil
     /// When the store recorded this build (its clock, ms): the actor reuses a young map instead of rebuilding.
     public var builtAtMs: Int = 0
     /// Lists: parent links read so far for this web area (kept across builds; a node's parent doesn't change).
@@ -116,6 +121,9 @@ public struct MapSnapshot: Equatable, Sendable {
     public var texts: [MapText] = []
 
     public func element(_ id: Int) -> MapElement? { elements.first { $0.id == id } }
+
+    /// v1.29: the extra search options this build ran with (a refresh repeats them).
+    public var extra: MapExtra { MapExtra(plain: plain, also: also) }
 }
 
 enum MapFingerprint {

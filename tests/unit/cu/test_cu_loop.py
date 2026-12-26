@@ -266,7 +266,8 @@ async def test_a_private_browsing_window_in_front_is_never_looked_at() -> None:
     async def refuse(message: Any) -> None:
         run.link.sent.append(message)
         body = ScreenResultBody(reply_to=message.id, status="refused", reason="private_window", shot_id=None,
-                                width=0, height=0, image=None, cursor=None, context=None)  # fmt: skip
+                                width=0, height=0, image=None, cursor=None, context=None,
+                                display=None)  # fmt: skip
         run.link.inbox.cu.deliver(ScreenResult(v=1, id="msg_screenres001", agent=message.agent, ts_ns=1,
                                                type="screen_result", body=body))  # fmt: skip
 

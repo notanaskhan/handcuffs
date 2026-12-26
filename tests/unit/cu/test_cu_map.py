@@ -15,7 +15,7 @@ def el(i: int, role: str, label: str | None, **kw: Any) -> MapElement:
     base: dict[str, Any] = {"id": i, "role": role, "label": label, "near": None, "inferred": False, "x": 100,
                             "y": 100 + 40 * i, "w": 200, "h": 30, "enabled": True, "focused": False,
                             "selected": None, "press": True, "sensitive": False, "window": 0,
-                            "group": None}  # fmt: skip
+                            "group": None, "in_frame": False}  # fmt: skip
     return MapElement(**(base | kw))
 
 

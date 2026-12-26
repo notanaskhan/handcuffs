@@ -12,10 +12,9 @@ import Foundation
 /// - Once sealed, or once `isStopped()` is true (HCClient passes the HCStop latch, so this holds from
 ///   the moment the latch is set, before the release runs): every `down` is `.sealed`, and `up` only
 ///   releases an entry the ledger holds, at its recorded point; anything else is `.sealed`.
-/// - Stuck modifiers: an entry whose last post (down or up) failed is stuck. While a modifier on a pid
-///   is stuck, key and button downs to that pid are refused with `.stuck` (the app may still see the
-///   modifier held, so `q` could land as Cmd+Q). Modifier downs are not blocked. A successful post
-///   for the entry clears it.
+/// - Stuck modifiers: an entry whose last post (down or up) failed is stuck. While a modifier on a pid is
+///   stuck, key and button downs to that pid are refused with `.stuck` (the app may still see the modifier
+///   held, so `q` could land as Cmd+Q). Modifier downs are not blocked. A post for the entry clears it.
 /// - Limits: at most `capacity` entries; a new down when full is `.full`. Keys are 0...127 minus
 ///   the modifier codes (`HeldInput.isValid`). A button needs a point: a button down without one, or
 ///   an up for a button that isn't held and has no point, is `.invalid` before anything is recorded.
@@ -24,8 +23,7 @@ import Foundation
 ///   After a successful up, and after a `releaseAll()` that released anything, the journal is rewritten
 ///   with what is still held (a failed rewrite is reported, never fatal: a stale entry only costs a
 ///   spare up at the next start).
-/// - `restoring(_:)` builds an already-sealed ledger over entries read back from a journal: it can only
-///   release them, never press anything.
+/// - `restoring(_:)` builds an already-sealed ledger over journal entries: it can only release them.
 /// - Process identity (F064, ADR 0039): every entry records its pid's process start (`processStart`, read
 ///   once per pid per call). An up goes only to that process instance: entries of a process that is gone
 ///   (another start, or no process) are dropped without an up (`.gone`, `ReleaseReport.skipped`) and never
@@ -216,7 +214,9 @@ public final class HeldLedger: @unchecked Sendable {
             }
             if sealed || isStopped(), held == nil { return .sealed }
             if held == nil, let expecting, now != .started(expecting), now != .unknown { return .gone }
-            let point = Self.isButton(input) ? (held.flatMap { entries[$0].location } ?? location) : nil
+            // R3: a live up goes to the caller's point (a drag's end); once stopped, to the recorded one
+            let at = held.flatMap { entries[$0].location }
+            let point = Self.isButton(input) ? (sealed || isStopped() ? at ?? location : location ?? at) : nil
             if Self.isButton(input), point == nil { return .invalid }
             guard releaseLocked(input: input, pid: pid, location: point, text: text, clickState: clickState)
             else { return .failed }

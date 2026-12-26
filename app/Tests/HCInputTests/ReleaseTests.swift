@@ -108,6 +108,16 @@ extension HCInputTests {
         #expect(rig.sink.attempts == 0)
     }
 
+    // R3 drags (2026-12-26): a live up goes where the caller says (the drag's end), never only where it began
+    @Test func aLiveUpGoesToTheCallersPoint() {
+        let rig = LedgerRig()
+        rig.ledger.down(.button(.left), pid: pidA, agent: agent, at: InputPoint(x: 1, y: 2))
+        #expect(
+            rig.ledger.up(.button(.left), pid: pidA, agent: agent, at: InputPoint(x: 500, y: 300)) == .posted)
+        #expect(rig.sink.events.map(spell) == ["left↓{}@4242 at 1,2", "left↑{}@4242 at 500,300"])
+        #expect(rig.ledger.held.isEmpty)
+    }
+
     @Test func stoppedLatchRefusesUpsOfAnythingNotHeldAndReleasesHeldAtTheirPoint() {
         let stopped = Box(false)
         let rig = LedgerRig(isStopped: { stopped.get })

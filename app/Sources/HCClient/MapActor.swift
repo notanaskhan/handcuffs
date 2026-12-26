@@ -41,7 +41,13 @@ struct MapActor {
                 outcome: MapOutcome(outcome: .blocked, effectSeen: .none, routeUsed: route, timings: timings))
         }
         guard let pid = passed.pid else { return blocked(.wrongApp) }
-        let route: MapRoute = args.kind == .type ? .type : args.kind == .key ? .keys : .click
+        let route: MapRoute =
+            switch args.kind {
+            case .type: .type
+            case .key, .slide: .keys
+            case .drag: .drag
+            default: .click
+            }
         guard let (snap, el) = locate(pid, args) else { return blocked(.stale, route: route) }
         // security review H2: the live element's role, secure flag and label (computed as the map computes
         // it) must be the judged ones, here and again right before the first event
@@ -57,8 +63,14 @@ struct MapActor {
             if el.isSensitive || world.secureInputOn() { return blocked(.secureField, route: route) }
             return form(args.kind, passed.body.args.text, el, judged, snap, passed, pid, timings)
         }
+        if args.kind == .slide {  // v1.29 sliders: their own verification (the value)
+            if el.isSensitive { return blocked(.secureField, route: route) }
+            return slid(passed.body.args.text, el, judged, snap, passed, pid, timings)
+        }
+        if args.kind == .drag, args.drop == nil { return blocked(.unsupported, route: route) }
         let text = args.kind == .type ? passed.body.args.text : nil
-        let texts = args.kind == .click && args.expected == .any  // texts redrawn alone count (a month arrow)
+        // texts redrawn alone count (a month arrow; a reordered list's items)
+        let texts = (args.kind == .click && args.expected == .any) || args.kind == .drag
         let before = verifier.facts(snap, el, text: text, texts: texts)
         let t1 = nowMs()
         let acted: InputReason?
@@ -71,7 +83,9 @@ struct MapActor {
             acted =
                 focus(el, judged, snap, passed, pid, &timings)
                 ?? keyOn(el, judged, passed.body.args.text, passed, pid)
-        case .choose, .set: acted = .unsupported  // handled by `form` above
+        case .hover: acted = hover(el, judged, snap, passed, pid, &timings)  // v1.29
+        case .drag: acted = drag(el, judged, snap, passed, pid, args, &timings)
+        case .choose, .set, .slide: acted = .unsupported  // handled by `form` / `slid` above
         }
         timings.actMs = max(0, nowMs() - t1 - timings.checkMs)
         if let acted { return Self.ended(acted, route, timings) }
@@ -119,7 +133,8 @@ struct MapActor {
         {
             return (young, same)
         }
-        let fresh = store.build(pid: pid, text: old.text, boxes: old.boxes) ?? store.current(pid)
+        let fresh =
+            store.build(pid: pid, text: old.text, boxes: old.boxes, extra: old.extra) ?? store.current(pid)
         guard let snap = fresh, !snap.stale else { return nil }
         // the same version keeps ids for look-alike elements: the node itself must be the judged one
         if snap.version == args.mapVersion, let same = snap.element(args.elementId), same.node == judged.node
@@ -328,5 +343,26 @@ struct MapActor {
         }
         if case .failure(let why) = done { return why }
         return nil
+    }
+
+    // R3 (MapMotion, MapSlider): this registered poster's own pointer primitives (warp + move, left down / up
+    // with click state 1), behind the callers' checks
+    /// The pointer to `p` (our own windows there must step aside, as in `press`), then the move event.
+    func moveTo(_ p: InputPoint, _ pid: Int32) -> InputReason? {
+        _ = world.warp(p)
+        if world.ownCover(p) == .passThrough { world.sleepMs(CuInput.ownSettleMs) }
+        guard world.ownCover(p) == OwnWindows.Cover.none else { return .busy }
+        return input.posted(input.ledger.motion(.move, at: p, pid: pid)) ? nil : .failed
+    }
+
+    func leftDown(_ p: InputPoint, _ passed: CuChecks.Passed, _ pid: Int32) -> PostResult {
+        var stamp: Int64?
+        return input.ledger.down(
+            .button(.left), pid: pid, agent: passed.agent, at: p, clickState: 1, started: &stamp)
+    }
+
+    @discardableResult
+    func leftUp(_ p: InputPoint, _ passed: CuChecks.Passed, _ pid: Int32) -> PostResult {
+        input.ledger.up(.button(.left), pid: pid, agent: passed.agent, at: p, clickState: 1)
     }
 }

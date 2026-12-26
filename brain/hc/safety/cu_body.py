@@ -104,6 +104,8 @@ def _map_agrees(step: CuStep, action: Action) -> bool:
         return type(text) is str and text == (a.get("text") if action.verb is Verb.PUT else a.get("item"))
     if kind == "set":
         return text in ("on", "off") and text == a.get("state")
+    if kind == "slide":  # v1.29: the value the gate judged
+        return type(text) is str and text == a.get("value")
     return text is None
 
 

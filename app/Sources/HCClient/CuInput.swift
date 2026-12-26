@@ -208,6 +208,7 @@ public struct CuInput: Sendable {
                 ledger.motion(.drag, at: at, pid: pid)
                 world.sleepMs(8)
             }
+            // 2026-12-26: the up goes to `to` (the ledger used the held down's point: drags dropped nowhere)
             let up = ledger.up(.button(.left), pid: pid, agent: passed.agent, at: to)
             return posted(up) ? .success(()) : .failure(failure(up))
         }

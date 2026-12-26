@@ -128,10 +128,12 @@ public struct ScreenResultBody: Codable, Sendable, Equatable {
     @Nullable public var image: ScreenImage?
     @Nullable public var cursor: ShotPoint?
     @Nullable public var context: ScreenContext?
+    @Nullable public var display: ScreenDisplay?
 
     public init(
         replyTo: String, status: ScreenStatus, reason: ScreenRefusal?, shotId: String?, width: Int,
-        height: Int, image: ScreenImage?, cursor: ShotPoint?, context: ScreenContext?
+        height: Int, image: ScreenImage?, cursor: ShotPoint?, context: ScreenContext?,
+        display: ScreenDisplay? = nil
     ) {
         self.replyTo = replyTo
         self.status = status
@@ -142,6 +144,7 @@ public struct ScreenResultBody: Codable, Sendable, Equatable {
         self.image = image
         self.cursor = cursor
         self.context = context
+        self.display = display
     }
 
     public static func refused(replyTo: String, _ reason: ScreenRefusal) -> ScreenResultBody {

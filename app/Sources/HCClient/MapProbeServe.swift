@@ -1,5 +1,6 @@
 import Dispatch
 import Foundation
+import HCAccess
 import HCInput
 import HCProtocol
 import HCStop
@@ -31,7 +32,8 @@ import HCStop
                 let t0 = now()
                 let body = MapBody(
                     text: json["text"] as? String, boxes: boxes, lists: json["lists"] as? Bool ?? true,
-                    beyond: json["beyond"] as? Bool ?? false)
+                    beyond: json["beyond"] as? Bool ?? false, plain: json["plain"] as? Bool ?? false,
+                    also: json["also"] as? String)
                 let result = map.store.queue(pid).sync {
                     map.map("msg_mapprobe0003", body, app: app, agent: "agt_probe")
                 }
@@ -53,13 +55,21 @@ import HCStop
                 out(line(["scrolled": "\(posted)"]))
                 continue
             }
+            if op == "hit", let x = json["x"] as? Double, let y = json["y"] as? Double {
+                out(hit(map, pid: pid, x: x, y: y))
+                continue
+            }
+            if op == "click_at", let x = json["x"] as? Double, let y = json["y"] as? Double {
+                out(clickAt(map, latch: latch, pid: pid, x: x, y: y))
+                continue
+            }
             guard op == "act", let version = json["version"] as? Int, let id = json["id"] as? Int,
                 let kind = json["kind"] as? String, let expect = json["expect"] as? String,
                 let snap = map.store.current(pid), let el = map.store.element(pid, version: version, id: id),
                 let passed = passed(
                     pid: pid, snap: snap, el: el,
                     step: Step(label: "", kind: kind, expect: expect, text: json["text"] as? String),
-                    version: version)
+                    version: version, drop: (json["drop"] as? Int).flatMap { snap.element($0) })
             else {
                 out(line(["error": "not in map"]))
                 continue
@@ -78,6 +88,47 @@ import HCStop
                 fields["verify_ms"] = o.timings.verifyMs
             }
             out(line(fields))
+        }
+    }
+}
+
+/// Vision smoke (tools/engine_vision_smoke.py): what the map says is at a global point, and a real click there
+/// once the same element still answers (the probe is its own gate: self-made targets only).
+@_spi(MapProbe) extension MapProbe {
+    static func hit(_ map: MapService, pid: Int32, x: Double, y: Double) -> String {
+        map.store.queue(pid).sync { () -> String in
+            guard let node = map.actor.hitAt(pid, x, y) else { return line(["role": "", "found": false]) }
+            let r = map.actor.ax.read(node)
+            let (label, _) = map.actor.verifier.reader.label(node, r)
+            let known = map.store.current(pid)?.elements.first { $0.node == node }
+            return line([
+                "found": true, "role": r.role ?? "", "label": label ?? "", "secure": r.secure,
+                "known": known?.id ?? 0, "press": map.actor.ax.actions(node)?.contains("AXPress") ?? false,
+            ])
+        }
+    }
+
+    static func clickAt(_ map: MapService, latch: StopLatch, pid: Int32, x: Double, y: Double) -> String {
+        map.store.queue(pid).sync { () -> String in
+            let point = InputPoint(x: x, y: y)
+            guard let node = map.actor.hitAt(pid, x, y),
+                let snap = map.store.current(pid) ?? map.store.build(pid: pid, text: nil, boxes: true)
+            else { return line(["status": "refused", "reason": "nothing"]) }
+            let el = MapElement(
+                id: 1, role: "probe", label: nil, labelIsInferred: false,
+                frame: AXRect(x: x - 1, y: y - 1, width: 2, height: 2), enabled: true, focused: false,
+                selected: nil, canPress: true, isSensitive: false, window: 0, node: node)
+            guard
+                let passed = passed(
+                    pid: pid, snap: snap, el: el,
+                    step: Step(label: "", kind: "click", expect: "any", text: nil))
+            else { return line(["status": "refused", "reason": "bad"]) }
+            let t0 = now()
+            let refusal = map.actor.press(point, passed, pid) { map.actor.hitAt(pid, x, y) == node }
+            return line([
+                "status": refusal == nil ? "done" : "refused", "reason": refusal?.rawValue ?? "",
+                "ms": now() - t0,
+            ])
         }
     }
 }

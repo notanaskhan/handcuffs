@@ -23,6 +23,8 @@ final class FakeMapAX: MapAX, @unchecked Sendable {
     var statics: [Int] = []
     var parentReads = 0
     var named: [String: [Int]] = [:]
+    /// v1.29: the embedded frames' own web areas (AXFrameSearchKey)
+    var frames: [Int] = []
     /// v1.27 pass B beyond: the nodes containing a text anywhere on the page (visibleOnly false)
     var beyond: [String: [Int]] = [:]
     var focusedID: Int?
@@ -100,6 +102,7 @@ final class FakeMapAX: MapAX, @unchecked Sendable {
         lock.withLock {
             if let text, !visibleOnly { return (beyond[text] ?? []).prefix(limit).map(mn) }
             if let text { return (named[text] ?? []).map(mn) }
+            if keys == [.frame] { return frames.map(mn) }
             if keys == [.anyType] { return anyType.map(mn) }
             if keys == [.staticText] { return statics.map(mn) }
             return controls.map { $0.prefix(limit).map(mn) }

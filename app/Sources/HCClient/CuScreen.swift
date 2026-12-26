@@ -81,7 +81,16 @@ extension CuService {
                 width: body.purpose == .turn ? full.width : jpeg.pixelWidth,
                 height: body.purpose == .turn ? full.height : jpeg.pixelHeight,
                 image: ScreenImage(mediaType: "image/jpeg", data: jpeg.data.base64EncodedString()),
-                cursor: body.purpose == .turn ? cursor(in: full) : nil, context: context))
+                cursor: body.purpose == .turn ? cursor(in: full) : nil, context: context,
+                display: body.purpose == .turn ? Self.points(display.frame) : nil))
+    }
+
+    /// v1.29: the display's size in points (1...100000), nil when unusable.
+    static func points(_ frame: CaptureRect) -> ScreenDisplay? {
+        guard frame.w.isFinite, frame.h.isFinite, frame.w >= 1, frame.h >= 1, frame.w <= 100_000,
+            frame.h <= 100_000
+        else { return nil }
+        return ScreenDisplay(w: Int(frame.w.rounded()), h: Int(frame.h.rounded()))
     }
 
     private func cursor(in shot: ShotFrame) -> ShotPoint? {
