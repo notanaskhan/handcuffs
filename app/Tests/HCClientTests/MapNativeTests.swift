@@ -218,3 +218,17 @@ func addMenus(_ ax: FakeMapAX) {
         #expect(store.current(1)?.version == first.version + 1)
     }
 }
+
+extension MapNativeTests {
+    @Test func anOpenPopUpsMenuItemsAreInTheMapAndAClosedOnesAreNot() throws {
+        let ax = nativeScene()
+        ax.add(70, role: "AXMenu", frame: AXRect(x: 0, y: 0, width: 0, height: 0), parent: 26)
+        ax.add(
+            71, role: "AXMenuItem", title: "Name", frame: AXRect(x: 0, y: 0, width: 0, height: 0), parent: 70)
+        #expect(try #require(native(ax)).elements.allSatisfy { $0.label != "Name" })
+        ax.setFrame(70, AXRect(x: 700, y: 180, width: 120, height: 60))
+        ax.setFrame(71, AXRect(x: 700, y: 1000, width: 120, height: 20))  // below the window: still listed
+        let open = try #require(native(ax))
+        #expect(open.elements.first { $0.label == "Name" }?.native == true)
+    }
+}

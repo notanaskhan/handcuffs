@@ -40,12 +40,21 @@ extension MapVerifier {
         }
         // the window now (a sheet or a new window may have taken the focus: its controls are the change)
         guard let root = window ?? snap.area else { return facts }
+        // one read per element for this poll
+        let reader = MapReader(ax: MapReadCache(ax), sleepMs: reader.sleepMs, nowMs: reader.nowMs)
         let walk = reader.nativeWalk(
-            root, frame: windowRead?.frame ?? snap.visible, texts: false,
+            root, frame: windowRead?.frame ?? snap.visible, texts: true,
             deadlineMs: MapReader.verifyDeadlineMs)
         if !walk.late, let read = reader.elements(Array(walk.controls.prefix(MapReader.limit))) {
             facts.count = read.count
             facts.fingerprint = MapFingerprint.of(read)
+            // a status line or a counter that the action rewrote (texts stay local: a digest only)
+            var hasher = Hasher()
+            for (_, text) in walk.texts {
+                hasher.combine(text.label)
+                hasher.combine(MapFingerprint.rounded(text.frame))
+            }
+            facts.textsDigest = hasher.finalize()
         }
         if !walk.tables.isEmpty {
             facts.rows = walk.tables.reduce(0) { $0 + (ax.count($1, "AXRows") ?? 0) }

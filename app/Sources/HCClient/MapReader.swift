@@ -112,7 +112,9 @@ public struct MapReader: Sendable {
         let web = expectWeb || (previous.map { !$0.native && $0.readiness == .ready } ?? false)
         guard let (readiness, page) = wake(pid: pid, expectWeb: web) else { return .busy }
         if !web, readiness == .noWebContent, let page {
-            return buildNative(
+            // one read per element for this build (the walk, labels, `near`, lists)
+            let once = MapReader(ax: MapReadCache(ax), sleepMs: sleepMs, nowMs: nowMs)
+            return once.buildNative(
                 pid: pid, page: page, text: text, lists: lists, menus: menus, previous: previous, start: start
             )
         }
@@ -353,7 +355,8 @@ public struct MapReader: Sendable {
                 name = known
             } else {
                 let r = ax.read(at)
-                if r.role == "AXWebArea" { return nil }  // never past the page (its title is not near text)
+                // never past the page or the window (their titles are not near text)
+                if r.role == "AXWebArea" || r.role == "AXWindow" { return nil }
                 name = r.status == .ok ? MapReader.clean(r.title ?? r.description) : nil
                 names[at] = name
             }

@@ -26,6 +26,7 @@ extension MapReader {
     /// Native controls beyond pass A's kinds.
     static let nativeExtra: Set<String> = ["AXRow", "AXDateField", "AXColorWell", "AXStepper"]
     static let tableRoles: Set<String> = ["AXTable", "AXOutline", "AXList", "AXBrowser"]
+    static let menuOwners: Set<String> = ["AXPopUpButton", "AXMenuButton", "AXComboBox"]
 
     struct NativeWalk {
         var controls: [AXNode] = []
@@ -73,6 +74,13 @@ extension MapReader {
                 let label = Self.clean(r.title ?? ax.value(node, max: 120))
             {
                 walk.texts.append((node, MapText(group: nil, label: label, frame: f)))
+            }
+            if Self.menuOwners.contains(role) {  // an open pop-up's menu: its items, wherever it shows
+                for kid in ax.children(node, max: 4) ?? [] {
+                    let k = ax.read(kid)
+                    guard k.role == "AXMenu", k.frame?.isUsable == true else { continue }
+                    for item in ax.children(kid, max: Self.nativeKids) ?? [] { queue.append((item, nil)) }
+                }
             }
             if Self.nativeOpaque.contains(role) || (isControl && role != "AXRow") { continue }
             var inner = clip
@@ -179,8 +187,12 @@ extension MapReader {
     /// The native controls' fingerprint for the no-capture refresh (nil: cut by time, or unreadable).
     func nativeFingerprint(_ snap: MapSnapshot) -> UInt64? {
         guard let window = snap.area else { return nil }
-        let walk = nativeWalk(window, frame: snap.visible, texts: false, deadlineMs: Self.nativeDeadlineMs)
-        guard !walk.late, let read = elements(Array(walk.controls.prefix(Self.limit))) else { return nil }
+        let once = MapReader(ax: MapReadCache(ax), sleepMs: sleepMs, nowMs: nowMs)
+        let walk = once.nativeWalk(
+            window, frame: snap.visible, texts: false, deadlineMs: Self.nativeDeadlineMs)
+        guard !walk.late, let read = once.elements(Array(walk.controls.prefix(Self.limit))) else {
+            return nil
+        }
         return MapFingerprint.of(Self.assignIds(read, previous: snap))
     }
 }

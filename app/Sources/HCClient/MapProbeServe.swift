@@ -72,6 +72,7 @@ import HCStop
             if let o = done.outcome {
                 fields["outcome"] = o.outcome.rawValue
                 fields["effect"] = o.effectSeen.rawValue
+                fields["route"] = o.routeUsed.rawValue
                 fields["find_ms"] = o.timings.findMs
                 fields["check_ms"] = o.timings.checkMs
                 fields["act_ms"] = o.timings.actMs

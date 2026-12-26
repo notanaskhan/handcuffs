@@ -148,8 +148,10 @@ public struct MapVerifier: Sendable {
         if b.hasText, !a.hasText || a.valueDigest != b.valueDigest || b.textExact { out.append(.text) }
         if a.focused != b.focused, b.focused == nil || b.focused != target { out.append(.focus) }
         if b.native {
-            if a.setting != b.setting || (b.menuOpen && !a.menuOpen) { out.append(.control) }
-            let fp = a.fingerprint != nil && b.fingerprint != nil && a.fingerprint != b.fingerprint
+            if a.setting != b.setting || a.menuOpen != b.menuOpen { out.append(.control) }
+            let fp =
+                a.fingerprint != nil && b.fingerprint != nil
+                && (a.fingerprint != b.fingerprint || a.textsDigest != b.textsDigest)
             if fp || (a.rows != nil && b.rows != nil && a.rows != b.rows) || a.frame != b.frame {
                 out.append(.layout)
             }

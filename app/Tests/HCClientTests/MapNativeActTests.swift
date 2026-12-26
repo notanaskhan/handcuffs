@@ -175,3 +175,16 @@ final class NativeRig: @unchecked Sendable {
         #expect(done.outcome?.outcome == .confirmed && done.outcome?.effectSeen == .title)
     }
 }
+
+extension MapNativeActTests {
+    @Test func aRewrittenStatusTextConfirmsAnyPress() throws {
+        let rig = NativeRig()
+        let ax = rig.ax
+        rig.onPress = { _ in
+            ax.setValue(22, "Sent (stub)")
+            return .success
+        }
+        let done = try rig.act("click", "New", expected: "any")
+        #expect(done.outcome?.outcome == .confirmed && done.outcome?.effectSeen == .layout)
+    }
+}

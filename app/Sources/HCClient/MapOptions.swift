@@ -143,7 +143,7 @@ extension MapActor {
     {
         var out: [MapOption] = []
         if ["AXPopUpButton", "AXComboBox", "AXMenuButton"].contains(el.role) {
-            let (menu, items) = openMenu(pid)
+            let (menu, items) = openMenu(pid, control: el.native ? el.node : nil)
             for (n, item) in items.enumerated() {
                 let r = ax.read(item)
                 guard r.status == .ok, !r.secure, r.enabled != false, let f = r.frame, f.isUsable,
@@ -213,7 +213,13 @@ extension MapActor {
     func menuItems(_ pid: Int32) -> [AXNode] { openMenu(pid).1 }
 
     /// The open native menu's frame and items.
-    func openMenu(_ pid: Int32) -> (AXRect?, [AXNode]) {
+    func openMenu(_ pid: Int32, control: AXNode? = nil) -> (AXRect?, [AXNode]) {
+        // v1.29: a native pop-up's open menu is its own child (a closed one has no usable frame)
+        for kid in control.flatMap({ ax.children($0, max: 4) }) ?? [] {
+            let r = ax.read(kid)
+            guard r.role == "AXMenu", let f = r.frame, f.isUsable else { continue }
+            return (f, (ax.children(kid, max: 400) ?? []).filter { ax.read($0).role == "AXMenuItem" })
+        }
         guard let window = ax.focusedWindow(ax.application(pid: pid)) else { return (nil, []) }
         var queue = ax.children(window, max: 64) ?? []
         var budget = 300
@@ -250,11 +256,12 @@ extension MapActor {
         let judged = MapJudged(role: role, label: label, near: near, inferred: inferred, sensitive: r.secure)
         let waited = nowMs() - v0
         let before = shows(el)
-        if let refusal = click(
-            target, judged, snap, passed, pid, &timings, within: option.menu ? option.frame : nil)
-        {
-            return .failed(refusal)
-        }
+        // v1.29: a native control's own open menu takes AXPress on its item (its menu window is not the page)
+        let refusal =
+            el.native && option.menu
+            ? nativePress(target, judged, passed, pid)
+            : click(target, judged, snap, passed, pid, &timings, within: option.menu ? option.frame : nil)
+        if let refusal { return .failed(refusal) }
         let v1 = nowMs()
         let seen = waitFor(Self.verifyFormMs, passed) {
             MapForms.holds(shows(el), option.label) || ax.read(option.node).selected == true
