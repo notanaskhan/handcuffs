@@ -6,6 +6,7 @@ public enum FileOp: String, Codable, Sendable, CaseIterable {
     case stat, list, reveal, open
     case newFolder = "new_folder"
     case move, rename, zip, trash, screenshot
+    case putBack = "put_back"  // v1.32 (fix-actions): an undo's way out of the user's Trash
 }
 
 public enum FileWindow: String, Codable, Sendable {

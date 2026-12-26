@@ -29,7 +29,18 @@ def test_the_tool_is_offered_with_a_fixed_strict_schema() -> None:
     assert schema["strict"] is True
     assert schema["input_schema"]["required"] == ["action"]
     actions = schema["input_schema"]["properties"]["action"]["enum"]
-    assert actions == ["list", "reveal", "open", "new_folder", "move", "rename", "zip", "trash", "screenshot"]
+    assert actions == [
+        "list",
+        "reveal",
+        "open",
+        "new_folder",
+        "move",
+        "rename",
+        "zip",
+        "trash",
+        "screenshot",
+        "undo",
+    ]
 
 
 @pytest.mark.parametrize(("data", "want"), [

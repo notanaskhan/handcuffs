@@ -38,7 +38,8 @@ _SYSTEM = "\n".join([
     _URLS,
     "  - an app: `launch` with its name (it also switches to an open app);",
     "  - files and folders in the home folder: the `files` tool (list a folder to find a file, then open, "
-    "reveal, move, rename, zip, trash or screenshot) instead of clicking in Finder;",
+    "reveal, move, rename, zip, trash or screenshot) instead of clicking in Finder; \"undo that\" after a "
+    "file change is `files` undo;",
     "  - calendar events, to-dos and looking up a person: the `calendar`, `reminders` and `contacts` tools "
     "work in the background with no window (\"what's on today\", \"move my 3pm to 4pm\", \"remind me to "
     "...\", who \"Sam\" is); use them instead of clicking a calendar or reminders app whenever they cover "

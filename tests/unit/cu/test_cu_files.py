@@ -6,6 +6,7 @@ bound, the fenced listing and the undo record. Offline: no file is touched."""
 import asyncio
 from typing import Any
 
+from hc.cu.files_change import Change
 from hc.safety.gate import GateDecision
 from hc.session.confirm import ConfirmQueue, ConfirmRequest
 from hc.session.live_confirm import Declined
@@ -109,7 +110,9 @@ def test_trash_stats_first_then_asks_with_the_count_and_the_folder() -> None:
     (result,) = results(run)
     assert result.text.startswith("Moved 2 items to the Trash (it can be put back).")
     assert run.session.tag not in shown
-    assert run.session.file_undo == [("/Users/x/Downloads/a.dmg", "/Users/x/.Trash/a.dmg")]
+    assert run.session.file_undo == [
+        Change("trash", (("/Users/x/Downloads/a.dmg", "/Users/x/.Trash/a.dmg"),))
+    ]
 
 
 ELEVEN = [f"~/Downloads/item{i}.zip" for i in range(11)]
@@ -142,7 +145,8 @@ def test_a_trash_of_at_most_ten_items_runs_without_a_card_and_keeps_its_undo() -
     assert card.asked == 0 and [f["op"] for f in sent_files(run)] == ["stat", "trash"]
     (result,) = results(run)
     assert result.text.startswith("Moved 3 items to the Trash (it can be put back).")
-    assert len(run.session.file_undo) == 3
+    (change,) = run.session.file_undo  # one change, its three moves (fix-actions: undone together)
+    assert isinstance(change, Change) and len(change.moves) == 3
 
 
 def test_a_folder_whose_contents_were_not_counted_asks() -> None:

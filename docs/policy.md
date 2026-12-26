@@ -253,7 +253,7 @@ Everything else is unchanged; the matrix pins today's behaviour for it.
 | `read` | `look`, `find` | `screenshot`, `zoom`, `wait`, `cursor_position`, `mouse_move`, `map.read`, `map.hover` |
 | `file_read` | — | `files.list`, `files.reveal`, `files.stat` |
 | `file_open` | — | `files.open` |
-| `file_change` | — | `files.new_folder`, `files.move`, `files.rename`, `files.zip`, `files.screenshot` |
+| `file_change` | — | `files.new_folder`, `files.move`, `files.rename`, `files.zip`, `files.screenshot`, `files.put_back` |
 | `file_trash` | — | `files.trash` |
 | `calendar_read` | — | `calendar.list`, `calendar.stat` |
 | `calendar_change` | — | `calendar.create`, `calendar.move`, `calendar.delete` |

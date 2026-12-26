@@ -44,7 +44,8 @@ def _parent(path: str) -> str:
 
 OTHER = {"list": "List {}", "reveal": "Show {} in Finder", "new_folder": "Make the folder {}",
          "zip": "Zip {}",
-         "screenshot": "Save a screenshot to {}", "stat": "Check {}"}  # fmt: skip
+         "screenshot": "Save a screenshot to {}", "stat": "Check {}",
+         "put_back": "Put {} back from the Trash"}  # fmt: skip
 
 
 def _count(n: int) -> str:

@@ -34,11 +34,13 @@ SCHEMAS: tuple[dict[str, Any], ...] = (
         "open {path}; new_folder {path}; move {from, to} (to: a folder); rename {path, name}; zip {path} (a "
         ".zip next to it); trash {paths} (to the Trash, undoable; over 10 items the user is asked); "
         "screenshot {to_folder, "
-        "window: front or screen} (a picture file of the front window or the whole screen). Paths start with "
+        "window: front or screen} (a picture file of the front window or the whole screen); undo {} (takes "
+        "back your newest file change in this session: a rename, move, trash, new folder or zip; use it for "
+        "\"undo that\" after a file change). Paths start with "
         "~/ (home). Hidden files, ~/Library and anything outside home are off limits."),
      "strict": True, "input_schema": _object({
          "action": {"type": "string", "enum": ["list", "reveal", "open", "new_folder", "move", "rename",
-                                               "zip", "trash", "screenshot"]},
+                                               "zip", "trash", "screenshot", "undo"]},
          "folder": _STR, "path": _STR, "from": _STR, "to": _STR, "name": _STR,
          "paths": {"type": "array", "items": _STR}, "to_folder": _STR,
          "window": {"type": "string", "enum": ["front", "screen"]}}, ["action"])},

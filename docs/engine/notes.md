@@ -392,3 +392,24 @@
   - M(g) a plain opt-in checkbox / switch with no grant word asks when its label or near text has a sharing /
     subscribe / marketing word or a price (`grant.opt_in_box`; unticking never asks; a terms box keeps ticking
     on its own when only a checkout total sits beside it).
+- 2026-12-26, launch-test fixes (branch fix-actions, app channel 1.17, protocol v1.32).
+  - File tasks ended "something went wrong inside handcuffs" although every step went through: the progress
+    feed had no app verb for a `file` (or `integration`) step and counted each one `internal`. New app-channel
+    verbs `file` / `integration` (label always null).
+  - Steps log: a step whose card ended without a Yes left no `cu_step` line. Every gate decision is logged now;
+    `asked` = approved / declined / timeout / stopped / cancelled. The WhatsApp typing ask reproduced at gate
+    level: the compose field's name was a localized format string ("Message ⁨+91 ...⁩", FSI/PDI
+    isolates), which the name floor read as bidi (`name_floor.unknown`). Typing into an editable field ignores
+    isolates in its name; RLO/RLE still ask, presses still read every bidi control.
+  - "Undo that": `files undo` (hc.cu.files_undo) takes back the newest recorded change through the gate:
+    rename / move back, `put_back` from the user's own Trash (new op, v1.32), a created folder trashed only while
+    empty, a created zip only while it is the same file (its dev:inode, stat'ed right after it was made).
+  - Hands check: a modifier held with no user input (stop tap: keys, clicks, moves, scrolls) for 2 s is stuck and
+    ignored (a lost left-Shift up blocked every step as `user_active`); a chord modifier of ours is released by
+    the ledger (one marked key-up at the HID tap). Keys and buttons still always count.
+  - Window tool: every move checks its effect (minimized count up, AXFullScreen, frame within 16 pt) and falls
+    back (AXMinimized -> the minimize button -> cmd+M; full screen -> ctrl+cmd+F; frame: size, position, size,
+    twice), else `failed`. Stage Manager's strip isn't modelled: a tile it moves is reported, not called done.
+  - Task bar: a bar opened over handcuffs uses the front app at submit, else the last task's app (never over the
+    user's own pick); a task typed while the brain starts is sent once it is ready; between utterances in
+    listening mode a typed task goes.

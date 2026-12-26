@@ -2,7 +2,8 @@
 
 Actions: `list {folder}` (names, kinds, sizes, dates; read-only), `reveal {path}`, `open {path}`,
 `new_folder {path}`, `move {from, to}`, `rename {path, name}`, `zip {path}`, `trash {paths}` (to the Trash,
-never a permanent delete), `screenshot {to_folder?, window?}`.
+never a permanent delete), `screenshot {to_folder?, window?}`, `undo {}` (fix-actions: Housefly's newest file
+change in this session, taken back by hc.cu.files_undo).
 
 The brain only checks a path's text here: one line, printable, at most PATH_MAX characters, `~`, `~/…`, a
 relative path (under home) or an absolute one, with no empty, `.` or `..` component, no hidden (dot) component
@@ -17,7 +18,7 @@ from typing import Any
 
 from hc.cu.errors import CuParseError
 
-ACTIONS = ("list", "reveal", "open", "new_folder", "move", "rename", "zip", "trash", "screenshot")
+ACTIONS = ("list", "reveal", "open", "new_folder", "move", "rename", "zip", "trash", "screenshot", "undo")
 WINDOWS = ("front", "screen")
 PATH_MAX, NAME_MAX, PATHS_MAX = 1024, 255, 100
 DEFAULT_SHOT_FOLDER = "~/Desktop"
@@ -32,6 +33,7 @@ _SHAPES: dict[str, tuple[frozenset[str], frozenset[str]]] = {
     "zip": (frozenset({"path"}), frozenset()),
     "trash": (frozenset({"paths"}), frozenset()),
     "screenshot": (frozenset(), frozenset({"to_folder", "window"})),
+    "undo": (frozenset(), frozenset()),  # fix-actions: Housefly's newest file change, taken back (files_undo)
 }
 BAD_PATH = "Error: a path must be one line inside your home folder (no hidden files, no Library)."
 
@@ -90,6 +92,8 @@ def request(data: dict[str, Any]) -> FileReq:
     if not required <= keys or keys - required - optional:
         raise CuParseError(f"Error: {action} takes " + (", ".join(sorted(required | optional)) or "nothing")
                            + ".")  # fmt: skip
+    if action == "undo":
+        return FileReq(action, ())
     if action == "list":
         return FileReq(action, (check_path(data["folder"]),))
     if action == "move":

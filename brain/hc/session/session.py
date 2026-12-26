@@ -146,7 +146,7 @@ class Session:
         self.claimed: set[str] = set()  # F193 D11: casefolded bundle ids of every claim this task took
         self.on_retarget: Callable[[AppRef], None] | None = None  # F193 D9: the app tree's task bar
         self.cu_pending: object = None  # vision-core: the action id of cu_submit's last prepared step
-        self.file_undo: list[tuple[str | None, str | None]] = []  # ADR 0079: file changes (from, to)
+        self.file_undo: list[object] = []  # ADR 0079: file changes, newest last (hc.cu.files_change.Change)
         self.integration_undo: list[object] = []  # ADR 0085: calendar / reminders changes (IntegrationUndo)
         self.heard: list[str] = []  # ADR 0081: this task's own user words (hc.session.heard)
         self._dispatcher = Dispatcher(self.gate, emit=emit, tickets=tickets, armed=live, clock=clock,

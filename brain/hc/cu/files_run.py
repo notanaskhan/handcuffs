@@ -9,8 +9,9 @@
    the rest just run), then the ticketed `input`; the client re-checks confinement and the judged facts at
    post time (`stale` when they changed) and its stopped latch before the effect.
 3. The answer: a listing (names, kinds, sizes, dates) fenced as file data; for every change, the undo record
-   the client reported (from -> to) is kept on the session (newest UNDO_MAX) so a later "undo that" can put
-   it back (the undo itself is not built yet).
+   the client reported (from -> to) is kept on the session as one `Change` (newest UNDO_MAX) so a later
+   "undo that" (`files undo`, hc.cu.files_undo) can take it back through this same path. A zip is stat'ed
+   right after it is made, so its undo trashes it only while it is still that same file.
 """
 
 from typing import Any
@@ -18,6 +19,8 @@ from typing import Any
 from hc.core.printable import safe_text
 from hc.cu import files_step
 from hc.cu.actions import CuAction
+from hc.cu.files import FileReq
+from hc.cu.files_change import Change
 from hc.observe.fence import fence
 from hc.providers.computer_use import CuResult
 from hc.wire.cu import FileFacts, FileOutcome
@@ -40,11 +43,10 @@ def _err(cu: CuAction, toolset: str | None, text: str) -> CuResult:
 
 
 async def _step(runner: Any, cu: CuAction, toolset: str | None, shot_id: str, op: str,
-                facts: FileFacts) -> FileOutcome | CuResult | None:  # fmt: skip
+                facts: FileFacts, req: FileReq) -> FileOutcome | CuResult | None:  # fmt: skip
     """One gated, ticketed `files` input; its outcome, the halting result, or None (rehearsal)."""
-    assert cu.files is not None
     action, view = files_step.build(
-        cu.files, op, facts, shot_id=shot_id, agent=runner.session.agent, app=runner._front(),
+        req, op, facts, shot_id=shot_id, agent=runner.session.agent, app=runner._front(),
         turn=runner.turn, line_no=runner._line())  # fmt: skip
     halted = await runner.submit_step(cu, toolset, action, view)
     if halted is not None:
@@ -59,26 +61,57 @@ async def _step(runner: Any, cu: CuAction, toolset: str | None, shot_id: str, op
 async def run(runner: Any, cu: CuAction, toolset: str | None, shot_id: str) -> CuResult:
     req = cu.files
     assert req is not None
+    if req.op == "undo":
+        from hc.cu import files_undo  # it runs its steps through `run_req`
+
+        return await files_undo.run(runner, cu, toolset, shot_id)
+    return await run_req(runner, cu, toolset, shot_id, req)
+
+
+async def stat_of(runner: Any, cu: CuAction, toolset: str | None, shot_id: str,
+                  req: FileReq) -> FileFacts | CuResult | None:  # fmt: skip
+    """The read-only stat of `req`'s paths for its operation (or the halting result; None in rehearsal)."""
+    checked = await _step(runner, cu, toolset, shot_id, "stat", files_step.NO_FACTS, req)
+    if checked is None or isinstance(checked, CuResult):
+        return checked
+    got = checked.facts
+    if got is None or got.count != len(req.paths) or len(got.items) != len(req.paths):
+        return _err(cu, toolset, NOT_CHECKED)
+    return got
+
+
+async def run_req(runner: Any, cu: CuAction, toolset: str | None, shot_id: str, req: FileReq, *,
+                  record: bool = True) -> CuResult:  # fmt: skip
+    """One file operation (stat first when it needs facts); `record`: keep its undo on the session."""
     facts = FileFacts(count=len(req.paths), folder=None, overwrite=False, runnable=False, items=[])
     if req.op in NEEDS_STAT:
-        checked = await _step(runner, cu, toolset, shot_id, "stat", files_step.NO_FACTS)
+        checked = await stat_of(runner, cu, toolset, shot_id, req)
         if isinstance(checked, CuResult):
             return checked
         if checked is None:
             return CuResult(cu.tool_id, toolset, text=REHEARSED)
-        got_facts = checked.facts
-        if got_facts is None or got_facts.count != len(req.paths) or len(got_facts.items) != len(req.paths):
-            return _err(cu, toolset, NOT_CHECKED)
-        facts = got_facts
-    got = await _step(runner, cu, toolset, shot_id, req.op, facts)
+        facts = checked
+    got = await _step(runner, cu, toolset, shot_id, req.op, facts, req)
     if isinstance(got, CuResult):
         return got
     if got is None:
         return CuResult(cu.tool_id, toolset, text=REHEARSED)
-    undo = runner.session.file_undo  # the session's, so a later task's "undo that" can put it back
-    undo.extend((move.src, move.dst) for move in got.undo or ())
-    del undo[:-UNDO_MAX]
+    moves = tuple((move.src, move.dst) for move in got.undo or ())
+    if record and moves:  # the session's, so a later task's "undo that" can take it back
+        made = await _made_id(runner, cu, toolset, shot_id, req.op, moves)
+        undo = runner.session.file_undo
+        undo.append(Change(req.op, moves, made))
+        del undo[:-UNDO_MAX]
     return CuResult(cu.tool_id, toolset, text=answer(req.op, got, facts, runner.session.tag))
+
+
+async def _made_id(runner: Any, cu: CuAction, toolset: str | None, shot_id: str, op: str,
+                   moves: tuple[tuple[str | None, str | None], ...]) -> str | None:  # fmt: skip
+    """A new zip's dev:inode right after it was made (its undo trashes only that same file), else None."""
+    if op != "zip" or len(moves) != 1 or moves[0][0] is not None or moves[0][1] is None:
+        return None
+    got = await stat_of(runner, cu, toolset, shot_id, FileReq("trash", (moves[0][1],)))
+    return got.items[0].id if isinstance(got, FileFacts) and got.items else None
 
 
 def _size(n: int | None) -> str:

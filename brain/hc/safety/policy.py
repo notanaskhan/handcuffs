@@ -287,6 +287,7 @@ CU_KINDS: Mapping[str, Kind] = MappingProxyType({
     "files.list": K.FILE_READ, "files.reveal": K.FILE_READ, "files.stat": K.FILE_READ,
     "files.open": K.FILE_OPEN, "files.new_folder": K.FILE_CHANGE, "files.move": K.FILE_CHANGE,
     "files.rename": K.FILE_CHANGE, "files.zip": K.FILE_CHANGE, "files.screenshot": K.FILE_CHANGE,
+    "files.put_back": K.FILE_CHANGE,  # fix-actions (v1.32): an undo's way back out of the Trash
     "files.trash": K.FILE_TRASH,
     # integrations (ADR 0085): the view names the member `<capability>.<op>`
     "calendar.list": K.CALENDAR_READ, "calendar.stat": K.CALENDAR_READ, "calendar.create": K.CALENDAR_CHANGE,

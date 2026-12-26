@@ -3445,7 +3445,8 @@
             "rename",
             "zip",
             "trash",
-            "screenshot"
+            "screenshot",
+            "put_back"
           ]
         },
         "paths": {
